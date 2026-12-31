@@ -76,7 +76,7 @@ final class SubItemLinks
                 'sub_sort' => ++$sort,
             ])->save();
             $this->addValue($group, $attribute, $values[$article->id]);
-            // An article without picture or webshop text gets the group's; its own stay (TAK-0159).
+            // An article without webshop text gets the group's; its own stay (TAK-0159).
             $inheritance->apply($group, $article, true);
         }
         $group->save();
@@ -85,7 +85,7 @@ final class SubItemLinks
     /**
      * Merges article groups into one (Melding: TAK-0194): every sub-article hangs under `$keep`, in the order given and
      * with the option value given (the groups' own value lists follow). A sub-article from another group takes the
-     * category of `$keep` and, where it has none of its own, the picture and webshop text of `$keep`; id, code, stock,
+     * category of `$keep` and, where it has none of its own, the webshop text of `$keep`; id, code, stock,
      * prices and history stay. The other groups end up without sub-articles and are archived. Does not check
      * eligibility (the request did).
      *
@@ -98,7 +98,8 @@ final class SubItemLinks
         $attribute = self::attributeOf($keep);
         $inheritance = new SubItemInheritance;
         foreach ($ordered as $position => $sub) {
-            $moved = $sub->group_id !== $keep->id;
+            $from = $sub->group_id;
+            $moved = $from !== $keep->id;
             $sub->forceFill(['sub_sort' => $position + 1]);
             if ($moved) {
                 $sub->forceFill(['group_id' => $keep->id, 'category_id' => $keep->category_id]);
@@ -109,6 +110,9 @@ final class SubItemLinks
             $sub->save();
             if ($moved) {
                 $inheritance->apply($keep, $sub, true);
+                if ($from !== null) {
+                    $inheritance->keepImages($from, $keep->id, $sub);
+                }
             }
         }
         $keep->options = $this->withValues((array) $keep->options, $attribute, array_values(array_unique(array_map(static fn (Article $sub): string => $values[$sub->id], $ordered))));
@@ -169,6 +173,7 @@ final class SubItemLinks
             foreach ($oldValues as $name => $oldValue) {
                 $this->removeValue($old, (string) $name, (string) $oldValue);
             }
+            (new SubItemInheritance)->keepImages($old->id, $target?->id, $sub);
             $old->save();
         }
     }

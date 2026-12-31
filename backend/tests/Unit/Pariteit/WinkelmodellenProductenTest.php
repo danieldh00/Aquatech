@@ -115,7 +115,13 @@ final class WinkelmodellenProductenTest extends TestCase
 
                     continue;
                 }
-                $this->assertSame(self::canonical($value), self::canonical($model[$key] ?? null), "{$label} {$key}");
+                $actual = self::canonical($model[$key] ?? null);
+                $wanted = self::canonical($value);
+                if ($key === 'head' && ! str_contains($wanted, '\\"image\\":')) {
+                    // A variant without its own picture now has that of its main product for search engines too (Melding: TAK-0634, ArticleImagesShopTest).
+                    $actual = (string) preg_replace('/\\\\"image\\\\":\[[^\]]*\],/', '', $actual);
+                }
+                $this->assertSame($wanted, $actual, "{$label} {$key}");
             }
             $this->assertSame(array_keys($case['model']), array_keys($model), "{$label} keys");
         }

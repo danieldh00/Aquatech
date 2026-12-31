@@ -7,9 +7,10 @@ use App\Domains\Articles\Media\ArticleImage;
 use App\Domains\Webshop\ShopArticleTerms;
 
 /**
- * A sub-article takes over the picture and the webshop text of its article group (Melding: TAK-0159). These are
- * copies: changing one afterwards never changes the other. The text is the description and the shop fields of the
- * block "Producttekst" (brand, search-result title and description, search keywords).
+ * A sub-article takes over the webshop text of its article group (Melding: TAK-0159): the description and the shop fields
+ * of the block "Producttekst" (brand, search-result description, search keywords). These are copies: changing one
+ * afterwards never changes the other. The pictures are not copied: a sub-article without its own shows those of the group
+ * (Melding: TAK-0634, ShopCatalogue).
  */
 final class SubItemInheritance
 {
@@ -18,31 +19,26 @@ final class SubItemInheritance
     private const array TERM_FIELDS = ['brand', 'seo_description', 'keywords'];
 
     /**
-     * Copies the picture (with its small version) and the texts of the group to the sub-article. With `$onlyEmpty` an
-     * own picture or text of the sub-article is kept and only what is missing is filled.
+     * Gives a sub-article that leaves its group the pictures it showed until now, when it would show none otherwise: it
+     * has none of its own and neither has its new group (null = it becomes a loose article). The bytes stay encrypted: a
+     * copy is the same ciphertext under its own row.
+     */
+    public function keepImages(string $fromGroupId, ?string $toGroupId, Article $sub): void
+    {
+        if (ArticleImage::query()->whereIn('article_id', array_filter([$sub->id, $toGroupId]))->exists()) {
+            return;
+        }
+        foreach (ArticleImage::inOrder()->where('article_id', $fromGroupId)->pluck('id') as $id) {
+            $image = ArticleImage::query()->whereKey($id)->first();
+            $image?->replicate(['id', 'article_id', 'created_at', 'updated_at'])->forceFill(['article_id' => $sub->id])->save();
+        }
+    }
+
+    /**
+     * Copies the texts of the group to the sub-article. With `$onlyEmpty` an own text of the sub-article is kept and only
+     * what is missing is filled.
      */
     public function apply(Article $group, Article $sub, bool $onlyEmpty = false): void
-    {
-        $this->copyImage($group, $sub, $onlyEmpty);
-        $this->copyTexts($group, $sub, $onlyEmpty);
-    }
-
-    private function copyImage(Article $group, Article $sub, bool $onlyEmpty): void
-    {
-        if ($onlyEmpty && ArticleImage::query()->where('article_id', $sub->id)->exists()) {
-            return;
-        }
-        $image = ArticleImage::query()->where('article_id', $group->id)->first();
-        if ($image === null) {
-            return;
-        }
-        ArticleImage::query()->where('article_id', $sub->id)->delete();
-        // The bytes stay encrypted: the copy is the same ciphertext under its own row.
-        $copy = $image->replicate(['id', 'article_id', 'created_at', 'updated_at']);
-        $copy->forceFill(['article_id' => $sub->id])->save();
-    }
-
-    private function copyTexts(Article $group, Article $sub, bool $onlyEmpty): void
     {
         if ((string) $group->description !== '' && (! $onlyEmpty || (string) $sub->description === '')) {
             $sub->forceFill(['description' => $group->description])->save();

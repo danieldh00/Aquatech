@@ -822,6 +822,12 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 /* Productpagina, nieuw ontwerp: foto en koopblok naast elkaar, grote prijs, duidelijke voorraad en een hoge winkelwagenknop. Alles hangt onder .product-detail / .product-details, zodat andere pagina's ongewijzigd blijven. */
 .product-detail { gap: 40px; padding: 0; background: transparent; border: 0; border-radius: 0; margin-top: 16px; }
 .product-detail .product-image.large { aspect-ratio: 1; max-height: none; padding: 24px; box-sizing: border-box; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 24px; }
+.product-photos { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.product-photos ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.product-photos a { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; box-sizing: border-box; padding: 6px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; }
+.product-photos a img { max-width: 100%; max-height: 100%; object-fit: scale-down; }
+.product-photos a:hover { border-color: var(--at-shop-green-dark); }
+.product-photos a[aria-current] { border: 2px solid var(--at-shop-green-dark); padding: 5px; }
 .product-detail .product-info { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
 .product-detail .product-info h1 { margin: 0 0 6px; font-size: 2.1rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; }
 .product-detail .sku { margin: 0 0 16px; font-size: 0.9rem; }

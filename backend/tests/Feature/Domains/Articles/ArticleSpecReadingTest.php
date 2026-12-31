@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Articles;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Media\ArticleDocument;
+use App\Domains\Articles\Media\ArticleImage;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\CategorySpecAttribute;
 use App\Domains\Articles\Specifications\SpecAttribute;
@@ -22,6 +23,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -292,6 +294,28 @@ final class ArticleSpecReadingTest extends TestCase
         $this->assertSame(['b1' => 'serie.pdf', 'b2' => 'serie', 'b3' => 'variant.pdf'], array_column($this->asked['files'] ?? [], 'name', 'key'));
         $this->read($group, [$second]);
         $this->assertSame(['b1' => 'serie.pdf', 'b2' => 'serie'], array_column($this->asked['files'] ?? [], 'name', 'key'));
+    }
+
+    /** Melding: TAK-0634. */
+    public function test_of_the_article_five_photos_are_read_and_of_a_variant_the_main_one(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $group = $this->article('G', ['is_group' => true, 'options' => [['name' => 'Type', 'values' => ['4/9']]]]);
+        $variant = $this->article('G.1', ['group_id' => $group->id, 'sub_values' => ['Type' => '4/9'], 'sub_sort' => 1]);
+        $add = static function (Article $article, string $name, int $position, int $bytes = 1): void {
+            (new ArticleImage)->forceFill(['article_id' => $article->id, 'name' => $name, 'mime' => 'image/png', 'width' => 1, 'height' => 1, 'size_bytes' => $bytes, 'content_hash' => hash('sha256', $article->code.$name), 'data' => Crypt::encryptString($name), 'position' => $position])->save();
+        };
+        foreach (range(1, 7) as $number) {
+            // The third would go over the limit for one request.
+            $add($group, "g{$number}", $number, $number === 3 ? 20_000_000 : 1);
+        }
+        $add($variant, 'v2', 2);
+        $add($variant, 'v1', 1);
+
+        $this->read($group, [$variant]);
+
+        $this->assertSame(['g1', 'g2', 'g4', 'g5', 'v1'], array_column($this->asked['files'] ?? [], 'name'));
+        $this->assertSame(base64_encode('g4'), $this->asked['files'][2]['base64'] ?? '');
     }
 
     public function test_a_photo_is_a_source_and_a_pdf_goes_first(): void

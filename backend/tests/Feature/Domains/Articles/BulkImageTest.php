@@ -41,6 +41,23 @@ final class BulkImageTest extends TestCase
         $this->assertNotNull(Article::query()->find($first));
     }
 
+    /** Melding: TAK-0634. */
+    public function test_it_becomes_the_main_picture_and_the_ones_that_are_there_stay(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        (new ArticleImage)->forceFill(['article_id' => $article, 'name' => 'oud', 'mime' => 'image/png', 'width' => 1, 'height' => 1, 'size_bytes' => 1, 'content_hash' => 'abc', 'data' => 'x'])->save();
+
+        // The second time the picture is there already: it stays the main one.
+        foreach ([1, 2] as $time) {
+            $this->post('/api/articles/bulk-image', [
+                'ids' => [$article],
+                'image' => UploadedFile::fake()->createWithContent('foto.png', (string) base64_decode(self::PNG, true)),
+            ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('done', 1);
+            $this->assertSame(['foto', 'oud'], ArticleImage::inOrder()->where('article_id', $article)->pluck('name')->all(), "time {$time}");
+        }
+    }
+
     public function test_a_file_that_is_not_a_picture_is_refused(): void
     {
         $this->actingAs(User::factory()->staff()->create());

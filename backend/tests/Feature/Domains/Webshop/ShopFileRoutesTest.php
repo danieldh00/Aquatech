@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Media\ArticleDocument;
+use App\Domains\Articles\Media\ArticleImage;
 use App\Domains\Articles\Media\ArticleMedia;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\ShopSession;
@@ -80,7 +81,7 @@ final class ShopFileRoutesTest extends TestCase
     {
         $article = $this->shopArticle('SPR-1', 1000);
         $media = app(ArticleMedia::class);
-        $this->assertNull($media->setImage($article, (string) base64_decode(self::PNG, true), 'foto.png'));
+        $this->assertNull($media->addImage($article, (string) base64_decode(self::PNG, true), 'foto.png'));
         $this->assertNull($media->addDocument($article, "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", $pdfName));
         $document = ArticleDocument::query()->where('article_id', $article->id)->value('id');
         $this->assertIsString($document);
@@ -132,6 +133,19 @@ final class ShopFileRoutesTest extends TestCase
             ->assertHeader('Content-Security-Policy', self::CSP);
         self::assertShopHeaders($full);
         $this->assertSame(base64_decode(self::PNG, true), $full->getContent());
+    }
+
+    /** Melding: TAK-0634. */
+    public function test_every_picture_of_an_article_has_its_own_address(): void
+    {
+        [$article, $picture] = $this->articleWithMedia();
+        (new ArticleImage)->forceFill(['article_id' => $article->id, 'name' => 'twee', 'mime' => 'image/jpeg', 'width' => 1, 'height' => 1, 'size_bytes' => 4, 'content_hash' => str_repeat('b', 64), 'data' => Crypt::encryptString('twee'), 'position' => 1])->save();
+
+        $this->assertSame('twee', $this->shop('GET', '/artikelfoto/'.$article->id.'.'.str_repeat('b', 16))->assertOk()->assertHeader('Content-Type', 'image/jpeg')->getContent());
+        // Without a small version the picture itself.
+        $this->assertSame('twee', $this->shop('GET', '/artikelfoto/'.$article->id.'.'.str_repeat('b', 16).'/miniatuur')->assertOk()->getContent());
+        $this->assertSame(base64_decode(self::PNG, true), $this->shop('GET', '/artikelfoto/'.$picture)->assertOk()->getContent());
+        $this->shop('GET', '/artikelfoto/'.$article->id.'.'.str_repeat('c', 16))->assertNotFound();
     }
 
     public function test_the_small_address_gives_the_small_picture_and_only_that_one_for_a_year(): void

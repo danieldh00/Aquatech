@@ -190,6 +190,8 @@ export interface ProductPageModel {
   }
   group: { slug: string; name: string } | null
   image: string
+  /** All pictures with the main one first; only with more than one (Melding: TAK-0634). */
+  images?: string[]
   shownName: string
   subItems: { code: string; label: string }[]
   chosen: { code: string; meta: string } | null

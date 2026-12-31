@@ -83,7 +83,8 @@ final class ShopFileController
     }
 
     /**
-     * The picture of an article.
+     * A picture of an article. The hash in the address says which one, so an old link never gets another picture under a
+     * year's cache.
      *
      * @param  Request  $request  The visitor's request.
      * @param  string  $id  The picture's id (article id and hash).
@@ -99,10 +100,9 @@ final class ShopFileController
         if (preg_match(self::IMAGE_ID, $id, $match) !== 1 || preg_match(self::UUID, $match[1]) !== 1 || ! app(ShopVisibility::class)->visible($match[1])) {
             return ShopGate::notFound();
         }
-        $image = app(ArticleMedia::class)->imageOfArticle($match[1], $size);
+        $image = app(ArticleMedia::class)->imageOfArticle($match[1], $size, $match[2]);
         $mime = $image === null ? '' : self::mimeOf((string) $image['mime']);
-        // The hash in the address must belong to the picture: an old link never gets a new picture under a year's cache.
-        if ($image === null || ! in_array($mime, self::IMAGE_TYPES, true) || ! str_starts_with((string) $image['hash'], $match[2])) {
+        if ($image === null || ! in_array($mime, self::IMAGE_TYPES, true)) {
             return ShopGate::notFound();
         }
 

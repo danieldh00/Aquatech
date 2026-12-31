@@ -35,6 +35,7 @@
     "install_minutes_inherited": null,
     "stock_display": "auto",
     "stock_display_days": null,
+    "stock_display_days_min": null,
     "specifications": [],
     "specification_drafts": [],
     "price": {

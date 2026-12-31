@@ -10,16 +10,16 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * Removes the picture of an article.
+ * Removes one picture of an article. When it was the main picture, the next one takes its place.
  */
 final class DeleteImageController
 {
-    public function __invoke(Request $request, Article $article, AuditLog $audit): Response
+    public function __invoke(Request $request, Article $article, string $image, AuditLog $audit): Response
     {
         /** @var User $actor */
         $actor = $request->user();
 
-        if (ArticleImage::query()->where('article_id', $article->id)->delete() === 0) {
+        if (ArticleImage::query()->where('article_id', $article->id)->whereKey($image)->delete() === 0) {
             abort(404);
         }
         $audit->record('articles.image_removed', $actor->id, ['article' => $article->code]);

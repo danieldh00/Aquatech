@@ -4,6 +4,7 @@
 // storefront 1-op-1; everything that is decided (prices, stock, packaging) comes resolved in the model.
 import OrderForm from '../components/OrderForm.vue'
 import ProductDetails from '../components/ProductDetails.vue'
+import ProductPhotos from '../components/ProductPhotos.vue'
 import PromoNote from '../components/PromoNote.vue'
 import ReadMore from '../components/ReadMore.vue'
 import RelatedSections from '../components/RelatedSections.vue'
@@ -39,7 +40,8 @@ const hrefOf = (href: string): string => `${props.rootPrefix ?? ''}${href}`
   <ShopLayout>
     <ShopCrumbs :group="page.group" :category="{ slug: product.categorySlug, name: product.categoryName }" :current="page.shownName" />
     <article class="product-detail">
-      <div class="product-image large"><img v-if="page.image" :src="productImageSrc(root, page.image, 'middel')" :alt="product.name" width="1100" height="1100" fetchpriority="high"><span v-else class="no-image" aria-hidden="true"></span></div>
+      <ProductPhotos v-if="page.images" :images="page.images" :name="product.name" :root="root" />
+      <div v-else class="product-image large"><img v-if="page.image" :src="productImageSrc(root, page.image, 'middel')" :alt="product.name" width="1100" height="1100" fetchpriority="high"><span v-else class="no-image" aria-hidden="true"></span></div>
       <div class="product-info">
         <h1>{{ page.shownName }}</h1>
         <form v-if="chosen" class="sub-item-pick" method="get" action="">

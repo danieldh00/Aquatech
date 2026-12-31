@@ -7,11 +7,14 @@ import ArticleMedia from '../ArticleMedia.vue'
 
 const articleId = '0193a1c2-7d4e-7f00-8a00-0000000e0006'
 const documentId = '0193a1c2-7d4e-7f00-8a00-0000000e0099'
-const image = { name: 'sproeier', mime: 'image/jpeg', width: 400, height: 300, size_bytes: 20_000, hash: 'abc123' }
+const imageId = '0193a1c2-7d4e-7f00-8a00-0000000e0011'
+const secondId = '0193a1c2-7d4e-7f00-8a00-0000000e0012'
+const image = { id: imageId, name: 'sproeier', mime: 'image/jpeg', width: 400, height: 300, size_bytes: 20_000, hash: 'abc123' }
+const second = { ...image, id: secondId, name: 'typeplaatje', hash: 'def456' }
 const pdf = { id: documentId, name: 'handleiding', size_bytes: 250_000, public: false }
 
 async function mountWith(routes: Parameters<typeof stubFetch>[0]) {
-  const calls = stubFetch({ [`GET /api/articles/${articleId}/media`]: [200, { image, documents: [pdf] }], ...routes })
+  const calls = stubFetch({ [`GET /api/articles/${articleId}/media`]: [200, { images: [image], inherited: null, documents: [pdf] }], ...routes })
   const wrapper = mount(ArticleMedia, { props: { articleId }, attachTo: document.body })
   await flushPromises()
   return { wrapper, calls }
@@ -25,21 +28,21 @@ describe('ArticleMedia', () => {
 
   it('shows the picture with a cache key and the PDFs with their size', async () => {
     const { wrapper } = await mountWith({})
-    expect(wrapper.get('img').attributes('src')).toBe(`/api/articles/${articleId}/image?v=abc123`)
+    expect(wrapper.get('img').attributes('src')).toBe(`/api/articles/${articleId}/image?v=abc123&size=thumb`)
     expect(wrapper.text()).toContain('handleiding')
     expect(wrapper.text()).toContain('250 kB')
   })
 
   it('shows the empty states without a picture or PDF', async () => {
-    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [] }] })
+    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}/media`]: [200, { images: [], inherited: null, documents: [] }] })
     expect(wrapper.find('img').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Nog geen afbeelding.')
+    expect(wrapper.text()).toContain('Nog geen afbeeldingen.')
     expect(wrapper.text()).toContain("Nog geen PDF's.")
   })
 
   it('makes a PDF public and removes it', async () => {
     const { wrapper, calls } = await mountWith({
-      [`PATCH /api/articles/${articleId}/documents/${documentId}`]: [200, { image, documents: [{ ...pdf, public: true }] }],
+      [`PATCH /api/articles/${articleId}/documents/${documentId}`]: [200, { images: [image], inherited: null, documents: [{ ...pdf, public: true }] }],
       [`DELETE /api/articles/${articleId}/documents/${documentId}`]: [204],
     })
     await wrapper.get('input[type="checkbox"]').setValue(true)
@@ -59,11 +62,62 @@ describe('ArticleMedia', () => {
     expect((wrapper.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
   })
 
-  it('removes the picture', async () => {
-    const { wrapper } = await mountWith({ [`DELETE /api/articles/${articleId}/image`]: [204] })
-    await wrapper.findAll('button').find((button) => button.text() === 'Afbeelding verwijderen')?.trigger('click')
+  it('names the main picture, makes another one the main picture and removes one (TAK-0634)', async () => {
+    const both = { images: [image, second], inherited: null, documents: [] }
+    const order = `PUT /api/articles/${articleId}/images/order`
+    const { wrapper, calls } = await mountWith({
+      [`GET /api/articles/${articleId}/media`]: [200, both],
+      [order]: [200, { ...both, images: [second, image] }],
+      [`DELETE /api/articles/${articleId}/images/${imageId}`]: [204],
+    })
+    const items = () => wrapper.findAll('.images__item').map((item) => [item.get('img').attributes('alt'), item.text().replace('×', '').trim()])
+    expect(items()).toEqual([['Foto 1: sproeier', '★ Hoofdfoto'], ['Foto 2: typeplaatje', 'Maak hoofdfoto']])
+    await wrapper.get('.images__choose').trigger('click')
     await flushPromises()
-    expect(wrapper.find('img').exists()).toBe(false)
+    expect(calls.sent(order)).toEqual({ ids: [secondId] })
+    expect(items()).toEqual([['Foto 1: typeplaatje', '★ Hoofdfoto'], ['Foto 2: sproeier', 'Maak hoofdfoto']])
+    await wrapper.get('[aria-label="Foto 2 verwijderen"]').trigger('click')
+    await flushPromises()
+    expect(items()).toEqual([['Foto 1: typeplaatje', '★ Hoofdfoto']])
+  })
+
+  it('changes the order by dragging', async () => {
+    const order = `PUT /api/articles/${articleId}/images/order`
+    const three = { images: [image, second, { ...image, id: documentId, hash: 'ghi789' }], inherited: null, documents: [] }
+    const { wrapper, calls } = await mountWith({ [`GET /api/articles/${articleId}/media`]: [200, three], [order]: [200, three] })
+    const items = wrapper.findAll('.images__item')
+    await items[0]?.trigger('dragstart')
+    await items[2]?.trigger('drop')
+    await flushPromises()
+    expect(calls.sent(order)).toEqual({ ids: [secondId, documentId, imageId] })
+  })
+
+  it('shows the pictures of the main product for a variant without its own', async () => {
+    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}/media`]: [200, { images: [], inherited: { article_id: documentId, images: [image, second] }, documents: [] }] })
+    expect(wrapper.text()).toContain('Dit artikel toont de afbeeldingen van het hoofdproduct.')
+    expect(wrapper.findAll('img').map((entry) => entry.attributes('src'))).toEqual([`/api/articles/${documentId}/image?v=abc123&size=thumb`, `/api/articles/${documentId}/image?v=def456&size=thumb`])
+    expect(wrapper.find('.images__remove').exists()).toBe(false)
+  })
+
+  it('adds several files one by one and names the one that is refused', async () => {
+    const { wrapper } = await mountWith({})
+    const real = globalThis.fetch
+    const names: string[] = []
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const file = init?.body instanceof FormData ? init.body.get('image') : null
+      if (!(file instanceof File)) return real(input, init)
+      names.push(file.name)
+      return Promise.resolve(file.name === 'fout.png'
+        ? new Response(JSON.stringify({ message: 'x', errors: { image: ['Dit is geen geldige afbeelding.'] } }), { status: 422 })
+        : new Response(JSON.stringify({ images: [image, second], inherited: null, documents: [] }), { status: 200 }))
+    })
+    const picker = wrapper.get('input[accept*="image"]')
+    Object.defineProperty(picker.element, 'files', { value: ['fout.png', 'goed.png'].map((name) => new File(['x'], name, { type: 'image/png' })) })
+    await picker.trigger('change')
+    await flushPromises()
+    expect(names).toEqual(['fout.png', 'goed.png'])
+    expect(wrapper.text()).toContain('fout.png: Dit is geen geldige afbeelding.')
+    expect(wrapper.findAll('.images__item')).toHaveLength(2)
   })
 
   it('sends the picture and its small picture in the fields the server reads', async () => {
@@ -73,7 +127,7 @@ describe('ArticleMedia', () => {
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === 'POST' && init.body instanceof FormData) {
         for (const key of init.body.keys()) fields.push(`${typeof input === 'string' ? input : 'url'}:${key}`)
-        return Promise.resolve(new Response(JSON.stringify({ image, documents: [] }), { status: 200 }))
+        return Promise.resolve(new Response(JSON.stringify({ images: [image], inherited: null, documents: [] }), { status: 200 }))
       }
       return real(input, init)
     })
@@ -108,7 +162,7 @@ describe('ArticleMedia specifications', () => {
   })
 
   it('shows the free specifications; finding values is in the block Specificaties', async () => {
-    stubFetch({ [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [pdf] }] })
+    stubFetch({ [`GET /api/articles/${articleId}/media`]: [200, { images: [], inherited: null, documents: [pdf] }] })
     const wrapper = mount(ArticleMedia, { props: { articleId, specifications: [{ name: 'Materiaal', value: 'Messing' }] }, attachTo: document.body })
     await flushPromises()
     expect(wrapper.text()).toContain('Materiaal:')

@@ -564,7 +564,7 @@ function step(row: { before: number | string | null; after: number | string | nu
           <UiField
             v-slot="{ id, describedBy }"
             label="Afbeelding"
-            hint="Een artikel heeft één afbeelding: een bestaande wordt vervangen. Leeg = geen verandering."
+            hint="De afbeelding wordt de hoofdfoto. Bestaande afbeeldingen blijven staan. Leeg = geen verandering."
           >
             <input
               :id="id"
@@ -588,7 +588,7 @@ function step(row: { before: number | string | null; after: number | string | nu
       <UiAlert tone="info">
         {{ changingText }}
         <template v-if="pricePreview?.scheduled && pricePreview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ shortDay(pricePreview.cost_effective_on) }}. De andere wijzigingen gelden meteen. Een nieuwe verkoopprijs op factor staat vanaf die dag bij Prijzen na te kijken.</template>
-        <template v-if="image !== null"> De afbeelding vervangt een bestaande afbeelding.</template>
+        <template v-if="image !== null"> De afbeelding wordt de hoofdfoto; bestaande afbeeldingen blijven staan.</template>
       </UiAlert>
       <UiAlert
         v-if="pricePreview && pricePreview.deviating.items.length > 0"

@@ -16,6 +16,7 @@ export function productPageHead(model: ProductPageModel, rootPrefix = ''): { hea
     productCards: cards > 0,
     cartForm: true,
     specHelp: mayShowLeadTime(model) || model.details.specifications.some((entry) => entry.help),
+    ...(model.images ? { extraScript: 'productfotos.js' } : {}),
     canonical: true,
   })
 }
