@@ -21,6 +21,14 @@ describe('preloaded', () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 
+  it('loads again when the answer was made for something else, such as before the session was there', async () => {
+    let kind = ''
+    const data = preloaded(() => Promise.resolve(`rijen ${kind}`), () => kind)
+    data.warm()
+    kind = 'handel'
+    await expect(data.take()).resolves.toBe('rijen handel')
+  })
+
   it('keeps a failed warm-up quiet until the screen takes it', async () => {
     const data = preloaded(() => Promise.reject(new Error('weg')))
 

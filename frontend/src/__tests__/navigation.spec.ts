@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { beheerMenu, searchBeheerMenu, visibleBeheerMenu } from '../beheer-menu'
 import { moduleOfBeheerScreen } from '../beheer-modules'
 import { routes } from '../router/routes'
-import { blocksOf, moduleOfRoute, navigation, visibleNavigation, type NavGroup } from '../navigation'
+import { blocksOf, forPart, moduleOfRoute, navigation, partsIn, visibleNavigation, zonesOf, type NavGroup } from '../navigation'
 
 const groups: NavGroup[] = [
   { title: null, items: [{ label: 'Overzicht', to: '/' }, { label: 'Nieuws', to: '/nieuws', module: 'nieuws' }] },
@@ -33,9 +33,33 @@ describe('visibleNavigation', () => {
   })
 
   it('shows Beheer as one entry; its screens sit in the Beheer menu column', () => {
-    const single = navigation.find((group) => group.place === 'single')
+    const single = navigation.find((group) => group.place === 'single' && group.title === null)
     expect(single?.items.map((item) => item.label)).toEqual(['Beheer'])
     expect(navigation.find((group) => group.title === 'Beheer')).toBeUndefined()
+  })
+
+  it('puts what belongs to one part of the company in its own block', () => {
+    const zones = zonesOf(navigation).map((zone) => [zone.part, zone.groups.map((group) => group.title)])
+    expect(zones).toEqual([
+      [null, ['Aanvragen']],
+      ['aquatechshop', ['Aquatechshop']],
+      ['aquatechservice', ['Installatie']],
+      ['both', ['Verkoop', 'Magazijn', 'Artikelen', 'Inkoop', null]],
+    ])
+  })
+
+  it('leaves out only the entries of the other part', () => {
+    expect(forPart(navigation, '')).toEqual(navigation)
+    const shop = labels(forPart(navigation, 'aquatechshop'))
+    const service = labels(forPart(navigation, 'aquatechservice'))
+    expect(shop).toContain('Bestellingen')
+    expect(shop).not.toContain('Werkorders')
+    expect(shop).not.toContain('Aquatechservice')
+    expect(service).toContain('Klantdossiers')
+    expect(service).not.toContain('Bestellingen')
+    expect(new Set([...shop, ...service])).toEqual(new Set(labels([...navigation])))
+    expect(partsIn(navigation).size).toBe(2)
+    expect(partsIn(forPart(navigation, 'aquatechshop'))).toEqual(new Set(['aquatechshop']))
   })
 
   it('puts "Naar de webshop" first in the footer, only while the webshop is on', () => {

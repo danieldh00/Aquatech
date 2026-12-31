@@ -117,7 +117,7 @@ async function loadMe(): Promise<OldMe | null> {
     window.location.replace('/app/')
     return null
   }
-  if (me.role?.kind !== 'klant') mountPlannerNav({ rights: me.rights, modules: me.modules, news_unread: me.news_unread })
+  if (me.role?.kind !== 'klant') mountPlannerNav({ id: me.id, rights: me.rights, modules: me.modules, news_unread: me.news_unread })
   return { user: { id: me.id, name: me.name, displayName: me.name, email: me.email }, rights: me.rights, shop: plannerShopOf(me.modules) }
 }
 

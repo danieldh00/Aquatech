@@ -13,6 +13,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit } from '@/composables/useSubmit'
 import { navigation, visibleNavigation, type NavItem } from '@/navigation'
+import { ofBothParts } from '@/part'
 import { can, moduleOn } from '@/session'
 
 import './workorders.css'
@@ -46,7 +47,7 @@ const tiles = computed<Tile[]>(() => {
   if (orders) {
     result.push(
       { count: orders.counts.today, label: 'vandaag gepland', to: planning },
-      { count: orders.counts.open, label: 'open werkorders', to: { name: 'workorders' } },
+      { count: orders.counts.open, label: 'open werkorders', to: ofBothParts('/werkorders') },
       { count: orders.counts.unplanned, label: 'nog in te plannen', to: planning },
     )
   }

@@ -6,12 +6,14 @@ import { crumbsFor, DETAIL_PREFIXES, type Crumb } from '@/breadcrumbs'
 import { clearTasks, openTasks, refreshTasks, taskTotal } from '@/api/tasks'
 import { backToList } from '@/composables/listReturn'
 import { currentBeheerTrail, currentRecordLabel, useSubmit } from '@/composables/useSubmit'
-import { blocksOf, navigation, TASK_RIGHTS, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
+import { blocksOf, forPart, navigation, partsIn, TASK_RIGHTS, visibleNavigation, zonesOf, type NavGroup, type NavItem } from '@/navigation'
+import { choosePart, ofBothParts, part, PARTS } from '@/part'
 import { isGuideFor } from '@/guide-screens'
 import { can, moduleOn, session, signOut } from '@/session'
 
 import NavIcon from './NavIcon.vue'
 import NavLink from './NavLink.vue'
+import PartSwitch from './PartSwitch.vue'
 import SidebarSearch from './SidebarSearch.vue'
 
 /*
@@ -23,7 +25,6 @@ const router = useRouter()
 const route = useRoute()
 
 /** Fixed addresses in public/ (not bundled), so the static shell in index.html shows the same picture. */
-const LOGO = '/app/logo-white.png'
 const LOGO_MARK = '/app/logo-icon.png'
 const COMPACT_KEY = 'aquatech_nav_compact'
 const GROUP_KEY = 'aquatech_nav_groups'
@@ -94,9 +95,16 @@ onBeforeUnmount(() => {
 })
 
 /** Recomputed when the session changes, so another user never sees the previous user's entries. */
-const groups = computed<NavGroup[]>(() => (session.user === null ? [] : visibleNavigation(navigation, can)))
+const allGroups = computed<NavGroup[]>(() => (session.user === null ? [] : visibleNavigation(navigation, can)))
+/** Choosing between the parts of the company only makes sense for somebody who sees something of both (Melding: TAK-0621). */
+const showParts = computed(() => hasSidebar.value && partsIn(allGroups.value).size === PARTS.length)
+// The choice of an earlier role would keep filtering the lists without a switch to change it.
+watch(() => session.user !== null && !showParts.value && part.value !== '', (left) => {
+  if (left) choosePart('')
+}, { immediate: true })
+const groups = computed(() => forPart(allGroups.value, part.value))
 const topGroups = computed(() => groups.value.filter((group) => group.place === 'top'))
-const singleGroups = computed(() => groups.value.filter((group) => group.place === 'single'))
+const zones = computed(() => zonesOf(groups.value))
 const footerGroups = computed(() => groups.value.filter((group) => group.place === 'footer'))
 const sections = computed(() => groups.value.filter((group) => group.place === undefined))
 
@@ -125,7 +133,8 @@ const crumbs = computed<Crumb[]>(() => {
   if (trail !== null) {
     return [{ label: 'Beheer', to: { name: 'plan-requests' } }, { label: trail.group }, { label: trail.page }]
   }
-  return crumbsFor(route.path, groups.value, (to) => router.resolve(to).path, currentRecordLabel.value, Object.keys(route.params).length > 0, backTo)
+  // A screen of the other part keeps its trail: a link or a search can open it.
+  return crumbsFor(route.path, allGroups.value, (to) => router.resolve(to).path, currentRecordLabel.value, Object.keys(route.params).length > 0, backTo)
 })
 
 /** The badge of an entry, 0 when it has none. */
@@ -173,6 +182,11 @@ function onHead(group: NavGroup): void {
   if (group.to === undefined || openGroup.value !== group.title) toggleGroup(group)
 }
 
+/** The title of a block of the sidebar. */
+function zoneTitle(key: string | null): { label: string; icon?: string } {
+  return PARTS.find((item) => item.key === key) ?? { label: 'Voor allebei' }
+}
+
 /** The element of a group head: a link when the group has a start page, else a button. */
 function headTag(group: NavGroup): Component | string {
   return group.to === undefined ? 'button' : RouterLink
@@ -218,7 +232,7 @@ function toggleBell(): void {
 
 /** The link of a task: the single point itself when there is only one, else the screen of the task. */
 function taskRoute(task: { count: number; route: string; items: readonly { route: string }[] }): string {
-  return task.count === 1 && task.items[0] ? task.items[0].route : task.route
+  return task.count === 1 && task.items[0] ? task.items[0].route : ofBothParts(task.route)
 }
 
 // The header stays mounted from the sign-in page on: the bell follows the user who signs in, and another user starts empty.
@@ -276,7 +290,10 @@ async function onSignOut(): Promise<void> {
 </script>
 
 <template>
-  <header class="topbar">
+  <header
+    class="topbar"
+    :data-part="showParts ? part || 'both' : undefined"
+  >
     <button
       v-if="hasSidebar"
       class="at-nav-toggle"
@@ -297,11 +314,7 @@ async function onSignOut(): Promise<void> {
       </svg>
     </button>
     <div class="brand">
-      <img
-        class="brand-logo"
-        :src="LOGO"
-        alt="AquaTech Service"
-      >
+      <span class="hub-logo brand-logo">AquaTech Hub</span>
       <span
         v-if="crumbs.length > 0"
         class="brand-sep"
@@ -333,6 +346,7 @@ async function onSignOut(): Promise<void> {
       </div>
     </div>
     <div class="topbar-right">
+      <PartSwitch v-if="showParts" />
       <span
         v-if="signedIn"
         class="account"
@@ -494,15 +508,11 @@ async function onSignOut(): Promise<void> {
         title="Overzicht"
         aria-current-value="false"
       >
-        <img
-          class="at-nav-logo"
-          :src="LOGO"
-          alt="AquaTech Service"
-        >
+        <span class="hub-logo at-nav-logo">AquaTech Hub</span>
         <img
           class="at-nav-mark"
           :src="LOGO_MARK"
-          alt="AquaTech Service"
+          alt="AquaTech Hub"
         >
       </RouterLink>
       <button
@@ -516,6 +526,7 @@ async function onSignOut(): Promise<void> {
       </button>
     </div>
     <SidebarSearch />
+    <PartSwitch v-if="showParts" />
 
     <div
       v-for="group in topGroups"
@@ -539,79 +550,102 @@ async function onSignOut(): Promise<void> {
     </div>
 
     <div
-      v-for="group in sections"
-      :key="group.title ?? ''"
-      class="at-nav-list"
+      v-for="zone in zones"
+      :key="zone.part ?? ''"
+      class="at-nav-zone"
+      :data-part="zone.part"
     >
       <div
-        class="at-nav-sec"
-        :class="{ open: openGroup === group.title, 'has-active': activeGroup === group.title }"
+        v-if="zone.part === 'both' ? showParts : zone.part"
+        class="at-nav-zone-title"
       >
-        <component
-          :is="headTag(group)"
-          v-bind="group.to ? { to: group.to, title: group.title } : { type: 'button' }"
-          class="at-nav-sec-head"
-          :aria-expanded="openGroup === group.title"
-          @click="onHead(group)"
-        >
-          <span class="at-nav-ico"><NavIcon :name="group.icon" /></span>
-          <span class="at-nav-label">{{ group.title }}</span>
-          <span
-            v-if="groupCount(group) > 0"
-            class="at-nav-sec-count"
-          >{{ groupCount(group) > 9 ? '9+' : groupCount(group) }}</span>
-          <svg
-            class="ico at-nav-chevron"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            data-layout-ignore
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </component>
-        <div class="at-nav-list at-nav-sec-body">
-          <template
-            v-for="block in blocksOf(group.items)"
-            :key="block.section ?? block.items[0]?.label"
-          >
-            <div
-              v-if="block.section"
-              class="at-nav-subhead"
-            >
-              {{ block.section }}
-            </div>
-            <NavLink
-              v-for="item in block.items"
-              :key="item.label"
-              :item="item"
-              class="at-nav-item"
-              :title="item.label"
-              :aria-current="isCurrent(item) ? 'page' : undefined"
-            >
-              <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
-              <span class="at-nav-label">{{ item.label }}</span>
-            </NavLink>
-          </template>
-        </div>
+        <NavIcon
+          v-if="zoneTitle(zone.part).icon"
+          :name="zoneTitle(zone.part).icon"
+        />
+        <span class="at-nav-label">{{ zoneTitle(zone.part).label }}</span>
       </div>
-    </div>
-
-    <div
-      v-for="group in singleGroups"
-      :key="group.place"
-      class="at-nav-list at-nav-single"
-    >
-      <NavLink
-        v-for="item in group.items"
-        :key="item.label"
-        :item="item"
-        class="at-nav-item"
-        :title="item.label"
-        :aria-current="isCurrent(item) ? 'page' : undefined"
+      <template
+        v-for="group in zone.groups"
+        :key="group.title ?? ''"
       >
-        <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
-        <span class="at-nav-label">{{ item.label }}</span>
-      </NavLink>
+        <div
+          v-if="group.place === 'single'"
+          class="at-nav-list at-nav-single"
+        >
+          <NavLink
+            v-for="item in group.items"
+            :key="item.label"
+            :item="item"
+            class="at-nav-item"
+            :title="item.label"
+            :aria-current="isCurrent(item) ? 'page' : undefined"
+          >
+            <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
+            <span class="at-nav-label">{{ item.label }}</span>
+          </NavLink>
+        </div>
+        <div
+          v-else
+          class="at-nav-list"
+        >
+          <div
+            class="at-nav-sec"
+            :class="{ open: openGroup === group.title, 'has-active': activeGroup === group.title }"
+          >
+            <component
+              :is="headTag(group)"
+              v-bind="group.to ? { to: group.to, title: group.title } : { type: 'button' }"
+              class="at-nav-sec-head"
+              :aria-expanded="openGroup === group.title"
+              @click="onHead(group)"
+            >
+              <span class="at-nav-ico"><NavIcon :name="group.icon" /></span>
+              <span class="at-nav-label">{{ group.title }}</span>
+              <span
+                v-if="groupCount(group) > 0"
+                class="at-nav-sec-count"
+              >{{ groupCount(group) > 9 ? '9+' : groupCount(group) }}</span>
+              <svg
+                class="ico at-nav-chevron"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                data-layout-ignore
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </component>
+            <div class="at-nav-list at-nav-sec-body">
+              <template
+                v-for="block in blocksOf(group.items)"
+                :key="block.section ?? block.items[0]?.label"
+              >
+                <div
+                  v-if="block.section"
+                  class="at-nav-subhead"
+                >
+                  {{ block.section }}
+                </div>
+                <NavLink
+                  v-for="item in block.items"
+                  :key="item.label"
+                  :item="item"
+                  class="at-nav-item"
+                  :title="item.label"
+                  :aria-current="isCurrent(item) ? 'page' : undefined"
+                >
+                  <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
+                  <span class="at-nav-label">{{ item.label }}</span>
+                  <span
+                    v-if="countOf(item) > 0"
+                    class="at-count"
+                  >{{ countOf(item) }}</span>
+                </NavLink>
+              </template>
+            </div>
+          </div>
+        </div>
+      </template>
     </div>
 
     <div class="at-nav-list at-nav-foot">
