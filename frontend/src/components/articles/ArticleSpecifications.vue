@@ -347,7 +347,7 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
                     Gelijk voor alle varianten
                   </template>
                   <template v-else>
-                    {{ row.label || row.name }}<span class="muted"> {{ row.code }}</span>
+                    {{ row.label || row.name }} <span class="muted">{{ row.code }}</span>
                   </template>
                 </th>
                 <td
@@ -448,6 +448,16 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
+}
+
+/* The source under a value makes a row higher: the fields stay in one line. */
+.spec-grid__table tbody th,
+.spec-grid__table td {
+  vertical-align: top;
+}
+
+.spec-grid__table tbody th {
+  padding-top: 11px;
 }
 
 .spec-grid__group th,
