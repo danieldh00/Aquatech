@@ -169,7 +169,8 @@ final class InquiryLessonsTest extends TestCase
 
         $this->putJson("/api/inquiry-lessons/{$id}", ['question' => 'Te weinig druk', 'lesson' => 'Bel 0612345678.'])->assertJsonValidationErrors(['lesson']);
         $this->putJson("/api/inquiry-lessons/{$id}", ['question' => 'Te weinig druk', 'lesson' => 'Maak groepen.'])->assertOk()->assertJsonPath('lesson.question', 'Te weinig druk');
-        $this->deleteJson("/api/inquiry-lessons/{$id}")->assertOk();
+        $this->actingAs(User::factory()->withRights('klanten.bewerken')->create())->deleteJson("/api/inquiry-lessons/{$id}")->assertForbidden();
+        $this->actingAs(User::factory()->admin()->create())->deleteJson("/api/inquiry-lessons/{$id}")->assertOk();
         $this->getJson("/api/inquiries/{$inquiry->id}")->assertOk()->assertJsonPath('inquiry.lesson', null);
         $this->assertDatabaseHas('audit_log', ['event' => 'aanvraag_les_verwijderd']);
     }

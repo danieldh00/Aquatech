@@ -126,6 +126,7 @@ async function remove(one: InquiryLesson): Promise<void> {
           Wijzigen
         </button>
         <button
+          v-if="can('klanten.volledig')"
           type="button"
           @click="remove(row)"
         >

@@ -37,7 +37,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,aanvragen', 'right:klanten'])
 Route::middleware(['auth:sanctum', 'throttle:120,1,aanvragen', 'right:klanten'])->prefix('inquiry-lessons')->group(function (): void {
     Route::get('/', [InquiryLessonsController::class, 'index'])->name('inquiry-lessons.index');
     Route::put('/{lesson}', [InquiryLessonsController::class, 'update'])->whereUuid('lesson')->name('inquiry-lessons.update');
-    Route::delete('/{lesson}', [InquiryLessonsController::class, 'destroy'])->whereUuid('lesson')->name('inquiry-lessons.destroy');
+    Route::delete('/{lesson}', [InquiryLessonsController::class, 'destroy'])->whereUuid('lesson')->middleware('right:klanten.volledig')->name('inquiry-lessons.destroy');
 });
 
 Route::post('site-inquiries/'.Inquiry::SHOP, ReceiveInquiryController::class)->defaults('site', Inquiry::SHOP)
