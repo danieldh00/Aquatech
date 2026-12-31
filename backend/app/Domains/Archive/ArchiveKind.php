@@ -43,7 +43,7 @@ final class ArchiveKind
         self::PLANS => [['quotes', 'plan_id'], ['work_orders', 'plan_id']],
         self::QUOTES => [['web_orders', 'quote_id'], ['invoices', 'quote_id'], ['work_orders', 'quote_id'], ['sales_shipments', 'quote_id']],
         self::WORK_ORDERS => [['service_requests', 'work_order_id'], ['service_requests', 'installation_id'], ['invoices', 'work_order_id'], ['stock_movements', 'work_order_id'], ['stock_reservations', 'work_order_id']],
-        self::CUSTOMERS => [['plans', 'customer_id'], ['quotes', 'customer_id'], ['work_orders', 'customer_id'], ['invoices', 'customer_id'], ['web_orders', 'customer_id'], ['service_requests', 'customer_id'], ['debtors', 'customer_id'], ['customer_notes', 'customer_id'], ['customer_price_agreements', 'customer_id'], ['shop_project_lists', 'customer_id'], ['order_drafts', 'customer_id']],
+        self::CUSTOMERS => [['plans', 'customer_id'], ['quotes', 'customer_id'], ['work_orders', 'customer_id'], ['invoices', 'customer_id'], ['web_orders', 'customer_id'], ['service_requests', 'customer_id'], ['debtors', 'customer_id'], ['customer_notes', 'customer_id'], ['inquiries', 'customer_id'], ['customer_price_agreements', 'customer_id'], ['shop_project_lists', 'customer_id'], ['order_drafts', 'customer_id']],
     ];
 
     /**

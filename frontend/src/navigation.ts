@@ -27,7 +27,7 @@ export interface NavItem {
    */
   readonly section?: string
   /** Field of /api/me with a number shown as a badge next to the label (for example unread news); 0 shows nothing. */
-  readonly count?: 'news_unread' | 'customer_notes_mine'
+  readonly count?: 'news_unread' | 'customer_notes_mine' | 'inquiries_shop' | 'inquiries_service'
   /**
    * `phone`: a screen meant for the phone (scanning in the warehouse). The pc menu leaves it out, while its address keeps
    * working; the mobile app (/pwa) has it in its own menu (Melding: TAK-0132).
@@ -70,6 +70,15 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Overzicht', to: { name: 'home' }, icon: 'home' },
       { label: 'Mijn portaal', to: { name: 'portal' }, icon: 'user', right: 'portaal', module: 'portaal' },
       { label: 'Nieuws', to: { name: 'news' }, icon: 'news', right: 'nieuws.inzien', module: 'nieuws', count: 'news_unread' },
+    ],
+  },
+  {
+    // What visitors ask, per site (Melding: TAK-0620); not part of Verkoop, because the service site has its own.
+    title: 'Aanvragen',
+    icon: 'mail',
+    items: [
+      { label: 'Aquatechshop', to: { name: 'inquiries-shop' }, icon: 'cart', right: 'klanten.inzien', count: 'inquiries_shop', under: ['/aanvragen/aquatechshop'] },
+      { label: 'Aquatechservice', to: { name: 'inquiries-service' }, icon: 'sprinkler', right: 'klanten.inzien', count: 'inquiries_service', under: ['/aanvragen/aquatechservice'] },
     ],
   },
   {

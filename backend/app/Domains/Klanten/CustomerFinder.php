@@ -52,6 +52,12 @@ final class CustomerFinder
         return $customer === null ? null : self::row($customer);
     }
 
+    /** The active customer with this e-mail address (at most one per organisation), or null. */
+    public function idByEmail(string $email): ?string
+    {
+        return self::active()->whereRaw('lower(email) = ?', [mb_strtolower($email)])->first()?->id;
+    }
+
     /**
      * @return Builder<Customer>
      */

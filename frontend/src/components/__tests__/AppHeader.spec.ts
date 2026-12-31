@@ -31,6 +31,8 @@ function makeRouter() {
       { path: '/klantdossiers', name: 'klantdossiers', component: { template: '<div />' } },
       { path: '/klanten/notities', name: 'customer-notes', component: { template: '<div />' } },
       { path: '/installatie', name: 'installation', component: { template: '<div />' } },
+      { path: '/aanvragen/aquatechshop', name: 'inquiries-shop', component: { template: '<div />' } },
+      { path: '/aanvragen/aquatechservice', name: 'inquiries-service', component: { template: '<div />' } },
       { path: '/debiteuren', name: 'debtors', component: { template: '<div />' } },
       { path: '/bestellingen', name: 'orders', component: { template: '<div />' } },
       { path: '/retouren', name: 'returns', component: { template: '<div />' } },
@@ -226,7 +228,7 @@ describe('AppHeader menu on a narrow screen', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.get('.at-nav-sec-head').text()).toBe('Verkoop')
+    expect(wrapper.get('.at-nav-sec-head').text()).toBe('Aanvragen')
   })
 })
 
@@ -240,7 +242,7 @@ describe('AppHeader rights', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Verkoop', 'Installatie'])
+    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Aanvragen', 'Verkoop', 'Installatie'])
     expect(wrapper.findAll('.at-nav-single a').map((link) => link.text())).toEqual(['Beheer'])
     expect(wrapper.text()).not.toContain('Gebruikers')
     expect(wrapper.text()).not.toContain('Rollen')

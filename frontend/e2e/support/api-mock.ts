@@ -96,6 +96,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockTeam(page)
   await mockArticles(page)
   await mockNews(page)
+  await mockInquiries(page)
   await mockCustomers(page)
   await mockPurchasing(page)
   await mockPortal(page)
@@ -314,6 +315,39 @@ function debtor(index: number, name: string, customerId: string | null) {
     created_at: '2026-12-01T09:00:00Z',
     updated_at: '2026-12-01T09:00:00Z',
   }
+}
+
+/** Aanvragen of both sites and one aanvraag. */
+async function mockInquiries(page: Page): Promise<void> {
+  const statuses = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', wacht_op_klant: 'Wacht op klant', afgehandeld: 'Afgehandeld' }
+  const colleague = { id: '0193a1c2-7d4e-7f00-8a00-0000000f0009', name: 'Monteur Voorbeeld' }
+  const first = {
+    id: '0193a1c2-7d4e-7f00-8a00-0000000f0001', number: 'SH-1002', site: 'aquatechshop', site_label: 'Aquatechshop', kind: 'product', kind_label: 'Vraag over een product',
+    name: 'Petra Visser', excerpt: 'Past deze sproeier ook op een leiding van 25 mm, of heb ik dan een verloopstuk nodig?', status: 'nieuw', status_label: 'Nieuw',
+    assigned_to: null as string | null, assignee_name: null as string | null, customer_id: '0193a1c2-7d4e-7f00-8a00-0000000d0003', customer_name: 'Petra Visser', created_at: '2026-12-30T10:12:00Z',
+  }
+  const items = [
+    first,
+    { ...first, id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', number: 'SH-1001', kind: 'bestelling', kind_label: 'Vraag over een bestelling', name: 'Jan de Boer', excerpt: 'Wanneer komt mijn bestelling?', status: 'in_behandeling', status_label: 'In behandeling', assigned_to: colleague.id, assignee_name: colleague.name, customer_id: null, customer_name: null },
+  ]
+  await page.route(
+    (url) => url.pathname.endsWith('/api/inquiries'),
+    (route) => {
+      const found = items.filter((item) => item.site === new URL(route.request().url()).searchParams.get('site'))
+      return route.fulfill({ json: { items: found, total: found.length, kinds: { bestelling: 'Vraag over een bestelling', product: 'Vraag over een product' }, statuses } })
+    },
+  )
+  await page.route(
+    (url) => /\/api\/inquiries\/[0-9a-f-]{36}$/.test(url.pathname),
+    (route) =>
+      route.fulfill({
+        json: {
+          inquiry: { ...first, email: 'klant3@example.com', phone: '0612345678', reference: 'WS-1234', message: `${first.excerpt}\n\nAlvast bedankt.`, note: 'Teruggebeld, geen gehoor.', closed_at: null },
+          people: [colleague],
+          statuses,
+        },
+      }),
+  )
 }
 
 /** Klanten, the customer card and Debiteuren. */

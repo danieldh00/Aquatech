@@ -6,6 +6,7 @@ use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\Jobs\CheckDriveJob;
 use App\Domains\Backups\Jobs\SyncDriveJob;
+use App\Domains\Inquiries\Inquiries;
 use App\Domains\Invoices\GuestRetention;
 use App\Domains\Invoices\Payments\Jobs\ReconcileInvoicePaymentsJob;
 use App\Domains\Invoices\Reminders\PaymentReminders;
@@ -121,7 +122,7 @@ Schedule::call(fn () => app(ShippingLabels::class)->sweepParked())
     ->hourly()->name('orderpick-labels-opruimen')->withoutOverlapping(30);
 
 // Visma eAccounting (ADR 0051): send waiting invoices when automatic sending is on.
-// In the background: a long Visma round must not hold up the other rounds of the scheduler (Melding: TAK-0190).
+// In the background: a long Visma round must not hold up the other rounds of the scheduler (Melding: TAK-0191).
 // The lock ends after 30 minutes, so a round that was killed halfway does not stop the sending for a day.
 Schedule::command('visma:sync')->everyTenMinutes()->runInBackground()->withoutOverlapping(30);
 
@@ -132,6 +133,10 @@ Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
 // Handled drawings of visitors without a customer card are anonymised after guestOrderRetentionDays, like their orders. Melding: TAK-0531.
 Schedule::call(fn () => app(GuestDrawingData::class)->applyRetention(app(Settings::class)->int('guestOrderRetentionDays')))
     ->dailyAt('03:55')->timezone('Europe/Amsterdam')->name('bewaartermijn-gasttekeningen')->withoutOverlapping(30);
+
+// Aanvragen that were closed twelve months ago (ADR 0191).
+Schedule::call(fn () => app(Inquiries::class)->prune())
+    ->dailyAt('03:50')->timezone('Europe/Amsterdam')->name('bewaartermijn-aanvragen')->withoutOverlapping(30);
 
 // Payment reminders and dunning letters (ADR 0053): every hour, the round decides itself what is due.
 Schedule::call(fn () => app(PaymentReminders::class)->run())
@@ -158,7 +163,7 @@ Schedule::call(fn () => app(SeasonReminders::class)->run())
     ->hourly()->name('portaal-seizoensherinneringen')->withoutOverlapping(60);
 // Back-ups (ADR 0115): copy new server dumps to Google Drive (only when connected and switched on) and, on the chosen
 // day and time, check the newest copy on Drive against the dump on the server.
-// Both run as a job on the queue for long work (Melding: TAK-0190), so a long upload or download never holds up the
+// Both run as a job on the queue for long work (Melding: TAK-0191), so a long upload or download never holds up the
 // other rounds of the scheduler (Bewaking, heartbeat); the jobs are unique, so a slow round is never queued twice.
 Schedule::job(new SyncDriveJob('automatisch'))
     ->hourly()->name('backups-drive-kopie')->withoutOverlapping(10);
