@@ -28,7 +28,7 @@ const summary = {
   customer_name: null as string | null,
   created_at: '2026-12-30T10:12:00Z',
 }
-const inquiry = { ...summary, email: 'petra@example.com', phone: '06 1234 5678', reference: '', message: 'Past deze sproeier\nop mijn leiding?', note: 'Bel na 17 uur', closed_at: null }
+const inquiry = { ...summary, email: 'petra@example.com', phone: '06 1234 5678', address: '', reference: '', photo: null, message: 'Past deze sproeier\nop mijn leiding?', note: 'Bel na 17 uur', closed_at: null }
 const statuses = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', wacht_op_klant: 'Wacht op klant', afgehandeld: 'Afgehandeld' }
 const kinds = { bestelling: 'Vraag over een bestelling', product: 'Vraag over een product' }
 const detail = { inquiry, people: [{ id: colleague, name: 'Daan' }], statuses }
@@ -142,6 +142,19 @@ describe('aanvragen', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(calls.sent(`PUT /api/inquiries/${id}`)).toEqual({ note: 'Teruggebeld', note_loaded: 'Bel na 17 uur' })
+  })
+
+  it('shows the address and the photo that came along, and only a link for a type a browser cannot show', async () => {
+    const url = `/api/inquiries/${id}/photo`
+    stubFetch({ [`GET /api/inquiries/${id}`]: [200, { ...detail, inquiry: { ...inquiry, address: 'Dorpsstraat 1', photo: 'image/jpeg' } }] })
+    const wrapper = await open()
+    expect(wrapper.text()).toContain('Dorpsstraat 1')
+    expect(wrapper.get('.photo img').attributes('src')).toBe(url)
+
+    stubFetch({ [`GET /api/inquiries/${id}`]: [200, { ...detail, inquiry: { ...inquiry, photo: 'image/heic' } }] })
+    const heic = await open()
+    expect(heic.find('img').exists()).toBe(false)
+    expect(heic.get('a[download]').attributes('href')).toBe(url)
   })
 
   it('keeps what is typed while the note is being saved', async () => {

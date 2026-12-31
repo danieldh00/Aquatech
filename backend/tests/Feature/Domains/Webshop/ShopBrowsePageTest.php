@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -21,7 +22,7 @@ use Tests\TestCase;
  */
 final class ShopBrowsePageTest extends TestCase
 {
-    use AnswersWithoutOldShop, RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase, WebshopOn;
 
     /** GET that keeps the trailing slash: the test client trims it from the URI, nginx never does. */
     /**
@@ -93,6 +94,7 @@ final class ShopBrowsePageTest extends TestCase
         $this->cacheFeed();
         $this->fakeSsr();
 
+        app(Settings::class)->set('modules', ['webshop' => true]);
         $this->getRaw('/categorie/unidelta-t-stuk-binnendraad/?sorteer=prijs-hoog')->assertOk()->assertHeaderMissing('Set-Cookie');
 
         Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ssr.test:13714/render') && $request['component'] === 'Shop/BrowsePage' && data_get($request->data(), 'props.rootPrefix') === '');

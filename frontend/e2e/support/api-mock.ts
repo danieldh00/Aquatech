@@ -331,6 +331,14 @@ async function mockInquiries(page: Page): Promise<void> {
     { ...first, id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', number: 'SH-1001', kind: 'bestelling', kind_label: 'Vraag over een bestelling', name: 'Jan de Boer', excerpt: 'Wanneer komt mijn bestelling?', status: 'in_behandeling', status_label: 'In behandeling', assigned_to: colleague.id, assignee_name: colleague.name, customer_id: null, customer_name: null },
   ]
   await page.route(
+    (url) => url.pathname.includes('/api/admin/inquiry-tokens/'),
+    (route) => route.fulfill({ json: { set: route.request().url().endsWith('shop'), set_at: route.request().url().endsWith('shop') ? '2026-12-30T10:00:00Z' : null } }),
+  )
+  await page.route(
+    (url) => /\/api\/inquiries\/[0-9a-f-]{36}\/photo$/.test(url.pathname),
+    (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><rect width="1200" height="900" fill="#7a9"/></svg>' }),
+  )
+  await page.route(
     (url) => url.pathname.endsWith('/api/inquiries'),
     (route) => {
       const found = items.filter((item) => item.site === new URL(route.request().url()).searchParams.get('site'))
@@ -342,7 +350,7 @@ async function mockInquiries(page: Page): Promise<void> {
     (route) =>
       route.fulfill({
         json: {
-          inquiry: { ...first, email: 'klant3@example.com', phone: '0612345678', reference: 'WS-1234', message: `${first.excerpt}\n\nAlvast bedankt.`, note: 'Teruggebeld, geen gehoor.', closed_at: null },
+          inquiry: { ...first, email: 'klant3@example.com', phone: '0612345678', address: 'Dorpsstraat 1, 8071 AA Nunspeet', reference: 'WS-1234', photo: 'image/gif', message: `${first.excerpt}\n\nAlvast bedankt.`, note: 'Teruggebeld, geen gehoor.', closed_at: null },
           people: [colleague],
           statuses,
         },

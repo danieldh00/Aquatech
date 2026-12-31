@@ -4,7 +4,10 @@ Where: backend/app/Domains/Inquiries/, frontend/src/views/aanvragen/, frontend/s
 ADR: 0191 (form protection: 0121)
 
 - Menu: Aanvragen > Aquatechshop and Aanvragen > Aquatechservice. The badge counts what waits for us: Nieuw and In behandeling (`inquiries_shop` and `inquiries_service` in `GET /api/me`).
-- Source now: the contact form of the webshop (`ContactController`, `ShopContactFormController`). The aanvraag is stored first, the mail follows and may fail. The company site is not connected yet.
+- Source now: the contact form of the webshop (`ContactController`, `ShopContactFormController`). The aanvraag is stored first, the mail follows and may fail. Not sent by mail from here: what another site passes on.
+- Other sites (Melding: TAK-0622): `POST /api/site-inquiries/aquatechservice` or `/aquatechshop`, multipart or JSON, `Authorization: Bearer <token>`: `key` (unique per site, max 64), `kind`, `name`, `email`, `message`, optional `phone`, `address`, `reference`, `sent_at`, `photo` (JPEG, PNG, WebP, GIF or HEIC up to 10 MB; anything else is left out and the message still arrives). 201 with `number`, 200 for a key that arrived before, 401, 422 or 429. Tokens: Beheer > Koppelingen > Websites (`Sites/`, right `beheer`).
+- The old WordPress shop (Melding: TAK-0623): `ops/wpshop/wordpress/aanvragen.php` passes on the contact form (kind `aanvraag`) and the form for a business account (kind `zakelijk`). Runbook: `docs/vps-wordpress-shop.md`, "Requests to the Hub".
+- Photo: `inquiry_photos`, encrypted, `GET /api/inquiries/{id}/photo`; the type follows from the content, HEIC is a download.
 - Numbers: SH-1001 and up for Aquatechshop, AS-1001 and up for Aquatechservice. `inquiry_numbers` holds the last one, so the number of a deleted aanvraag never comes back.
 - API: `GET /api/inquiries` (site, status `open` / `alles` / one status, kind, q, page), `GET` and `PUT /api/inquiries/{id}`. Rights `klanten.inzien` and `klanten.bewerken`; e-mail and phone need `gegevens.klantcontact`, also for searching on them.
 - The first status change of a new aanvraag makes that person the handler, unless somebody is chosen.

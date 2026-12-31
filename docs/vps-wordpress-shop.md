@@ -192,6 +192,13 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
 - Turnstile does not wait for the cookie banner: it is there for security and only starts when somebody uses a form.
 - Registration on the account page and reviews of visitors who are not signed in get the same check with the same keys. Refused there: a message on the page, and nothing is kept. Login and checkout (also an account made during the checkout) are not checked.
 
+**Requests to the Hub:** `ops/wpshop/wordpress/aanvragen.php` (must-use plugin, Melding: TAK-0623) also passes on what visitors ask with the contact form and the form for a business account to the Hub (Aanvragen > Aquatechshop).
+The mails and Flamingo stay as they are; orders and returns stay in the shop.
+- **Switch on:** in the Hub Beheer > Koppelingen > Websites, make a token at Aquatechshop. In wp-admin Settings > AquaTech Hub, paste the address and the token. Saving tries them first. Then send both forms. **Off:** the same screen.
+- A form is kept in the database first and goes to the Hub in the background (WP-Cron: at the next visit, and every quarter). When the Hub is away it waits here, for 45 days at most, and is removed once the Hub has it. Trying again never makes a second one.
+- When one waits for more than two hours, or the Hub refuses one, the status monitor warns. The message itself is in Flamingo > Inbound Messages.
+- A form with other field names than these two is only mailed: `inquiry()` in the file reads `your-name`, `your-email`, `your-subject`, `your-message` and `bedrijfsnaam`, `email`, `telefoon`, `bericht`.
+
 **Easier ordering:** `ops/wpshop/wordpress/verkoop.php` (must-use plugin, owner's choice of 2026-12-31).
 - A new visitor counts as somebody in the Netherlands, so the cart shows VAT and shipping. Before, it counted 0% VAT until the checkout. This wins from WooCommerce > Settings > General > "Default customer location". The totals of the
   checkout and of orders do not change.

@@ -16,6 +16,7 @@ use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -24,7 +25,7 @@ use Tests\TestCase;
  */
 final class ShopPreviewTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WebshopOn;
 
     /** The Cookie header of a stored app session with this login (or none), as the browser sends it to the shop. */
     private function sessionCookie(?User $user): string

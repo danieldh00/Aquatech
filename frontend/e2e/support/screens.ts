@@ -99,6 +99,7 @@ export const screens: Screen[] = [
   { name: 'microsoft-mail', path: './beheer/koppelingen/microsoft-365', view: 'src/views/koppelingen/MicrosoftMailView.vue' },
   { name: 'microsoft-login', path: './beheer/koppelingen/microsoft-inloggen', view: 'src/views/koppelingen/MicrosoftInloggenView.vue' },
   { name: 'ai-key', path: './beheer/koppelingen/ai-sleutel', view: 'src/views/koppelingen/AiSleutelView.vue' },
+  { name: 'site-tokens', path: './beheer/koppelingen/websites', view: 'src/views/koppelingen/WebsitesView.vue' },
   { name: 'mollie', path: './beheer/koppelingen/mollie', view: 'src/views/koppelingen/MollieView.vue' },
   { name: 'backups', path: './beheer/systeem/back-ups', view: 'src/views/BackupsView.vue' },
   { name: 'plan-requests', path: './beheer/aanvragen', view: 'src/views/AanvragenView.vue' },

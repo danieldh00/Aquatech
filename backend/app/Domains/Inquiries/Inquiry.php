@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * An aanvraag (ADR 0191): what a visitor asked through the contact form of a site. `note` is internal and never goes to
@@ -23,6 +24,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $email
  * @property string $phone
  * @property string $reference
+ * @property string $address
+ * @property string|null $site_key the key of the site that passed it on; null for the form of the webshop
  * @property string $message
  * @property string $status
  * @property string|null $customer_id
@@ -33,6 +36,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $updated_at
  * @property-read Customer|null $customer
  * @property-read User|null $assignee
+ * @property-read InquiryPhoto|null $photo
+ * @property-read bool|null $photo_exists Only after withExists('photo')
  */
 final class Inquiry extends Model
 {
@@ -48,14 +53,17 @@ final class Inquiry extends Model
         self::SERVICE => ['label' => 'Aquatechservice', 'prefix' => 'AS-'],
     ];
 
-    /** @var array<string, string> What it is about; the visitor picks one. */
-    public const array KINDS = [
+    /** @var array<string, string> What it is about; a visitor of the shop picks one. */
+    public const array SUBJECTS = [
         'bestelling' => 'Vraag over een bestelling',
         'product' => 'Vraag over een product',
         'advies' => 'Advies voor een project',
         'retour' => 'Retour of klacht',
         'anders' => 'Iets anders',
     ];
+
+    /** @var array<string, string> Also the kinds of the forms of other sites. */
+    public const array KINDS = self::SUBJECTS + ['aanvraag' => 'Aanvraag of vraag', 'zakelijk' => 'Zakelijk account'];
 
     public const string NEW = 'nieuw';
 
@@ -89,6 +97,12 @@ final class Inquiry extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** @return HasOne<InquiryPhoto, $this> */
+    public function photo(): HasOne
+    {
+        return $this->hasOne(InquiryPhoto::class);
     }
 
     /** @return BelongsTo<User, $this> */

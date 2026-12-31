@@ -413,8 +413,10 @@ final class PersonDataCoverageTest extends TestCase
             'description' => 'Bel '.self::PHONE, 'address' => self::STREET.' 7', 'phone' => self::PHONE, 'email' => self::EMAIL, 'status' => $open ? 'nieuw' : 'afgehandeld']);
         DB::table('service_requests')->insert($request);
         DB::table('customer_notes')->insert($row(['customer_id' => $customer->id, 'kind' => 'gesprek', 'body' => 'Notitie-PRIVE-1: bel '.self::NAME.' op '.self::PHONE, 'status' => 'nieuw', 'created_at' => $now, 'updated_at' => $now]));
-        DB::table('inquiries')->insert($row(['site' => 'aquatechshop', 'sequence' => 1001, 'kind' => 'advies', 'customer_id' => $customer->id, 'name' => self::NAME, 'email' => self::EMAIL, 'phone' => self::PHONE,
-            'reference' => 'WEB-PRIVE-1', 'message' => 'AANV-PRIVE-1: kom langs op '.self::STREET, 'note' => 'Bel '.self::PHONE, 'status' => $open ? 'nieuw' : 'afgehandeld', 'created_at' => $now, 'updated_at' => $now]));
+        $inquiry = $row(['site' => 'aquatechshop', 'sequence' => 1001, 'kind' => 'advies', 'customer_id' => $customer->id, 'name' => self::NAME, 'email' => self::EMAIL, 'phone' => self::PHONE,
+            'address' => self::STREET.' 7', 'reference' => 'WEB-PRIVE-1', 'message' => 'AANV-PRIVE-1: kom langs op '.self::STREET, 'note' => 'Bel '.self::PHONE, 'status' => $open ? 'nieuw' : 'afgehandeld', 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('inquiries')->insert($inquiry);
+        DB::table('inquiry_photos')->insert($row(['inquiry_id' => $inquiry['id'], 'mime' => 'image/jpeg', 'size_bytes' => 1, 'image' => 'x', 'created_at' => $now, 'updated_at' => $now]));
         DB::table('service_request_photos')->insert($row(['request_id' => $request['id'], 'mime' => 'image/jpeg', 'width' => 1, 'height' => 1, 'size_bytes' => 1, 'image' => 'x', 'thumb' => 'x']));
 
         $plan = $row(['title' => 'Tuin '.self::NAME, 'customer_id' => null, 'owner_id' => $account->id, 'customer_name' => self::NAME, 'address' => self::STREET.' 7',

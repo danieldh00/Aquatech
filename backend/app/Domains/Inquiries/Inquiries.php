@@ -9,6 +9,7 @@ use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -25,18 +26,18 @@ final class Inquiries
     /** The number the first aanvraag of a site gets. */
     private const int FIRST = 1001;
 
-    private const array SEARCHED = ['name', 'email', 'phone', 'reference', 'message'];
+    private const array SEARCHED = ['name', 'email', 'phone', 'address', 'reference', 'message'];
 
     public function __construct(private readonly Tenancy $tenancy, private readonly CustomerFinder $customers) {}
 
     /**
      * Keeps a new aanvraag and links the customer with the same e-mail address, if there is one.
      *
-     * @param  array{kind: string, name: string, email: string, phone: ?string, reference: ?string, message: string}  $input
+     * @param  array{kind: string, name: string, email: string, phone: ?string, reference: ?string, message: string, address?: string}  $input
      */
-    public function receive(string $site, array $input): Inquiry
+    public function receive(string $site, array $input, ?string $siteKey = null, ?CarbonImmutable $sentAt = null): Inquiry
     {
-        return DB::transaction(function () use ($site, $input): Inquiry {
+        return DB::transaction(function () use ($site, $input, $siteKey, $sentAt): Inquiry {
             $inquiry = new Inquiry;
             $inquiry->forceFill([
                 'site' => $site,
@@ -46,10 +47,41 @@ final class Inquiries
                 'email' => $input['email'],
                 'phone' => $input['phone'] ?? '',
                 'reference' => $input['reference'] ?? '',
+                'address' => $input['address'] ?? '',
                 'message' => $input['message'],
+                'site_key' => $siteKey,
+                'created_at' => $sentAt ?? CarbonImmutable::now(),
                 'status' => Inquiry::NEW,
                 'customer_id' => $this->customers->idByEmail($input['email']),
             ])->save();
+
+            return $inquiry;
+        });
+    }
+
+    /**
+     * Keeps an aanvraag that a site passed on, once per key (Melding: TAK-0622): the site tries again until it gets an answer,
+     * also when that answer was lost on the way. A photo we cannot keep is left out; the message always arrives.
+     *
+     * @param  array{kind: string, name: string, email: string, phone: string, address: string, reference: string, message: string}  $input
+     */
+    public function receiveOnce(string $site, string $key, array $input, CarbonImmutable $sentAt, ?string $photo): Inquiry
+    {
+        $type = $photo === null ? null : InquiryPhoto::typeOf($photo);
+        $encrypted = $photo === null || $type === null ? null : Crypt::encryptString($photo);
+
+        return DB::transaction(function () use ($site, $key, $input, $sentAt, $photo, $type, $encrypted): Inquiry {
+            // The same aanvraag twice at the same moment: the second one waits here and then finds the first.
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['inquiry:'.$this->tenancy->id().":{$site}:{$key}"]);
+            $known = Inquiry::query()->where('site', $site)->where('site_key', $key)->first();
+            if ($known !== null) {
+                return $known;
+            }
+            $inquiry = $this->receive($site, $input, $key, $sentAt);
+            if ($encrypted !== null) {
+                $kept = new InquiryPhoto;
+                $kept->forceFill(['inquiry_id' => $inquiry->id, 'mime' => $type, 'size_bytes' => strlen((string) $photo), 'image' => $encrypted])->save();
+            }
 
             return $inquiry;
         });
@@ -226,13 +258,16 @@ final class Inquiries
      */
     public static function describe(Inquiry $inquiry): array
     {
-        $inquiry->load(['customer:id,name,company_name', 'assignee:id,name']);
+        $inquiry->load(['customer:id,name,company_name', 'assignee:id,name', 'photo:id,tenant_id,inquiry_id,mime']);
 
         return [
             ...self::summary($inquiry),
             'email' => $inquiry->email,
             'phone' => $inquiry->phone,
+            'address' => $inquiry->address,
             'reference' => $inquiry->reference,
+            // The type of the photo, null without one: a browser cannot show every type.
+            'photo' => $inquiry->photo?->mime,
             'message' => $inquiry->message,
             'note' => $inquiry->note,
             'closed_at' => $inquiry->closed_at?->toIso8601String(),

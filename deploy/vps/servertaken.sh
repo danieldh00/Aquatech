@@ -7,6 +7,8 @@
 #   aquatech-servertaken controle             is this server ready to go live? One green or red line per point; changes nothing
 #   aquatech-servertaken bijwerken            brings the server files (compose files, server tasks) up to date with the app and
 #                                             restarts the stack once with them; the app says when this is needed
+#   aquatech-servertaken productie            makes the production Hub (hub-prod) next to the test stand (hub-test), or finishes it:
+#                                             asks for the address, the tunnel token, the master key and the first account
 #   aquatech-servertaken taak <nnnn> [...]    one server task by hand, e.g. `taak 0021 --diagnose` or `taak 0009 --diagnose`
 #                                             (in its newest version: the checkout of the stack moves to TASKS_REF first)
 #   aquatech-servertaken help                 this help
@@ -20,6 +22,7 @@
 # that was released. What is done is in <stack>/update/status/host-tasks.json, readable by the app.
 #
 # Options:   --yes (or YES=1)  no confirmation question
+# With two stacks on the server openstaand, status, controle and bijwerken do both, one after the other; STACK picks one.
 # Settings (environment, all optional): STACK (hub-test or hub-prod; default the stack on this server, else hub-test),
 #   APP_URL (https://<host>, for a new stack; asked otherwise), TASKS_REF (full commit), HUB_ROOT,
 #   TUNNEL_TOKEN_FILE / MASTER_KEY_FILE (read the secret from a file instead of the terminal).
@@ -31,8 +34,10 @@ HUB_ROOT="${HUB_ROOT:-/opt/aquatech-hub}"
 APPS01_DIR="${APPS01_DIR:-/opt/apps/aquatech}"
 INSTALLED="${INSTALLED:-/usr/local/sbin/aquatech-servertaken}"
 LEDGER="host-tasks.json"
+# A second Hub needs about 700 MB when it is quiet; the rest is for its first start and for the updates of both.
+PRODUCTION_MIN_MB="${PRODUCTION_MIN_MB:-1500}"
 # Server tasks `taak` may start: those that make sense on a stand-alone server.
-TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 0027 "
+TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 0027 0030 "
 TAAK_WITHOUT_STACK=" 0011 0015 0024 0028 "
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
@@ -74,8 +79,8 @@ fi
 
 # Only here, in the newest version: an older installed copy does not know every action.
 case "$ACTION" in
-  openstaand | status | controle | bijwerken | taak) ;;
-  *) die "onbekende actie: $ACTION (openstaand, status, controle, bijwerken, taak of help)" ;;
+  openstaand | status | controle | bijwerken | productie | taak) ;;
+  *) die "onbekende actie: $ACTION (openstaand, status, controle, bijwerken, productie, taak of help)" ;;
 esac
 
 # The fetched version takes the place of the installed copy, so an old one is renewed too. A commit that was given may be a
@@ -87,9 +92,23 @@ if [ "$ACTION" != status ] && [ "$ACTION" != controle ] && [ -f "$INSTALLED" ] &
 fi
 
 # ---------- which stack ----------
+if [ "$ACTION" = productie ]; then
+  [ "${STACK:-hub-prod}" = hub-prod ] || die "productie is altijd hub-prod; laat STACK weg"
+  STACK=hub-prod
+fi
 if [ -z "${STACK:-}" ]; then
   if [ -d "$HUB_ROOT/hub-test" ] && [ -d "$HUB_ROOT/hub-prod" ]; then
-    die "er staan twee stacks op deze server; geef STACK=hub-test of STACK=hub-prod mee"
+    if [ "$ACTION" = taak ]; then
+      # A task that belongs to no stack runs from the checkout of the test stand, as it always did.
+      [[ "$TAAK_WITHOUT_STACK" == *" ${ARGS[1]:-} "* ]] || die "er staan twee stacks op deze server; geef STACK=hub-test of STACK=hub-prod mee"
+      STACK=hub-test
+    else
+      # The test stand first: a problem shows there before production changes.
+      for each in hub-test hub-prod; do
+        STACK="$each" bash "$0" ${ARGS[@]+"${ARGS[@]}"} || { status=$?; [ "$ACTION" = controle ] || exit "$status"; worst="$status"; }
+      done
+      exit "${worst:-0}"
+    fi
   elif [ -d "$HUB_ROOT/hub-prod" ]; then STACK=hub-prod
   else STACK=hub-test; fi
 fi
@@ -189,7 +208,11 @@ vpstask_010_updates_zonder_wachttijd() { vpstask_004_stack_starten; }
 
 # The WordPress shop in its own containers (ADR 0181). The Hub does not restart. Only prepares, so a problem with
 # the shop never holds up a later task of the Hub; the restore is `taak 0024 --terugzetten`.
-vpstask_011_wordpress_shop() { task 0024-wordpress-shop.sh --installeren; }
+vpstask_011_wordpress_shop() {
+  # One shop per server: next to a test stand it is there already.
+  if [ "$STACK" = hub-prod ] && [ -d "$HUB_ROOT/hub-test" ]; then log "de WordPress-shop hoort bij de server en staat er al"; return 0; fi
+  task 0024-wordpress-shop.sh --installeren
+}
 
 # Melding: TAK-0539: 0002 stops the queue first and measures the downtime, status.json says when the server files are older
 # than the app, 0009 reports the fingerprint of the master key and 0025 arrives. The run itself moved the checkout; the
@@ -249,25 +272,44 @@ show_list() {
   done
 }
 
+# Tasks that only restart the stack with newer server files. A stack that was just started has them (Melding: TAK-0625).
+RESTART_ONLY=" 008-kaartdienst-toestaan 009-back-ups-en-bewaking-herstellen 010-updates-zonder-wachttijd 013-updates-zonder-onderbreking "
+
 case "$ACTION" in
   status) show_list ;;
-  openstaand)
+  openstaand | productie)
+    if [ "$ACTION" = productie ]; then
+      [ -f "$HUB_ROOT/hub-test/.env" ] || die "er is geen teststand (hub-test) om de productie-Hub mee te vullen"
+      if [ -z "$(done_at 004-stack-starten)" ]; then
+        free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}" 2>/dev/null || true)"
+        [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge "$PRODUCTION_MIN_MB" ] || die "te weinig vrij geheugen voor een tweede Hub (${free:-?} MB, nodig $PRODUCTION_MIN_MB MB); er is niets veranderd"
+      fi
+    fi
     show_list
-    if (( ${#OPEN[@]} == 0 )); then echo "Niets open."; exit 0; fi
-    confirm "De open taken nu uitvoeren? De app kan daarbij even herstarten."
-    for line in "${OPEN[@]}"; do
+    if (( ${#OPEN[@]} == 0 )) && [ "$ACTION" != productie ]; then echo "Niets open."; exit 0; fi
+    if [ "$ACTION" = productie ]; then confirm "De productie-Hub nu maken en vullen? De teststand, de shop en de website blijven werken."
+    else confirm "De open taken nu uitvoeren? De app kan daarbij even herstarten."; fi
+    for line in ${OPEN[@]+"${OPEN[@]}"}; do
       declare -F "vpstask_$(tr - _ <<<"${line%%|*}")" >/dev/null || die "taak ${line%%|*} kent dit script niet; niets uitgevoerd"
     done
     # Open tasks run from the newest server tasks, also on a stack that was made earlier.
     if [ -f "$ENV_FILE" ]; then fetched_task 0001-stack-aanmaken.sh "$STACK" "$TASKS_REF"; fi
-    for line in "${OPEN[@]}"; do
+    for line in ${OPEN[@]+"${OPEN[@]}"}; do
       id="${line%%|*}"
+      [ -z "$(done_at "$id")" ] || continue
       log "== ${line#*|} =="
       # A subshell with its own `set -e` stops at the first error of the task; `if` or `||` would switch that off.
       set +e; ( set -e; "vpstask_${id//-/_}" ); status=$?; set -e
       (( status == 0 )) || die "'${line#*|}' is mislukt; eerdere taken zijn vastgelegd. Los de fout hierboven op en draai hetzelfde commando opnieuw"
       record_done "$id"
+      if [ "$ACTION" = productie ] && [ "$id" = 004-stack-starten ]; then
+        for restart in $RESTART_ONLY; do record_done "$restart"; done
+      fi
     done
+    if [ "$ACTION" = productie ]; then
+      log "== Vullen en het eerste account =="
+      task 0030-productie-vullen.sh "$STACK"
+    fi
     # The first run of 0015 skips the quarter-hour timer (no stack yet); 0006 installs it.
     log "klaar: alle servertaken zijn gedaan"
     ;;

@@ -42,6 +42,20 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
   migrations on a throwaway copy, as on apps01; a failing migration stops the update before anything changes (TAK-0329).
 - Restore after data loss: `docs/noodherstel-nieuwe-stack.md`, *Restore from base backup + WAL*.
 
+## A production Hub next to the test stand (ADR 0192)
+Needs: a release that holds server task 0030 on both images, 1500 MB free memory, and in Cloudflare a tunnel of its own with the public
+hostname pointing at `http://hub-web:8080` (each stack has its own Docker networks, so the name is the same for both).
+
+1. `sudo aquatech-servertaken productie`. It asks for a yes, the address (`https://<host>`), the token of the new tunnel, the master key
+   from the vault (the same one) and, at the end, the e-mail address and password of the first account. Stopped halfway? Run it again.
+2. Sign in on `https://<host>/app/`, set up two-step verification, then in Beheer: Koppelingen (mail, Microsoft), Gebruikers (invite), and
+   Systeem > Back-ups (Google Drive). Put the new `app_key` in the vault: `sudo cat /opt/aquatech-hub/hub-prod/secrets/app_key`.
+3. `sudo aquatech-servertaken controle` looks at both stacks. The test stand keeps its red lines for the test address and the way out.
+
+From then on `aquatech-servertaken` and `bijwerken` do both stacks, the test stand first. A task of one stack needs its name:
+`sudo STACK=hub-prod aquatech-servertaken taak 0021 --diagnose`. The units of production start with `hub-prod-`.
+What comes along: `docs/features/start-data.md`.
+
 ## Copy of production on develop (0016 + 0017)
 Develop starts empty. To test with real data: on apps01 `sudo ops/servertaken/0016-productiekopie-maken.sh hub-prod --verzenden root@<vps>`
 (scp asks for the VPS password), then on the VPS

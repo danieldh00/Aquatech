@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -15,7 +16,7 @@ use Tests\TestCase;
  */
 final class ShopOrderPageTest extends TestCase
 {
-    use AnswersWithoutOldShop, RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase, WebshopOn;
 
     /** An order id as the storefront uses it. */
     private const ORDER = '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1c11';

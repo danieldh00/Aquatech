@@ -107,6 +107,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'Scheepsvolging', to: { name: 'ais-stream' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'ais aisstream schip volgen zending container eta aankomst imo tracking sleutel' },
       { label: 'Google en meten', to: { name: 'measurement' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'google analytics ads adwords advertenties tag manager gtm clarity conversie statistieken cookies meten' },
       { label: 'Reistijd en afstand', to: { name: 'route-service' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'openrouteservice kaart route km kilometers reiskosten offerte sleutel' },
+      { label: 'Websites', to: { name: 'site-tokens' }, right: 'beheer', words: 'aanvragen contactformulier aquatechservice aquatechshop website token doorsturen offerte' },
       { label: 'AI-koppeling (MCP)', to: { name: 'ai-connector' }, right: 'instellingen.inzien', words: 'mcp claude chatgpt connector offerte concept koppelen oauth handleiding spraak' },
     ],
   },

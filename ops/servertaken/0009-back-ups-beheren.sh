@@ -46,6 +46,7 @@ set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
+UNIT_PREFIX="$(unit_prefix)"
 require_backup_stack
 MODE="${2:-}"
 [[ "$MODE" =~ ^(--installeren|--aanvraag|--timer|--diagnose|--noodherstel|--noodherstel-wal)$ ]] || die "geef --installeren, --aanvraag, --timer, --diagnose, --noodherstel <bestand> of --noodherstel-wal <map>"
@@ -472,10 +473,10 @@ read_source() { # <request file>
 
 case "$MODE" in
   --diagnose)
-    for unit in hub-back-up-aanvraag.path hub-back-ups.timer hub-hersteltest.service; do
+    for unit in "$UNIT_PREFIX-back-up-aanvraag.path" "$UNIT_PREFIX-back-ups.timer" hub-hersteltest.service; do
       printf '  %-30s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)"
     done
-    journalctl -u hub-back-ups.service -u hub-back-up-aanvraag.service -n 15 --no-pager 2>/dev/null | sed 's/^/    /' || true
+    journalctl -u "$UNIT_PREFIX-back-ups.service" -u "$UNIT_PREFIX-back-up-aanvraag.service" -n 15 --no-pager 2>/dev/null | sed 's/^/    /' || true
     echo "  ketens:"; list_physical | sed 's/^/    /'
     echo "  summarize_wal: $(prod_psql -c 'SHOW summarize_wal' 2>/dev/null | head -n1)"
     for file in back-ups.json herstel.json herstelbron.json; do
@@ -491,7 +492,7 @@ case "$MODE" in
       log "summarize_wal staat aan"
     fi
     task="$TASK_DIR/0009-back-ups-beheren.sh"
-    cat >"$UNITS/hub-back-up-aanvraag.service" <<UNIT
+    cat >"$UNITS/$UNIT_PREFIX-back-up-aanvraag.service" <<UNIT
 [Unit]
 Description=AquaTech back-upaanvraag uit de app afhandelen (servertaak 0009)
 [Service]
@@ -500,16 +501,16 @@ Environment=OLD_APP_DIR=$OLD_APP_DIR
 ExecStart=/usr/bin/env bash $task $STACK --aanvraag
 TimeoutStartSec=7200
 UNIT
-    cat >"$UNITS/hub-back-up-aanvraag.path" <<UNIT
+    cat >"$UNITS/$UNIT_PREFIX-back-up-aanvraag.path" <<UNIT
 [Unit]
 Description=Knoppen voor back-up, terugzetten en hersteltest in de nieuwe app
 [Path]
 PathExists=$REQUEST
-Unit=hub-back-up-aanvraag.service
+Unit=$UNIT_PREFIX-back-up-aanvraag.service
 [Install]
 WantedBy=multi-user.target
 UNIT
-    cat >"$UNITS/hub-back-ups.service" <<UNIT
+    cat >"$UNITS/$UNIT_PREFIX-back-ups.service" <<UNIT
 [Unit]
 Description=AquaTech back-upschema uitvoeren (servertaak 0009)
 [Service]
@@ -518,7 +519,7 @@ Environment=OLD_APP_DIR=$OLD_APP_DIR
 ExecStart=/usr/bin/env bash $task $STACK --timer
 TimeoutStartSec=7200
 UNIT
-    cat >"$UNITS/hub-back-ups.timer" <<UNIT
+    cat >"$UNITS/$UNIT_PREFIX-back-ups.timer" <<UNIT
 [Unit]
 Description=AquaTech back-upschema elk kwartier controleren
 [Timer]
@@ -531,8 +532,8 @@ UNIT
     # The restore test follows the schedule of the app now; its own fixed Sunday timer goes off.
     systemctl disable --now hub-hersteltest.timer >/dev/null 2>&1 || true
     [ "$BACKUP_CHAIN" = on ] || log "BACKUP_CHAIN=off: alleen de wekelijkse volledige back-up; de hersteltest draait op de Proxmox (servertaak 0022)"
-    systemctl enable --now hub-back-up-aanvraag.path hub-back-ups.timer
-    log "units hub-back-up-aanvraag.path en hub-back-ups.timer staan aan"
+    systemctl enable --now "$UNIT_PREFIX-back-up-aanvraag.path" "$UNIT_PREFIX-back-ups.timer"
+    log "units $UNIT_PREFIX-back-up-aanvraag.path en $UNIT_PREFIX-back-ups.timer staan aan"
     [ -n "$(newest_physical)" ] || run_backup volledig || true
     clean_up
     write_backups_status

@@ -38,7 +38,10 @@ const inquirySchema = z.object({
   ...summaryFields,
   email: sensitiveText(),
   phone: sensitiveText(),
+  address: z.string(),
   reference: z.string(),
+  /** The type of the photo that came along; null without one. */
+  photo: z.nullable(z.string()),
   message: z.string(),
   note: z.string(),
   closed_at: z.nullable(z.string()),
@@ -90,6 +93,23 @@ export function fetchInquiry(id: string, client: ApiClient = api): Promise<Inqui
 
 export async function updateInquiry(id: string, change: InquiryChange, client: ApiClient = api): Promise<Inquiry> {
   return (await client.request(`/api/inquiries/${encodeURIComponent(id)}`, { method: 'PUT', body: change, schema: savedSchema })).inquiry
+}
+
+/** The photo of an aanvraag; `photo` in the aanvraag says whether there is one. */
+export function inquiryPhotoUrl(id: string): string {
+  return `/api/inquiries/${encodeURIComponent(id)}/photo`
+}
+
+/** The token with which a site passes on its aanvragen (Melding: TAK-0622): shown once, when it is made. */
+const siteTokenSchema = z.object({ set: z.boolean(), set_at: z.nullable(z.string()) })
+const newSiteTokenSchema = z.object({ token: z.string(), set: z.boolean(), set_at: z.nullable(z.string()) })
+
+export function fetchSiteToken(site: InquirySite, client: ApiClient = api): Promise<z.infer<typeof siteTokenSchema>> {
+  return client.request(`/api/admin/inquiry-tokens/${site}`, { schema: siteTokenSchema })
+}
+
+export function createSiteToken(site: InquirySite, client: ApiClient = api): Promise<z.infer<typeof newSiteTokenSchema>> {
+  return client.request(`/api/admin/inquiry-tokens/${site}`, { method: 'POST', schema: newSiteTokenSchema })
 }
 
 /** Colour of a status; the text says it too. */

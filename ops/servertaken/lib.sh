@@ -16,6 +16,13 @@ use_stack() {
   OPS_DIR="$REPO_DIR/ops"
 }
 
+# The first part of the names of the systemd units of the backup and disk tasks (0005, 0008, 0009, 0010, 0021): `hub`, as on every
+# existing server. A production stack with its own database can stand next to hub-test on one VPS (Melding: TAK-0625, ADR 0192)
+# and gets names of its own, so installing its units never takes over those of the other stack.
+unit_prefix() {
+  if [ "$STACK" = hub-prod ] && [ "$(env_get DB_MODE "$STACK_DIR/.env" 2>/dev/null || true)" = eigen ]; then printf hub-prod; else printf hub; fi
+}
+
 require_cmd() { for c in "$@"; do command -v "$c" >/dev/null 2>&1 || die "'$c' ontbreekt"; done; }
 
 # Creates an empty secret file when missing (compose requires the file; empty = feature off). Never overwrites.

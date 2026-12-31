@@ -29,6 +29,7 @@ set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
+UNIT_PREFIX="$(unit_prefix)"
 MODE="${2:-}"
 [[ "$MODE" =~ ^(--installeren|--timer|--diagnose|--sleutel-zetten)$ ]] || die "geef --installeren, --timer, --diagnose of --sleutel-zetten"
 [ "$(id -u)" = 0 ] || die "draai als root"
@@ -113,7 +114,9 @@ SQL
 install_units() {
   local task="$TASK_DIR/0021-wal-archief-vps.sh" dump="$REPO_DIR/deploy/apps01/localdb/pg-backup.sh"
   [ -f "$dump" ] || die "$dump ontbreekt in de repo-checkout"
-  cat >"$UNITS/hub-wal.service" <<UNIT
+  # Two stacks on one server do not dump at the same moment.
+  local dump_at=01:30; [ "$UNIT_PREFIX" = hub ] || dump_at=02:00
+  cat >"$UNITS/$UNIT_PREFIX-wal.service" <<UNIT
 [Unit]
 Description=AquaTech WAL-bestanden en basisback-up klaarzetten voor Google Drive (servertaak 0021)
 [Service]
@@ -121,7 +124,7 @@ Type=oneshot
 ExecStart=/usr/bin/env bash $task $STACK --timer
 TimeoutStartSec=1800
 UNIT
-  cat >"$UNITS/hub-wal.timer" <<UNIT
+  cat >"$UNITS/$UNIT_PREFIX-wal.timer" <<UNIT
 [Unit]
 Description=AquaTech WAL-bestanden elke vijf minuten klaarzetten
 [Timer]
@@ -130,7 +133,7 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
-  cat >"$UNITS/hub-pg-dump.service" <<UNIT
+  cat >"$UNITS/$UNIT_PREFIX-pg-dump.service" <<UNIT
 [Unit]
 Description=AquaTech nachtelijke dump van de database (servertaak 0021)
 [Service]
@@ -140,18 +143,18 @@ Environment=PG_CONTAINER=$PROD_DB_CONTAINER
 ExecStart=/usr/bin/env bash $dump
 TimeoutStartSec=3600
 UNIT
-  cat >"$UNITS/hub-pg-dump.timer" <<UNIT
+  cat >"$UNITS/$UNIT_PREFIX-pg-dump.timer" <<UNIT
 [Unit]
-Description=AquaTech nachtelijke dump (01:30)
+Description=AquaTech nachtelijke dump ($dump_at)
 [Timer]
-OnCalendar=*-*-* 01:30:00
+OnCalendar=*-*-* $dump_at:00
 Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload
-  systemctl enable --now hub-wal.timer hub-pg-dump.timer
-  log "units hub-wal.timer (elke 5 minuten) en hub-pg-dump.timer (01:30) staan aan"
+  systemctl enable --now "$UNIT_PREFIX-wal.timer" "$UNIT_PREFIX-pg-dump.timer"
+  log "units $UNIT_PREFIX-wal.timer (elke 5 minuten) en $UNIT_PREFIX-pg-dump.timer ($dump_at) staan aan"
 }
 
 run_timer() {
@@ -170,7 +173,7 @@ run_timer() {
 case "$MODE" in
   --sleutel-zetten) set_key ;;
   --diagnose)
-    for unit in hub-wal.timer hub-pg-dump.timer hub-back-ups.timer hub-back-up-aanvraag.path hub-back-ups-zichtbaar.path hub-schijfruimte.timer; do
+    for unit in "$UNIT_PREFIX-wal.timer" "$UNIT_PREFIX-pg-dump.timer" "$UNIT_PREFIX-back-ups.timer" "$UNIT_PREFIX-back-up-aanvraag.path" "$UNIT_PREFIX-back-ups-zichtbaar.path" "$UNIT_PREFIX-schijfruimte.timer"; do
       printf '  %-30s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)"
     done
     # The fingerprint to compare with the Proxmox (0022 --diagnose) and the vault; never the key itself.
@@ -181,7 +184,7 @@ case "$MODE" in
     echo "  spool: $(find "$WAL_SPOOL_DIR" -maxdepth 1 -type f 2>/dev/null | wc -l) bestanden"
     echo "  wal/: $(find "$WAL_OUT_DIR" -maxdepth 1 -name 'wal-*.gz.enc' 2>/dev/null | wc -l) bestanden; base/: $(find "$BASE_OUT_DIR" -maxdepth 1 -name 'base-*.tar.enc' -printf '%f ' 2>/dev/null)"
     [ -f "$STATUS_DIR/wal.json" ] && echo "  wal.json: $(head -c 600 "$STATUS_DIR/wal.json")"
-    journalctl -u hub-wal.service -u hub-pg-dump.service -n 10 --no-pager 2>/dev/null | sed 's/^/    /' || true
+    journalctl -u "$UNIT_PREFIX-wal.service" -u "$UNIT_PREFIX-pg-dump.service" -n 10 --no-pager 2>/dev/null | sed 's/^/    /' || true
     ;;
   --installeren)
     [ -s "$KEY_FILE" ] || die "geen hoofdsleutel in $KEY_FILE: draai eerst $0 $STACK --sleutel-zetten (dezelfde sleutel als op de Proxmox en in de kluis)"
@@ -195,7 +198,7 @@ case "$MODE" in
       log "== $other --installeren =="
       bash "$TASK_DIR/$other" "$STACK" --installeren || log "LET OP: $other --installeren gaf een fout; zie hierboven"
     done
-    [ -n "$(find "$DUMP_DIR" -maxdepth 1 -name 'hub-*.dump.enc' 2>/dev/null)" ] || systemctl start hub-pg-dump.service || log "LET OP: eerste dump mislukt"
+    [ -n "$(find "$DUMP_DIR" -maxdepth 1 -name 'hub-*.dump.enc' 2>/dev/null)" ] || systemctl start "$UNIT_PREFIX-pg-dump.service" || log "LET OP: eerste dump mislukt"
     run_timer || true
     log "klaar. Koppel Google Drive in Beheer > Systeem > Back-ups en maak daar het token voor de hersteltest op de Proxmox."
     ;;

@@ -23,6 +23,16 @@ Hub too, and staff must be able to tell the two apart.
    somebody without a customer card.
 8. In the menu it is a heading of its own with one entry per site, not a part of Verkoop.
 
+## Other sites (2026-12-31, Melding: TAK-0622)
+1. A site passes on an aanvraag with `POST /api/site-inquiries/<site>` and its own bearer token (as the health API, ADR 0163: only the
+   hash is kept, 60 calls a minute). The token decides the site and can only add; it reads nothing.
+2. The site keeps the aanvraag first and tries again until it gets an answer. Every aanvraag has a key of the site, and the same key
+   arrives once, so trying again never makes a second one. A restart of the Hub costs nothing but time.
+3. The site has checked its form and the visitor is gone. So the Hub cuts off what is too long and leaves out a file that is no photo,
+   instead of refusing the message.
+4. The photo is kept as it was sent, encrypted in the database like the photos of a melding, and goes with the aanvraag.
+5. The website sends in the background, never while the visitor waits, and knows nothing of the Hub but an address and a token.
+
 ## Not chosen
 - Reuse of Meldingen: that is for faults in an installation, with other statuses and an own form.
 - An external ticket system: the owner wants this built in, with as few other parties as possible.
@@ -30,5 +40,5 @@ Hub too, and staff must be able to tell the two apart.
 
 ## Consequences
 - Replying from the Hub is not there yet; staff mail or call through the link on the aanvraag. Conversations come in a later part.
-- The list of Aquatechservice stays empty until the company site is connected.
+- The list of Aquatechservice stays empty until the company site has its token (Beheer > Koppelingen > Websites).
 - The protection of the form (ADR 0121) is unchanged; a refused message is not kept.
