@@ -13,6 +13,60 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.125.6',
+      date: '2026-12-31',
+      title: 'Pijltje naar boven staat los van de WhatsApp-knop',
+      items: [],
+    },
+    {
+      version: '1.125.5',
+      date: '2026-12-31',
+      title: 'Oude webshop toont het eerste beeld nog sneller',
+      items: [],
+    },
+    {
+      version: '1.125.4',
+      date: '2026-12-31',
+      title: 'Kleine teksten in de oude webshop zijn beter leesbaar',
+      items: [],
+    },
+    {
+      version: '1.125.3',
+      date: '2026-12-31',
+      title: 'Productpagina\'s van de oude webshop zonder Stripe',
+      items: [],
+    },
+    {
+      version: '1.125.2',
+      date: '2026-12-31',
+      title: 'Sitediagnose van de oude webshop zonder vals alarm',
+      items: [],
+    },
+    {
+      version: '1.125.1',
+      date: '2026-12-31',
+      title: 'Makkelijker bestellen in de oude webshop',
+      items: [],
+    },
+    {
+      version: '1.125.0',
+      date: '2026-12-31',
+      title: 'Oude webshop is beter toegankelijk',
+      items: [],
+    },
+    {
+      version: '1.124.9',
+      date: '2026-12-31',
+      title: 'Productfoto in de oude webshop staat er direct',
+      items: [],
+    },
+    {
+      version: '1.124.8',
+      date: '2026-12-31',
+      title: 'WordPress-shop: back-ups ook thuis bewaard',
+      items: [],
+    },
+    {
       version: '1.124.7',
       date: '2026-12-31',
       title: 'WordPress-shop: de statusmonitor let op het afrekenen',
