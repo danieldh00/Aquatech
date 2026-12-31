@@ -96,6 +96,11 @@ the script of PR 1335 (`git show 06d96c0291dd:ops/wpshop/wordpress/meting.php`) 
 address and shows in the menu while it is open. The button *Volledig menu* under the menu shows everything; WordPress remembers that per user. The list is `WPSHOP_HIDDEN_MENU`, with the id of the item in the page
 (`#adminmenu > li`), so the item of a new plugin always shows.
 
+**Site Health without two false alarms:** `ops/wpshop/wordpress/sitediagnose.php` (must-use plugin) tells WordPress about the header `X-Shop-Cache`, so it recognizes the page cache of nginx, and leaves out
+"Connection Tokens" while there is no connection with WordPress.com, which was removed on purpose. Without a cache, or with a connection that breaks, the item is back. The number in the menu follows the first time somebody
+opens the page. It also refuses a new registration at WordPress.com (`jetpack_pre_register`, and the request itself for the
+ways that skip this filter), because the shop was registered again without a user on 2026-12-31; an existing registration has to be disconnected by hand. "Consent API" stays: on a product page Stripe, Google Pay and hCaptcha place cookies before a visitor chooses (2026-12-31).
+
 **No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
 not answer (502, 504, 52x, 530), it tries a visit again for 4 seconds and then shows our own page "Even geduld", which reloads itself. An order or payment is never sent twice; that page asks the
 visitor to look for the confirmation first. Status 503, so search engines wait and payment providers send their message again. Errors of WordPress itself (500, maintenance) pass.
