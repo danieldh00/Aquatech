@@ -13,6 +13,48 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.137.0',
+      date: '2026-12-31',
+      title: 'Standaardwaarde voor specificaties per categorie',
+      items: [
+        { text: 'Bij Beheer > Artikelen: specificaties vul je per kenmerk een standaardwaarde in. Die geldt meteen voor alle artikelen in de categorie en de subcategorieën die zelf geen waarde hebben, ook in de webshop.', for: ['artikelen.volledig'] },
+        { text: 'Op het artikel staat een standaardwaarde grijs en cursief. Een eigen waarde op het artikel of de variant gaat altijd voor.', for: ['artikelen.inzien'] },
+      ],
+    },
+    {
+      version: '1.136.0',
+      date: '2026-12-31',
+      title: 'Uitleg voor de klant bij specificaties',
+      items: [
+        { text: 'Bij Beheer > Artikelen: specificaties kun je per kenmerk een "Uitleg voor de klant" invullen. In de webshop staat dan een "?" achter dat kenmerk, op elk product en bij het filter. Leeg betekent geen "?".', for: ['artikelen.volledig'] },
+      ],
+    },
+    {
+      version: '1.135.0',
+      date: '2026-12-31',
+      title: 'Kenmerken opzoeken in het blok Specificaties',
+      items: [
+        { text: 'De knop "Kenmerken opzoeken" staat nu in het blok "Specificaties" van een artikel. Er wordt op internet alleen gezocht naar de kenmerken van de categorie die nog leeg zijn. Onder elk veld staat een link naar de webpagina. Er wordt pas iets bewaard als je op "Opslaan" klikt.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.134.0',
+      date: '2026-12-31',
+      title: 'Cijfers van de website in de Hub',
+      items: [
+        { text: 'Bij Aquatechservice > Websitecijfers zie je hoeveel mensen aquatechservice.nl bezoeken, hoeveel aanvragen daaruit komen en waarop ze jullie in Google vinden.', for: ['rapportages.inzien'] },
+      ],
+    },
+    {
+      version: '1.133.0',
+      date: '2026-12-31',
+      title: 'Specificaties ophalen uit PDF of foto',
+      items: [
+        { text: 'In het blok "Specificaties" van een artikel staat de knop "Informatie ophalen uit PDF of foto". De lege velden worden ingevuld met wat er in de PDF\'s en op de foto staat, in de juiste eenheid en per variant. Je ziet waar elke waarde vandaan komt en wat je moet controleren. Er wordt pas iets bewaard als je op "Opslaan" klikt.', for: ['artikelen.bewerken'] },
+        { text: 'De tabel "Specificaties" in de webshop toont alleen nog de kenmerken van de categorie, in de volgorde van de categorie. Een artikel zonder ingevulde kenmerken houdt zijn oude lijst.', for: ['artikelen.inzien'] },
+      ],
+    },
+    {
       version: '1.132.0',
       date: '2026-12-31',
       title: 'Zien wat eerder speelde bij een aanvraag',
