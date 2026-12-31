@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\Brand;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
+use App\Domains\Articles\Specifications\CategorySpecAttribute;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -316,6 +318,95 @@ final class SpecificationsTest extends TestCase
         $typed = (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Inhoud (l)'], 'rows' => [['TANK-1', 2.375], ['TANK-2', '1.125']]]]);
         $this->postJson('/api/articles/specs/import', ['file' => UploadedFile::fake()->createWithContent('specificaties.xlsx', $typed)])->assertOk()
             ->assertJsonPath('changes.0.new', '2,375 l')->assertJsonPath('changes.1.new', '1.125 l');
+    }
+
+    public function test_a_category_default_counts_for_every_article_without_an_own_value(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $pumps = $this->category('Pomp en techniek', 'Bronpompen');
+        $complete = $this->child($pumps, 'Complete bronpompen');
+        $impeller = $this->attribute('Materiaal waaiers', SpecAttribute::CHOICE, '', ['RVS', 'Polyamide'], true);
+        $dryRun = $this->attribute('Droogloopbeveiliging', SpecAttribute::YES_NO);
+        $outlet = $this->attribute('Persaansluiting', SpecAttribute::NUMBER, '"');
+        $series = $this->attribute('Type / serie', SpecAttribute::TEXT);
+
+        // Each default is checked like an own value; nothing is saved when one is wrong.
+        $this->putJson("/api/articles/categories/{$pumps->id}/specs", ['rows' => [['spec_attribute_id' => $outlet->id, 'position' => 0, 'default' => 'veel']]])
+            ->assertUnprocessable()->assertJsonPath('errors', ['rows.0.default' => ['Persaansluiting: Vul een getal in, bijvoorbeeld 0,37.']]);
+        $this->assertSame(0, CategorySpecAttribute::query()->count());
+
+        $this->link($pumps, [
+            ['spec_attribute_id' => $impeller->id, 'position' => 0, 'default' => 'rvs; Polyamide'],
+            ['spec_attribute_id' => $dryRun->id, 'position' => 1, 'default' => 'Nee'],
+            ['spec_attribute_id' => $outlet->id, 'position' => 2, 'default' => '1,25'],
+            ['spec_attribute_id' => $series->id, 'position' => 3, 'default' => ''],
+        ]);
+        // The subcategory has its own default for one, and for another only other settings: that default stays the parent's.
+        $this->link($complete, [
+            ['spec_attribute_id' => $dryRun->id, 'position' => 1, 'default' => 'ja'],
+            ['spec_attribute_id' => $outlet->id, 'position' => 2, 'required' => true, 'default' => ''],
+        ]);
+        $this->getJson("/api/articles/categories/{$complete->id}/specs")->assertOk()
+            ->assertJsonPath('attributes.0.own_default', [])->assertJsonPath('attributes.0.default_values', ['RVS', 'Polyamide'])
+            ->assertJsonPath('attributes.1.own_default', ['ja'])->assertJsonPath('attributes.1.default_values', ['ja'])
+            ->assertJsonPath('attributes.2.own_default', [])->assertJsonPath('attributes.2.default_values', ['1.25'])
+            ->assertJsonPath('attributes.3.default_values', [])->assertJsonPath('attributes.1.filter', false);
+
+        // A screen that does not know the field yet keeps the stored default.
+        $this->link($complete, [['spec_attribute_id' => $dryRun->id, 'position' => 1, 'required' => true]]);
+        $this->getJson("/api/articles/categories/{$complete->id}/specs")->assertJsonPath('attributes.1.own_default', ['ja'])->assertJsonPath('attributes.1.required', true);
+
+        // The article shows it as inherited: nothing is stored on the article itself.
+        $article = $this->article('BRON-1', $complete);
+        $this->getJson("/api/articles/{$article->id}/specs")->assertOk()->assertJsonPath('attributes.1.default_values', ['ja'])->assertJsonPath('rows.0.values', []);
+        $this->assertSame(0, ArticleSpecValue::query()->count());
+    }
+
+    public function test_an_attribute_with_a_default_keeps_its_type_and_choices(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $attribute = $this->attribute('Materiaal', SpecAttribute::CHOICE, '', ['RVS', 'Messing', 'Brons'], true);
+        $this->link($this->category(), [['spec_attribute_id' => $attribute->id, 'position' => 0, 'default' => 'RVS; Messing']]);
+        $url = "/api/articles/spec-attributes/{$attribute->id}";
+
+        $this->getJson('/api/articles/spec-attributes')->assertOk()->assertJsonPath('attributes.0.defaults', 1)->assertJsonPath('attributes.0.articles', 0);
+        $this->putJson($url, ['name' => 'Materiaal', 'type' => 'tekst'])->assertUnprocessable()->assertJsonValidationErrors('type');
+        $this->putJson($url, ['name' => 'Materiaal', 'type' => 'keuzelijst', 'choices' => ['Messing', 'Brons'], 'multiple' => true])->assertUnprocessable()->assertJsonValidationErrors('choices');
+        $this->putJson($url, ['name' => 'Materiaal', 'type' => 'keuzelijst', 'choices' => ['RVS', 'Messing'], 'multiple' => false])->assertUnprocessable()->assertJsonValidationErrors('multiple');
+        $this->putJson($url, ['name' => 'Materiaal', 'type' => 'keuzelijst', 'choices' => ['RVS', 'Messing'], 'multiple' => true])->assertOk();
+    }
+
+    public function test_excel_shows_a_default_and_an_unchanged_upload_does_not_make_it_an_own_value(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $category = $this->category('Pomp en techniek', 'Bronpompen');
+        $material = $this->attribute('Materiaal', SpecAttribute::CHOICE, '', ['RVS', 'Messing']);
+        $power = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'kW');
+        $rows = [['spec_attribute_id' => $material->id, 'position' => 0, 'default' => 'RVS'], ['spec_attribute_id' => $power->id, 'position' => 1, 'default' => '1,5']];
+        $this->link($category, $rows);
+        $group = $this->article('GRP', $category, ['is_group' => true, 'sale_price_cents' => null]);
+        $this->article('GRP-1', $category, ['group_id' => $group->id, 'sub_values' => ['Maat' => '1']]);
+        $this->article('LOS', $category);
+        ArticleSpecValue::query()->create(['article_id' => $group->id, 'spec_attribute_id' => $material->id, 'values' => ['Messing']]);
+
+        $download = (string) $this->get("/api/articles/specs/export?category_id={$category->id}")->assertOk()->getContent();
+        $cells = [];
+        foreach ((new XlsxReader)->read($download)['rows'] as $row) {
+            $cells[$row['cells'][0]] = [$row['cells'][3] ?? '', $row['cells'][4] ?? ''];
+        }
+        $this->assertSame([
+            'GRP' => ['Messing', '1,5 kW (standaard categorie)'],
+            'GRP-1' => ['', '1,5 kW (standaard categorie)'],
+            'LOS' => ['RVS (standaard categorie)', '1,5 kW (standaard categorie)'],
+        ], $cells);
+        $this->assertCount(1, (new XlsxReader)->read((string) $this->get("/api/articles/specs/export?category_id={$category->id}&only_empty=1")->getContent())['rows'], 'Only the group row: no article misses a value.');
+
+        $upload = fn (string $bytes): TestResponse => $this->postJson('/api/articles/specs/import', ['file' => UploadedFile::fake()->createWithContent('specificaties.xlsx', $bytes), 'apply' => false]);
+        $upload($download)->assertOk()->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 0);
+
+        // Changed but the mark left in place: say so instead of skipping it silently.
+        $edited = (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Materiaal', 'Vermogen (kW)'], 'rows' => [['LOS', 'Messing (standaard categorie)', '2,2']]]]);
+        $upload($edited)->assertOk()->assertJsonPath('change_count', 1)->assertJsonPath('changes.0.new', '2,2 kW')->assertJsonPath('error_count', 1);
     }
 
     /**

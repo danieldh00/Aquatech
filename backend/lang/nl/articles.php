@@ -157,5 +157,9 @@ return [
     'spec_import_no_code' => 'De kolom Artikelcode ontbreekt.',
     'spec_import_no_columns' => 'Geen enkele kolom past bij een kenmerk. Gebruik het bestand uit Downloaden.',
     'spec_import_not_in_category' => 'Dit kenmerk hoort niet bij de categorie van het artikel.',
+    'spec_type_in_default' => 'Het type kan niet wijzigen: een categorie heeft een standaardwaarde voor dit kenmerk. Maak die eerst leeg.',
+    'spec_choice_in_default' => 'De keuze ":choice" is de standaardwaarde van een categorie en kan niet weg.',
+    'spec_multiple_in_default' => 'Een categorie heeft meerdere standaardwaarden; zet "Meerdere waarden toegestaan" pas uit als dat er één is.',
+    'spec_import_default_changed' => 'Deze cel is de standaardwaarde van de categorie. Haal "(standaard categorie)" weg om een eigen waarde in te vullen.',
     'spec_import_has_errors' => 'Het bestand heeft fouten; die rijen worden overgeslagen.',
 ];

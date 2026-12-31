@@ -11,6 +11,8 @@ use Illuminate\Support\Str;
  * - per article the rows of the table "Specificaties": only the attributes of the category, in the order of the category,
  *   kW and pk joined on one line, empty ones left out (Melding: TAK-0631). An article without any filled attribute keeps
  *   its free specifications (and the measures), so its table does not become empty;
+ * - an attribute without own or group value takes the default of the category (TAK-0629), in the table and in the values,
+ *   unless the article has a free specification with that name: that was filled in, so a default never contradicts it;
  * - per article the stored values by attribute key, for the filters;
  * - the attributes (key, name, type, unit, and the explanation for customers when there is one, Melding: TAK-0632; a
  *   table row then carries the key of its attribute, so the text goes over once) and per category the attributes shown as filter, in filter order.
@@ -51,8 +53,12 @@ final class SpecShopFeed
             $categoryId = $article['category_id'] ?? ($article['group_id'] === null ? null : $groupCategories[$article['group_id']] ?? null);
             $own = $effective[$id] ?? [];
             $schema = $schemas[$categoryId ?? ''] ?? [];
+            // Like the shop: without own free specifications those of the group.
+            $free = $article['specifications'] !== [] ? $article['specifications'] : $groupFree[$article['group_id'] ?? ''] ?? [];
+            $filled = self::tableRows($schema, $own, $keys) !== [];
+            $own += self::defaults($schema, $own, $free);
             $structured = self::tableRows($schema, $own, $keys);
-            $rows[$id] = $structured !== [] ? $structured : self::freeRows($article, $groupFree, $schema === [] ? null : $dimensions[$id] ?? null);
+            $rows[$id] = $filled ? $structured : [...$structured, ...self::freeRows($structured === [] ? $article['specifications'] : $free, $free, $schema === [] ? null : $dimensions[$id] ?? null)];
             foreach ($own as $attributeId => $list) {
                 if (isset($keys[$attributeId]) && $list !== []) {
                     $values[$id][$keys[$attributeId]] = $list;
@@ -80,6 +86,24 @@ final class SpecShopFeed
         }
 
         return ['rows' => $rows, 'values' => $values, 'attributes' => $attributes, 'filters' => $filters];
+    }
+
+    /**
+     * The category defaults that may show. Left out: one with the name of a free specification of the article, and a kW or pk
+     * next to the other one of the article itself, because both stand on one line and would not match.
+     *
+     * @param  list<SchemaRow>  $schema
+     * @param  array<string, list<string>>  $own
+     * @param  list<array{name: string, value: string}>  $free
+     * @return array<string, list<string>>
+     */
+    private static function defaults(array $schema, array $own, array $free): array
+    {
+        $taken = array_map(static fn (array $row): string => mb_strtolower(trim($row['name'])), $free);
+        $ownUnits = array_map(static fn (array $row): string => mb_strtolower($row['unit']), array_filter($schema, static fn (array $row): bool => ($own[$row['id']] ?? []) !== []));
+
+        return SpecSchema::defaultsOf(array_values(array_filter($schema, static fn (array $row): bool => ! in_array(mb_strtolower($row['name']), $taken, true)
+            && ! in_array(SpecSchema::otherPowerUnit($row['unit']), $ownUnits, true))));
     }
 
     /**
@@ -130,17 +154,15 @@ final class SpecShopFeed
      * The rows of an article without a filled attribute: the measures (only in a category with specifications) and its
      * free specifications.
      *
-     * @param  array{id: string, group_id: string|null, category_id: string|null, specifications: list<array{name: string, value: string}>}  $article
-     * @param  array<string, list<array{name: string, value: string}>>  $groupFree
+     * @param  list<array{name: string, value: string}>  $plain  what to give without measures; empty = the shop takes those of the group itself
+     * @param  list<array{name: string, value: string}>  $free  the own free specifications, else those of the group
      * @return list<array{name: string, value: string}>
      */
-    private static function freeRows(array $article, array $groupFree, ?string $dimensions): array
+    private static function freeRows(array $plain, array $free, ?string $dimensions): array
     {
         if ($dimensions === null) {
-            return $article['specifications'];
+            return $plain;
         }
-        // Like the shop: without own free specifications those of the group.
-        $free = $article['specifications'] !== [] ? $article['specifications'] : $groupFree[$article['group_id'] ?? ''] ?? [];
         $name = 'Afmetingen (l x b x h)';
 
         return [['name' => $name, 'value' => $dimensions], ...array_values(array_filter($free, static fn (array $row): bool => mb_strtolower(trim($row['name'])) !== mb_strtolower($name)))];

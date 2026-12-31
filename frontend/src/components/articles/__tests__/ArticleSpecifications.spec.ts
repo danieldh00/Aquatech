@@ -17,7 +17,7 @@ const voltId = '0193a1c2-7d4e-7f00-8a00-0000000e0003'
 function attribute(id: string, name: string, unit: string, extra: Record<string, unknown> = {}) {
   return {
     id, name, type: 'getal', unit, choices: [], multiple: false, customer_help: '', position: 0, required: false, filter: false, filter_position: 0,
-    filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId, ...extra,
+    filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId, own_default: [], default_values: [], ...extra,
   }
 }
 
@@ -223,5 +223,31 @@ describe('ArticleSpecifications', () => {
     answer(new Response(JSON.stringify({ proposals: [], model: 'x' }), { status: 200 }))
     await flushPromises()
     expect(calls).toEqual(['GET', 'POST'])
+  })
+
+  it('lets the AI look for a value where only the default of the category counts (TAK-0629)', async () => {
+    const data = grid({}, {})
+    const { wrapper } = await readWith({ ...data, attributes: [attribute(voltId, 'Spanning', 'V', { default_values: ['400'] })] }, [proposal(voltId, { values: ['230'], text: '230 V' })])
+    expect(valueOf(wrapper, voltId)).toBe('230')
+  })
+
+  it('shows the default of the category in grey, after the group value and the own value (TAK-0629)', async () => {
+    const answer = grid({}, {})
+    const withDefault = { ...answer, attributes: [attribute(voltId, 'Spanning', 'V', { required: true, default_values: ['400'] })] }
+    stubFetch({ [`GET /api/articles/${groupId}/specs`]: [200, withDefault] })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    const cell = (id: string) => wrapper.get(`#spec-${id}-${voltId}`)
+    expect(cell(groupId).attributes('placeholder')).toBe('400')
+    expect(cell(subId).attributes('placeholder')).toBe('400')
+    expect(cell(subId).attributes('title')).toBe('Standaardwaarde van de categorie')
+    // A required cell with a default is not missing.
+    expect(cell(subId).classes()).not.toContain('spec-grid__input--missing')
+
+    await cell(groupId).setValue('230')
+    expect(cell(subId).attributes('placeholder')).toBe('230')
+    expect(cell(subId).attributes('title')).toBe('Gelijk voor alle varianten')
+    await cell(groupId).setValue('')
+    expect(cell(subId).attributes('placeholder')).toBe('400')
   })
 })

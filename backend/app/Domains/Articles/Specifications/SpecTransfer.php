@@ -31,6 +31,9 @@ final class SpecTransfer
     /** Rows of the group that hold "Gelijk voor alle varianten". */
     public const string GROUP_SUFFIX = ' (gelijk voor alle varianten)';
 
+    /** After a value that comes from the category (TAK-0629): shown for information, uploading it changes nothing. */
+    public const string DEFAULT_SUFFIX = ' (standaard categorie)';
+
     public function __construct(
         private readonly SpecSchema $schema,
         private readonly SpecValues $values,
@@ -47,8 +50,11 @@ final class SpecTransfer
         $categoryIds = $this->schema->withDescendants($categoryId);
         $attributes = $this->attributesOf($categoryIds);
         $schemas = [];
+        $defaults = [];
         foreach ($categoryIds as $id) {
-            $schemas[$id] = array_map(static fn (array $row): string => $row['id'], $this->schema->forCategory($id));
+            $schema = $this->schema->forCategory($id);
+            $schemas[$id] = array_map(static fn (array $row): string => $row['id'], $schema);
+            $defaults[$id] = SpecSchema::defaultsOf($schema);
         }
 
         $query = Article::query()->select(['id', 'code', 'name', 'is_group', 'group_id', 'category_id'])->whereIn('category_id', $categoryIds)->whereNull('archived_at');
@@ -87,12 +93,16 @@ final class SpecTransfer
         foreach ($ordered as $article) {
             $own = $stored[$article->id] ?? [];
             $mine = $schemas[$article->category_id ?? ''] ?? [];
-            if ($onlyEmpty && ! $article->is_group && ! $this->hasEmpty($mine, $own, $article->group_id === null ? [] : $stored[$article->group_id] ?? [])) {
+            $group = $article->group_id === null ? [] : $stored[$article->group_id] ?? [];
+            // What the article takes from the category: nothing filled in on itself or its group.
+            $inherited = array_diff_key($defaults[$article->category_id ?? ''] ?? [], $own, $group);
+            if ($onlyEmpty && ! $article->is_group && ! $this->hasEmpty($mine, $own, [...$group, ...$inherited])) {
                 continue;
             }
             $row = [$article->code, $article->name.($article->is_group ? self::GROUP_SUFFIX : ''), $skus[$article->id] ?? ''];
             foreach ($attributes as $attribute) {
-                $row[] = SpecValueFormat::cell($attribute, $own[$attribute['id']] ?? []);
+                $default = $inherited[$attribute['id']] ?? [];
+                $row[] = $default === [] ? SpecValueFormat::cell($attribute, $own[$attribute['id']] ?? []) : self::defaultCell($attribute, $default);
             }
             $rows[] = $row;
         }
@@ -158,6 +168,7 @@ final class SpecTransfer
         }
         $stored = $this->values->stored(array_map(static fn (Article $article): string => $article->id, array_values($articles)));
         $schemaIds = [];
+        $defaults = [];
 
         $plan = ['rows' => 0, 'changes' => [], 'unchanged' => 0, 'errors' => []];
         foreach ($table['rows'] as $row) {
@@ -172,14 +183,28 @@ final class SpecTransfer
 
                 continue;
             }
-            $schemaIds[$article->category_id ?? ''] ??= array_map(static fn (array $item): string => $item['id'], $this->schema->forCategory($article->category_id));
+            $category = $article->category_id ?? '';
+            if (! isset($schemaIds[$category])) {
+                $schema = $this->schema->forCategory($article->category_id);
+                $schemaIds[$category] = array_map(static fn (array $item): string => $item['id'], $schema);
+                $defaults[$category] = SpecSchema::defaultsOf($schema);
+            }
             foreach ($columns as $index => $attribute) {
                 $cell = trim($row['cells'][$index] ?? '');
                 if ($cell === '') {
                     continue;
                 }
-                if (! in_array($attribute['id'], $schemaIds[$article->category_id ?? ''], true)) {
+                if (! in_array($attribute['id'], $schemaIds[$category], true)) {
                     $plan['errors'][] = ['line' => $row['line'], 'code' => $code, 'attribute' => $attribute['name'], 'message' => ArticleText::get('spec_import_not_in_category')];
+
+                    continue;
+                }
+                if (str_ends_with($cell, trim(self::DEFAULT_SUFFIX))) {
+                    if ($cell === self::defaultCell($attribute, $defaults[$category][$attribute['id']] ?? [])) {
+                        $plan['unchanged']++;
+                    } else {
+                        $plan['errors'][] = ['line' => $row['line'], 'code' => $code, 'attribute' => $attribute['name'], 'message' => ArticleText::get('spec_import_default_changed')];
+                    }
 
                     continue;
                 }
@@ -233,6 +258,17 @@ final class SpecTransfer
     public static function heading(array $attribute): string
     {
         return $attribute['unit'] === '' ? $attribute['name'] : $attribute['name'].' ('.$attribute['unit'].')';
+    }
+
+    /**
+     * A default of the category as a cell: "RVS (standaard categorie)".
+     *
+     * @param  SchemaRow|array{type: string, unit: string, choices: list<string>, multiple: bool}  $attribute
+     * @param  list<string>  $values
+     */
+    private static function defaultCell(array $attribute, array $values): string
+    {
+        return SpecValueFormat::display($attribute, $values, SpecValueFormat::SEPARATOR.' ').self::DEFAULT_SUFFIX;
     }
 
     /**

@@ -149,4 +149,92 @@ final class ShopSpecificationsTest extends TestCase
         $groups = ShopSpecFilters::apply([['code' => 'PUMP']], $specs, $articleOf, [])['model']['groups'] ?? [];
         $this->assertSame(['Hoe hoog.', 'Welke kleur.', null], array_map(static fn (array $group): mixed => $group['help'] ?? null, $groups));
     }
+
+    /** Melding: TAK-0629: variant > main product > subcategory > parent category, and never a filter by itself. */
+    public function test_a_category_default_fills_the_table_where_nothing_was_filled_in(): void
+    {
+        $main = $this->category('Bronpompen');
+        $complete = $this->category('Complete bronpompen', $main);
+        $voltage = $this->attribute('Spanning', SpecAttribute::CHOICE, '', ['230 V', '400 V']);
+        $material = $this->attribute('Materiaal', SpecAttribute::TEXT);
+        $dryRun = $this->attribute('Droogloopbeveiliging', SpecAttribute::YES_NO);
+        foreach ([[$main, $voltage, ['230 V']], [$main, $material, ['RVS']], [$main, $dryRun, ['nee']], [$complete, $dryRun, ['ja']]] as $position => [$category, $attribute, $default]) {
+            CategorySpecAttribute::query()->create(['category_id' => $category->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'default_values' => $default]);
+        }
+        $group = $this->shopArticle('GRP', 0, ['is_group' => true, 'sale_price_cents' => null, 'category_id' => $complete->id, 'options' => [['name' => 'Variant', 'values' => ['a', 'b']]]]);
+        $own = $this->shopArticle('GRP-A', 1000, ['group_id' => $group->id, 'category_id' => $complete->id, 'sub_values' => ['Variant' => 'a']]);
+        $this->shopArticle('GRP-B', 1000, ['group_id' => $group->id, 'category_id' => $complete->id, 'sub_values' => ['Variant' => 'b']]);
+        // A free specification that was typed on the article is a filled-in value too.
+        $this->shopArticle('LOS', 1000, ['category_id' => $complete->id, 'specifications' => [['name' => 'Materiaal', 'value' => 'Messing']]]);
+        $this->shopArticle('PARENT', 1000, ['category_id' => $main->id]);
+        ArticleSpecValue::query()->create(['article_id' => $group->id, 'spec_attribute_id' => $voltage->id, 'values' => ['400 V']]);
+        ArticleSpecValue::query()->create(['article_id' => $own->id, 'spec_attribute_id' => $material->id, 'values' => ['Brons']]);
+
+        $feed = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
+        $tables = [];
+        $values = [];
+        /** @var list<array{code: string, specifications: list<array{name: string, value: string}>, spec_values: array<string, list<string>>}> $articles */
+        $articles = (array) $feed->json('articles');
+        foreach ($articles as $article) {
+            $table = array_column($article['specifications'], 'value', 'name');
+            ksort($table);
+            $tables[$article['code']] = $table;
+            $values[$article['code']] = $article['spec_values'];
+        }
+
+        $this->assertSame(['Droogloopbeveiliging' => 'Ja', 'Materiaal' => 'Brons', 'Spanning' => '400 V'], $tables['GRP-A']);
+        $this->assertSame(['Droogloopbeveiliging' => 'Ja', 'Materiaal' => 'RVS', 'Spanning' => '400 V'], $tables['GRP-B']);
+        $this->assertSame(['Droogloopbeveiliging' => 'Ja', 'Materiaal' => 'Messing', 'Spanning' => '230 V'], $tables['LOS']);
+        $this->assertSame(['Droogloopbeveiliging' => 'Nee', 'Materiaal' => 'RVS', 'Spanning' => '230 V'], $tables['PARENT']);
+        $this->assertSame(['230 V'], $values['PARENT']['spanning'] ?? null);
+        $this->assertSame([], (array) $feed->json('specs.filters'));
+    }
+
+    /** Melding: TAK-0629: a default never stands next to other information of the article itself. */
+    public function test_a_category_default_never_contradicts_what_the_article_says(): void
+    {
+        $category = $this->category('Bronpompen');
+        $kw = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'kW');
+        $pk = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'pk');
+        $material = $this->attribute('Materiaal', SpecAttribute::TEXT);
+        foreach ([[$kw, ['0.75']], [$pk, ['1']], [$material, ['RVS']]] as $position => [$attribute, $default]) {
+            CategorySpecAttribute::query()->create(['category_id' => $category->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'default_values' => $default]);
+        }
+        $free = [['name' => 'Materiaal', 'value' => 'Messing'], ['name' => 'Kleur', 'value' => 'rood']];
+        $pump = $this->shopArticle('PUMP', 1000, ['category_id' => $category->id, 'specifications' => $free]);
+        $this->shopArticle('FREE', 1000, ['category_id' => $category->id, 'specifications' => $free]);
+        ArticleSpecValue::query()->create(['article_id' => $pump->id, 'spec_attribute_id' => $kw->id, 'values' => ['2']]);
+
+        /** @var list<array{code: string, specifications: list<array{name: string, value: string}>}> $articles */
+        $articles = (array) $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json('articles');
+        $tables = array_column($articles, 'specifications', 'code');
+
+        $this->assertSame([['name' => 'Vermogen', 'value' => '2 kW']], $tables['PUMP']);
+        $this->assertSame([['name' => 'Vermogen', 'value' => '0,75 kW / 1 pk'], ...$free], $tables['FREE']);
+    }
+
+    /** Melding: TAK-0629: kW and pk of one line come from one level; a second kW attribute keeps its own default. */
+    public function test_defaults_for_kw_and_pk_always_match(): void
+    {
+        $main = $this->category('Bronpompen');
+        $heavy = $this->category('Zware bronpompen', $main);
+        $input = $this->attribute('Opgenomen vermogen', SpecAttribute::NUMBER, 'kW');
+        $kw = $this->attribute('Motorvermogen', SpecAttribute::NUMBER, 'kW');
+        $pk = $this->attribute('Motorvermogen', SpecAttribute::NUMBER, 'pk');
+        foreach ([[$main, $kw, 0, ['0.75']], [$main, $pk, 1, ['1']], [$main, $input, 2, null], [$heavy, $kw, 0, ['2.2']]] as [$category, $attribute, $position, $default]) {
+            CategorySpecAttribute::query()->create(['category_id' => $category->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'default_values' => $default]);
+        }
+        $this->shopArticle('MAIN', 1000, ['category_id' => $main->id]);
+        $this->shopArticle('HEAVY', 1000, ['category_id' => $heavy->id]);
+        $own = $this->shopArticle('OWN', 1000, ['category_id' => $main->id]);
+        ArticleSpecValue::query()->create(['article_id' => $own->id, 'spec_attribute_id' => $input->id, 'values' => ['1.1']]);
+
+        /** @var list<array{code: string, specifications: list<array{name: string, value: string}>}> $articles */
+        $articles = (array) $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json('articles');
+        $tables = array_column($articles, 'specifications', 'code');
+
+        $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW / 1 pk']], $tables['MAIN']);
+        $this->assertSame([['name' => 'Motorvermogen', 'value' => '2,2 kW']], $tables['HEAVY']);
+        $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW'], ['name' => 'Opgenomen vermogen', 'value' => '1,1 kW']], $tables['OWN']);
+    }
 }
