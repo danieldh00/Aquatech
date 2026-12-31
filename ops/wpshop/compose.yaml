@@ -82,6 +82,8 @@ services:
       - ./wordpress/formulieren.php:/var/www/html/wp-content/mu-plugins/wpshop-formulieren.php:ro
       # Prices with and without VAT, the Netherlands for a new visitor, iDEAL first, and nothing in the way of ordering.
       - ./wordpress/verkoop.php:/var/www/html/wp-content/mu-plugins/wpshop-verkoop.php:ro
+      # Two false alarms on the Site Health page of the admin.
+      - ./wordpress/sitediagnose.php:/var/www/html/wp-content/mu-plugins/wpshop-sitediagnose.php:ro
       # Watches whether the shop can mail, for the status monitor.
       - ./wordpress/mailcontrole.php:/var/www/html/wp-content/mu-plugins/wpshop-mailcontrole.php:ro
       # Watches whether a customer can order, for the status monitor.
