@@ -425,7 +425,7 @@ export function saveReminderSettings(
 }
 
 /** First data of the Facturen screen: the first page in the part somebody works in. */
-export const invoicesPreload = preloaded(() => fetchInvoices({ salesKind: partKind() }))
+export const invoicesPreload = preloaded(() => fetchInvoices({ salesKind: partKind() }), partKind)
 
 export const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: '', label: 'Alle facturen' },

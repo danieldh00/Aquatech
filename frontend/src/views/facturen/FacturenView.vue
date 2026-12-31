@@ -45,7 +45,7 @@ import SalesTabs from '../sales/SalesTabs.vue'
 import { INVOICE_SUBTITLE, INVOICE_TABS, INVOICE_TITLE } from './invoice-tabs'
 import { can } from '@/session'
 import { choiceField, dayField, sortField, textField, useListAddress } from '@/composables/useListAddress'
-import { usePartKind } from '@/composables/usePartKind'
+import { partKindField, usePartKind } from '@/composables/usePartKind'
 
 import '../sales/sales.css'
 import './invoices.css'
@@ -175,7 +175,7 @@ async function load(): Promise<void> {
 const { filtered } = useListAddress({
   zoek: textField(search),
   status: choiceField(status, STATUS_FILTERS),
-  soort: choiceField(salesKind, KIND_FILTERS),
+  soort: partKindField(salesKind),
   van: dayField(from),
   tot: dayField(to),
   sorteer: sortField(sort, () => columns),

@@ -717,7 +717,7 @@ export function downloadTimesheet(period: { from: string; to: string; userId?: s
 }
 
 /** First data of the Werkorders screen. */
-export const workOrdersPreload = preloaded(() => fetchWorkOrders({ status: 'open_all', salesKind: partKind() }))
+export const workOrdersPreload = preloaded(() => fetchWorkOrders({ status: 'open_all', salesKind: partKind() }), partKind)
 
 export const STATUS_LABELS: Record<WorkOrderStatus, string> = {
   open: 'Nieuw',

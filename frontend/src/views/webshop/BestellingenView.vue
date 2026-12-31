@@ -37,7 +37,7 @@ import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 import { can } from '@/session'
 import type { SortState } from '@/components/ui/sort'
 import { choiceField, dayField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
-import { usePartKind } from '@/composables/usePartKind'
+import { partKindField, usePartKind } from '@/composables/usePartKind'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -146,7 +146,7 @@ const { filtered } = useListAddress({
   zoek: textField(search),
   status: choiceField(status, statusOptions),
   bron: choiceField(source, sourceOptions),
-  soort: choiceField(salesKind, KIND_FILTERS),
+  soort: partKindField(salesKind),
   betaling: choiceField(payment, paymentOptions),
   van: dayField(from),
   tot: dayField(to),

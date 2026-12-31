@@ -551,7 +551,7 @@ export async function deleteQuoteTemplate(id: string, client: ApiClient = api): 
   return (await client.request(`${base}/templates/${encodeURIComponent(id)}`, { method: 'DELETE', schema: templatesSchema })).templates
 }
 
-export const quotesPreload = preloaded(() => fetchQuotes({ all: false, kind: partKind() }))
+export const quotesPreload = preloaded(() => fetchQuotes({ all: false, kind: partKind() }), partKind)
 
 /** The source filter of the overview. */
 export const SOURCE_FILTERS: { value: 'webshop' | ''; label: string }[] = [

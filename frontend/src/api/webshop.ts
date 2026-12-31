@@ -345,7 +345,7 @@ export async function setAllowPartial(id: string, allow: boolean, client: ApiCli
 }
 
 /** First data of the Bestellingen screen: the first page without filters. */
-export const ordersPreload = preloaded(() => fetchOrders({ salesKind: partKind() }))
+export const ordersPreload = preloaded(() => fetchOrders({ salesKind: partKind() }), partKind)
 
 export const STATUS_LABELS: Record<OrderStatus, string> = { nieuw: 'Nieuw', werkorder: 'Via werkorder', verzonden: 'Verzonden', geannuleerd: 'Geannuleerd' }
 

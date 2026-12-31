@@ -38,7 +38,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import './workorders.css'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { choiceField, flagField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
-import { usePartKind } from '@/composables/usePartKind'
+import { partKindField, usePartKind } from '@/composables/usePartKind'
 
 /**
  * Werkorders (ADR 0080): the work orders, open ones first by planned date, with search, status and "only mine".
@@ -170,7 +170,7 @@ async function load(): Promise<void> {
 const { filtered } = useListAddress({
   zoek: textField(search),
   status: choiceField(status, STATUS_OPTIONS),
-  soort: choiceField(salesKind, KIND_FILTERS),
+  soort: partKindField(salesKind),
   mijn: flagField(mine),
   ook_gereed: flagField(includeFinished),
   zonder_klant: flagField(unlinkedOnly),

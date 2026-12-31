@@ -159,6 +159,7 @@ body.nav-compact .at-search-results { left: calc(var(--sidebar-width-compact) + 
 .part-switch button:hover { background: var(--color-nav-hover); color: #fff; }
 .part-switch button:focus-visible { outline: 2px solid var(--at-teal); outline-offset: 1px; }
 .part-switch .ico { width: 16px; height: 16px; }
+.part-switch [data-part='both'] .ico { display: none; }
 .part-switch button[aria-pressed='true'] { background: var(--color-part-both); color: #fff; }
 .part-switch button[data-part='aquatechshop'][aria-pressed='true'] { background: var(--color-part-shop); }
 .part-switch button[data-part='aquatechservice'][aria-pressed='true'] { background: var(--color-part-service); }
@@ -172,6 +173,11 @@ body.nav-compact .at-search-results { left: calc(var(--sidebar-width-compact) + 
   .at-nav .part-switch { display: flex; flex-direction: column; margin: 4px 0 8px; }
 }
 @media (max-width: 899px) { .part-switch button { min-height: 44px; font-size: 15px; } }
+@media (min-width: 900px) {
+  body.nav-compact .at-nav .part-switch button { justify-content: center; padding: 0; }
+  body.nav-compact .at-nav .part-switch [data-part='both'] .ico { display: block; }
+  body.nav-compact .at-nav .part-switch span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 
 /* Collapsed: icons only. */
 body.nav-compact .at-nav-zone-title, body.nav-compact .at-nav-sec-body .at-count { display: none; }
