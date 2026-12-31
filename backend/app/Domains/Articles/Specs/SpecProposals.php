@@ -84,6 +84,10 @@ final class SpecProposals
         if ($text === '' || $field('quote') === '' || ! SpecValidator::numbersIn($text, $field('quote'))) {
             return null;
         }
+        // Without a number the words themselves have to stand in the quoted line.
+        if (preg_match('/\d/', $text) !== 1 && ! self::contains($field('quote'), $text)) {
+            return null;
+        }
         if ($field('certainty') !== 'zeker') {
             $base['doubt'] = mb_substr($field('reason'), 0, 200) ?: 'De bron is niet duidelijk.';
         }
@@ -117,7 +121,7 @@ final class SpecProposals
         } elseif ($value !== null && abs($value - $converted) > 0.02 * max(abs($converted), 0.000001)) {
             $base['doubt'] = $base['doubt'] ?: 'Controleer de omrekening van "'.$base['text'].'".';
         }
-        if (self::digits($field('amount')) !== self::digits(preg_match('/\d[\d., ]*/u', $base['text'], $match) === 1 ? $match[0] : '')) {
+        if (! self::reads($field('text'), abs($amount))) {
             $base['doubt'] = $base['doubt'] ?: 'Controleer het getal: in de bron staat "'.$base['text'].'".';
         }
         // With a comma: SpecValueFormat reads "5.125" as five thousand.
@@ -161,7 +165,7 @@ final class SpecProposals
         if (isset($parsed['error']) || ($parsed['values'] ?? []) === []) {
             return null;
         }
-        if ($attribute['type'] === SpecAttribute::TEXT && ! SpecValidator::numbersIn($value, $base['quote'])) {
+        if ($attribute['type'] === SpecAttribute::TEXT && ! self::contains($base['text'], $value) && ! self::contains($base['quote'], $value)) {
             $base['doubt'] = $base['doubt'] ?: 'Controleer de waarde: in de bron staat "'.$base['text'].'".';
         }
 
@@ -190,9 +194,27 @@ final class SpecProposals
         return $best;
     }
 
-    /** The figures of a number without separators and outer zeros: "5.400" and "5400" are the same, "5,4" and "54" too. */
-    private static function digits(string $number): string
+    /** Whether the words stand in the line, whatever the capitals; not as a part of a longer word. */
+    private static function contains(string $line, string $words): bool
     {
-        return trim((string) preg_replace('/\D+/', '', $number), '0');
+        return $words !== '' && preg_match('/(?<!\pL)'.preg_quote($words, '/').'(?!\pL)/iu', $line) === 1;
+    }
+
+    /**
+     * Whether one of the numbers in the text is surely this amount. "1.500" can be fifteen hundred or one and a half: in Dutch
+     * it is the first, so the second is not sure.
+     */
+    private static function reads(string $text, float $amount): bool
+    {
+        preg_match_all('/\d{1,3}(?:([., ])\d{3})(?:\1\d{3})*(?:[.,]\d+)?(?!\d)|\d+(?:[.,]\d+)?/u', $text, $numbers);
+        foreach ($numbers[0] as $number) {
+            $grouped = preg_match('/^([1-9]\d{0,2}(?:([., ])\d{3})(?:\2\d{3})*)(?:[.,](\d+))?$/', $number, $match) === 1;
+            $read = $grouped ? preg_replace('/\D/', '', $match[1]).'.'.($match[3] ?? '0') : str_replace(',', '.', $number);
+            if (abs((float) $read - $amount) < 0.0000001) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

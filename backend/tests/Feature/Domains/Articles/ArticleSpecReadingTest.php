@@ -227,6 +227,51 @@ final class ArticleSpecReadingTest extends TestCase
         $this->assertSame([['4.57'], 'Controleer de eenheid: in de bron staat "15 voet".'], [$found['P.1.k3']['values'], $found['P.1.k3']['doubt']]);
     }
 
+    public function test_a_number_that_is_ten_or_a_thousand_times_off_is_a_doubt(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $this->addPdf($article);
+        foreach ([
+            // text, unit, amount of the AI, sure
+            ['50 m', 'm', '5', false], ['50 m', 'm', '50', true], ['1.500 m', 'm', '1.5', false], ['1.500 m', 'm', '1500', true], ['1 500 m', 'm', '1500', true],
+            ['1,5 m', 'm', '15', false], ['1.50 m', 'm', '1.5', true], ['0.125 m', 'm', '0.125', true], ['1.500,25 m', 'm', '1500.25', true], ['2 x 15 m', 'm', '15', true],
+        ] as [$text, $unit, $amount, $sure]) {
+            $this->answer = [self::value('k3', $text, $amount, ['amount' => $amount, 'unit' => $unit])];
+            $this->assertSame($sure ? '' : 'Controleer het getal: in de bron staat "'.$text.'".', $this->read($article, [$article])['P.1.k3']['doubt'], $text.' > '.$amount);
+        }
+    }
+
+    public function test_words_have_to_stand_in_the_quoted_line(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $this->addPdf($article);
+        $this->answer = [self::value('k5', 'Messing', 'Messing', ['quote' => 'Materiaal: RVS']), self::value('k4', 'ja', 'ja', ['quote' => 'Bouwjaar onbekend'])];
+        $this->assertSame([], $this->read($article, [$article]));
+
+        $this->answer = [self::value('k5', 'RVS', 'Messing')];
+        $this->assertSame('Controleer de waarde: in de bron staat "RVS".', $this->read($article, [$article])['P.1.k5']['doubt']);
+        $this->answer = [self::value('k5', 'rvs', 'RVS', ['quote' => 'Materiaal: RVS/brons'])];
+        $this->assertSame('', $this->read($article, [$article])['P.1.k5']['doubt']);
+    }
+
+    public function test_shared_files_keep_their_key_whatever_variants_are_asked(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $group = $this->article('G', ['is_group' => true, 'options' => [['name' => 'Type', 'values' => ['4/9', '4/14']]]]);
+        $first = $this->article('G.1', ['group_id' => $group->id, 'sub_values' => ['Type' => '4/9'], 'sub_sort' => 1]);
+        $second = $this->article('G.2', ['group_id' => $group->id, 'sub_values' => ['Type' => '4/14'], 'sub_sort' => 2]);
+        $this->addPdf($first, 'variant.pdf');
+        $this->addPdf($group, 'serie.pdf');
+        $this->addPhoto($group, 'serie.png');
+
+        $this->read($group, [$first]);
+        $this->assertSame(['b1' => 'serie.pdf', 'b2' => 'serie', 'b3' => 'variant.pdf'], array_column($this->asked['files'] ?? [], 'name', 'key'));
+        $this->read($group, [$second]);
+        $this->assertSame(['b1' => 'serie.pdf', 'b2' => 'serie'], array_column($this->asked['files'] ?? [], 'name', 'key'));
+    }
+
     public function test_a_photo_is_a_source_and_a_pdf_goes_first(): void
     {
         $this->actingAs(User::factory()->staff()->create());

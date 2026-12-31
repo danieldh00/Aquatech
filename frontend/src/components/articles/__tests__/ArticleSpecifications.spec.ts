@@ -169,4 +169,35 @@ describe('ArticleSpecifications', () => {
     const { calls } = await readWith({ ...data, rows }, [])
     expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(3)
   })
+
+  it('splits the attributes when a category has very many', async () => {
+    const data = grid({}, {})
+    const attributes = Array.from({ length: 70 }, (_, index) => ({ ...data.attributes[0], id: `0193a1c2-7d4e-7f00-8a00-0000000c${String(index).padStart(4, '0')}`, name: `Kenmerk ${String(index)}` }))
+    const { calls } = await readWith({ ...data, attributes }, [])
+    expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(2)
+  })
+
+  it('cannot save during a reading, and stops reading when the user leaves', async () => {
+    const data = grid({}, {})
+    const rows = Array.from({ length: 45 }, (_, index) => ({ ...data.rows[0], id: `0193a1c2-7d4e-7f00-8a00-0000000b${String(index).padStart(4, '0')}` }))
+    const calls: string[] = []
+    let answer: (response: Response) => void = () => undefined
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      calls.push(init?.method ?? 'GET')
+      if (init?.method === 'POST') return new Promise<Response>((resolve) => { answer = resolve })
+      return Promise.resolve(new Response(JSON.stringify({ ...data, rows }), { status: 200 }))
+    })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await wrapper.get(`#spec-${rows[0]?.id ?? ''}-${kwId}`).setValue('0,37')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls).toEqual(['GET', 'POST'])
+    wrapper.unmount()
+    answer(new Response(JSON.stringify({ proposals: [], model: 'x' }), { status: 200 }))
+    await flushPromises()
+    expect(calls).toEqual(['GET', 'POST'])
+  })
 })

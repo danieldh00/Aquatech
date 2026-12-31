@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { cellText, fetchArticleSpecs, horsepowerFromKw, isHorsepower, readArticleSpecs, saveArticleSpecs, type CategorySpecRow, type SpecGrid, type SpecGridRow, type SpecProposal } from '@/api/specifications'
@@ -34,8 +34,13 @@ const reading = useSubmit()
 /** What the last reading found per "articleId.attributeId"; gone after saving. */
 const proposals = ref<Record<string, SpecProposal>>({})
 /** How the last reading went; null before the first one. */
-const readResult = ref<{ filled: number; asked: string[]; variants: number } | null>(null)
+const readResult = ref<{ filled: number; asked: string[] } | null>(null)
 const progress = ref('')
+/** The user left the article: a reading in parts stops, every part takes one AI request of the day. */
+let left = false
+onBeforeUnmount(() => {
+  left = true
+})
 const block = useDirtyBlock('Specificaties', () => texts.value)
 
 const attributes = computed(() => grid.value?.attributes ?? [])
@@ -150,7 +155,7 @@ function emptyAttributes(row: SpecGridRow): CategorySpecRow[] {
   return attributes.value.filter((attribute) => (texts.value[key(row.id, attribute.id)] ?? '').trim() === '' && inherited(row, attribute).trim() === '')
 }
 
-/** Reads the PDFs and photos for the empty cells, a few variants at a time; what is filled in stays. */
+/** Reads the PDFs and photos for the empty cells, a few variants (or attributes of one) at a time; what is filled in stays. */
 async function readSources(): Promise<void> {
   notice.value = null
   readResult.value = null
@@ -162,19 +167,24 @@ async function readSources(): Promise<void> {
     return
   }
   const size = Math.min(25, Math.max(1, Math.floor(CELLS_PER_READ / wanted.length)))
-  const result = { filled: 0, asked: wanted.map((attribute) => attribute.id), variants: 0 }
+  const parts: { articles: string[]; attributes: string[] }[] = []
+  for (let row = 0; row < rows.length; row += size) {
+    for (let column = 0; column < wanted.length; column += CELLS_PER_READ) {
+      parts.push({ articles: rows.slice(row, row + size).map(({ id }) => id), attributes: wanted.slice(column, column + CELLS_PER_READ).map(({ id }) => id) })
+    }
+  }
+  const result = { filled: 0, asked: [] as string[] }
   await reading.run(async () => {
-    for (let start = 0; start < rows.length; start += size) {
-      const part = rows.slice(start, start + size)
-      progress.value = rows.length > size ? `Bezig met lezen: ${String(start)} van ${String(rows.length)} varianten klaar.` : 'Bezig met lezen. Dit kan een minuut duren.'
-      const found = await readArticleSpecs(props.articleId, part.map((row) => row.id), result.asked)
-      result.filled += propose(found)
-      result.variants += part.length
+    for (const [index, part] of parts.entries()) {
+      if (left) return
+      progress.value = parts.length > 1 ? `Bezig met lezen: deel ${String(index + 1)} van ${String(parts.length)}.` : 'Bezig met lezen. Dit kan een minuut duren.'
+      result.filled += propose(await readArticleSpecs(props.articleId, part.articles, part.attributes))
+      result.asked.push(...part.attributes)
     }
   })
   progress.value = ''
   // Also after an error halfway: what was read stays in the fields.
-  if (result.variants > 0) readResult.value = result
+  if (result.asked.length > 0) readResult.value = result
 }
 
 /** Puts the values in the cells that are still empty; returns how many. */
@@ -219,6 +229,8 @@ const readSummary = computed(() => {
 })
 
 async function save(): Promise<void> {
+  // The answer of a save replaces every cell, so also what a reading is still filling in.
+  if (reading.busy.value) return
   notice.value = null
   const cells: Record<string, Record<string, string>> = {}
   for (const [cellKey, text] of Object.entries(texts.value)) {
@@ -420,7 +432,7 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
           <UiButton
             type="submit"
             variant="primary"
-            :disabled="!dirty"
+            :disabled="!dirty || reading.busy.value"
             :busy="saving.busy.value"
           >
             Opslaan

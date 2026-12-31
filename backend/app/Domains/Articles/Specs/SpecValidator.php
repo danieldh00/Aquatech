@@ -59,7 +59,7 @@ final class SpecValidator
             return false;
         }
         $quote = (string) preg_replace('/\s+/u', ' ', $quote);
-        preg_match_all('/\d+(?:[.,]\d+)?/', $value, $numbers);
+        preg_match_all('/\d+(?:[.,]\d+)*/', $value, $numbers);
         if ($numbers[0] === [] && ! str_contains($quote, mb_strtolower((string) preg_replace('/\s+/u', ' ', $value)))) {
             return false;
         }
@@ -81,7 +81,7 @@ final class SpecValidator
     /** Whether every number of the value stands in the quote as a whole number: 2 is not found in 2,5 or 12. */
     public static function numbersIn(string $value, string $quote): bool
     {
-        preg_match_all('/\d+(?:[.,]\d+)?/', $value, $numbers);
+        preg_match_all('/\d+(?:[.,]\d+)*/', $value, $numbers);
         foreach ($numbers[0] as $number) {
             if (! preg_match('/(?<![\d.,])'.preg_quote($number, '/').'(?![\d]|[.,]\d)/', $quote)) {
                 return false;

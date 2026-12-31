@@ -132,7 +132,8 @@ final class ArticleSpecReading
     }
 
     /**
-     * The PDFs and pictures of the article and of the asked variants. The size is checked before anything is decrypted.
+     * The PDFs and pictures of the article and of the asked variants. The size is checked before anything is decrypted. The
+     * shared files come first and so get the same keys in every request for a large group: the AI then reads them from its cache.
      *
      * @param  array<string, string>  $articleOf  key => article id
      * @return list<SpecFile>
@@ -152,15 +153,19 @@ final class ArticleSpecReading
         }
         $files = [];
         $owner = static fn (string $articleId): string => $articleId === $article->id ? '' : $keyOf[$articleId] ?? '';
-        foreach ($documents as $document) {
-            $files[] = ['key' => 'b'.(count($files) + 1), 'kind' => SpecProposals::PDF, 'name' => $document->name, 'article' => $owner($document->article_id),
-                'media_type' => 'application/pdf', 'base64' => base64_encode($this->media->documentBytes($document))];
-        }
-        foreach ($images as $image) {
-            $picture = $this->media->imageOfArticle($image->article_id);
-            if ($picture !== null) {
-                $files[] = ['key' => 'b'.(count($files) + 1), 'kind' => SpecProposals::PHOTO, 'name' => $image->name, 'article' => $owner($image->article_id),
-                    'media_type' => $picture['mime'], 'base64' => base64_encode($picture['bytes'])];
+        foreach ([true, false] as $shared) {
+            foreach ($documents as $document) {
+                if (($document->article_id === $article->id) === $shared) {
+                    $files[] = ['key' => 'b'.(count($files) + 1), 'kind' => SpecProposals::PDF, 'name' => $document->name, 'article' => $owner($document->article_id),
+                        'media_type' => 'application/pdf', 'base64' => base64_encode($this->media->documentBytes($document))];
+                }
+            }
+            foreach ($images as $image) {
+                $picture = ($image->article_id === $article->id) === $shared ? $this->media->imageOfArticle($image->article_id) : null;
+                if ($picture !== null) {
+                    $files[] = ['key' => 'b'.(count($files) + 1), 'kind' => SpecProposals::PHOTO, 'name' => $image->name, 'article' => $owner($image->article_id),
+                        'media_type' => $picture['mime'], 'base64' => base64_encode($picture['bytes'])];
+                }
             }
         }
 
