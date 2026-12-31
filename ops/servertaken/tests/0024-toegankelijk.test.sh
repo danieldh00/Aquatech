@@ -45,10 +45,12 @@ same( 'the photo of a product', sprintf( $photo, $skip ) . $name, visit( sprintf
 same( 'a photo without a named link', sprintf( $photo, '' ), visit( sprintf( $photo, '' ) ) );
 $told = str_replace( 'alt=""', 'alt="Pomp"', sprintf( $photo, '' ) ) . $name;
 same( 'a photo with a name', $told, visit( $told ) );
+$badge = str_replace( '</figure>', '</figure><span>Uitverkocht</span>', sprintf( $photo, '' ) ) . $name;
+same( 'a photo with text', $badge, visit( $badge ) );
 foreach ( array( 'term', 'banner' ) as $kind ) {
 	$button = '<a class="button" href="/c/2/">Bekijken</a>';
 	same( "the $kind link", "<a$skip class=\"$kind-link\" href=\"/c/2/\"></a>$button", visit( "<a class=\"$kind-link\" href=\"/c/2/\"></a>$button" ) );
-	same( "a $kind link with text", "<a class=\"$kind-link\" href=\"/c/2/\"><b>x</b></a>", visit( "<a class=\"$kind-link\" href=\"/c/2/\"><b>x</b></a>" ) );
+	same( "a $kind link with text", "<a class=\"$kind-link\" href=\"/c/2/\"><b>x</b></a>$button", visit( "<a class=\"$kind-link\" href=\"/c/2/\"><b>x</b></a>$button" ) );
 }
 $other = '<a class="cart" href="/p/1/"></a>' . $name;
 same( 'another link', $other, visit( $other ) );

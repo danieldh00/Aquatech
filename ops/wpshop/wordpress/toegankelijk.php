@@ -37,13 +37,14 @@ final class Wpshop_Accessible {
 
 	/**
 	 * The photo of a product or category and the surface of a banner are links without a name, next to a link with a name to the same
-	 * page. A screen reader and the Tab key skip them; for mouse and finger they stay links. Without that other link nothing changes.
+	 * page. A screen reader and the Tab key skip them; for mouse and finger they stay links. Without that other link, or with text in
+	 * the link itself, nothing changes.
 	 */
 	private function double_links( $html ) {
 		preg_match_all( '~<a\b[^>]*\bhref="([^"]+)"[^>]*>\s*[^<\s]~', $html, $named );
 		$named = array_flip( $named[1] );
 		return preg_replace_callback(
-			'~(?:<div class="thumbnail-wrapper[^"]*">\s*\K<a|<a(?=[^>]*\bclass="(?:term|banner)-link"))(?=[^>]*\bhref="([^"]+)")(?![^>]*\b(?:aria-|tabindex))(?=[^>]*>(?:(?!</a>|\balt="[^"]).)*</a>)~s',
+			'~(?:<div class="thumbnail-wrapper[^"]*">\s*\K<a|<a(?=[^>]*\bclass="(?:term|banner)-link"))(?=[^>]*\bhref="([^"]+)")(?![^>]*\b(?:aria-|tabindex))(?=[^>]*>(?:\s|<(?!/a>)(?![^>]*\balt="[^"])[^>]*>)*</a>)~',
 			function ( $link ) use ( $named ) {
 				return $link[0] . ( isset( $named[ $link[1] ] ) ? ' aria-hidden="true" tabindex="-1"' : '' );
 			},
