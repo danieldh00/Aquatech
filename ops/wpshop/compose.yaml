@@ -82,6 +82,8 @@ services:
       - ./wordpress/omschrijving.php:/var/www/html/wp-content/mu-plugins/wpshop-omschrijving.php:ro
       # The bot check of the forms loads only when somebody uses a form.
       - ./wordpress/formulieren.php:/var/www/html/wp-content/mu-plugins/wpshop-formulieren.php:ro
+      # Passes on what visitors ask with the forms to the Hub, once it is connected.
+      - ./wordpress/aanvragen.php:/var/www/html/wp-content/mu-plugins/wpshop-aanvragen.php:ro
       # Prices with and without VAT, the Netherlands for a new visitor, iDEAL first, and nothing in the way of ordering.
       - ./wordpress/verkoop.php:/var/www/html/wp-content/mu-plugins/wpshop-verkoop.php:ro
       # Two false alarms on the Site Health page of the admin.

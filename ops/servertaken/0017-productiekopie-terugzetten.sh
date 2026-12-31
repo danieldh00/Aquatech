@@ -103,7 +103,7 @@ SET search_path = :"schema";
 DELETE FROM settings WHERE value::text LIKE '%eyJpdiI6%';
 \endif
 -- Bearer tokens of production (health API, back-up pull API) never work on the copy, also with --geheimen-houden.
-DELETE FROM settings WHERE key IN ('healthApi', 'backupPullApi');
+DELETE FROM settings WHERE key IN ('healthApi', 'backupPullApi', 'inquiriesShopApi', 'inquiriesServiceApi');
 DO $$
 DECLARE t text;
 BEGIN

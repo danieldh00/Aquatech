@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront\Forms;
 
+use App\Domains\Webshop\Contact\ContactSubjects;
 use App\Domains\Webshop\Http\Contact\ContactController;
 use App\Domains\Webshop\Storefront\Models\JsValue;
 use App\Domains\Webshop\Storefront\Models\NativeShopPages;
@@ -27,9 +28,6 @@ final class ShopContactFormController
 
     /** Faster than this (milliseconds between opening and sending) no person fills the form in (MIN_FILL_MS in contact.js). */
     private const MIN_FILL_MS = 2500;
-
-    /** The subjects the form offers (SUBJECTS in contact.js), by key. */
-    private const SUBJECTS = ['bestelling', 'product', 'advies', 'retour', 'anders'];
 
     /** The ThrottleShopVisitors bucket of the contact API route the storefront called. */
     private const BUCKET = ['contact', 10, 1000];
@@ -65,7 +63,7 @@ final class ShopContactFormController
             'email' => mb_strtolower(self::clean(self::field($fields, 'email'), 254, false)),
             'phone' => self::clean(self::field($fields, 'phone'), 40, false),
             'orderNumber' => self::clean(self::field($fields, 'orderNumber'), 40, false),
-            'subject' => is_string($fields['subject'] ?? null) && in_array($fields['subject'], self::SUBJECTS, true) ? $fields['subject'] : '',
+            'subject' => is_string($fields['subject'] ?? null) && isset(ContactSubjects::ALL[$fields['subject']]) ? $fields['subject'] : '',
             'message' => self::clean(self::field($fields, 'message'), 4000, true),
         ];
         $error = match (true) {

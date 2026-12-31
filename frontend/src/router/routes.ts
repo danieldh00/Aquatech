@@ -17,9 +17,9 @@ const werkordersMeta = { right: 'werkorders.inzien' } as const
 const facturenMeta = { right: 'facturen.inzien' } as const
 const portaalMeta = { right: 'portaal' } as const
 
-/** Beheer and webshop screens as [path, route name, screen key, right], or [path, name, right] when the screen key equals the name. */
-const beheerScreens: ([string, BeheerScreenName, string] | [string, string, BeheerScreenName, string])[] = [
-  ['/meldingen/seizoensherinneringen', 'season-reminders', 'seasonReminders', 'instellingen.inzien'],
+/** Beheer and webshop screens as [path, name, right]; the name is also the key in screens-beheer.ts. */
+const beheerScreens: [string, BeheerScreenName, string][] = [
+  ['/meldingen/seizoensherinneringen', 'season-reminders', 'instellingen.inzien'],
   ['/bestellingen', 'orders', 'verkooporders.inzien'],
   ['/bestellingen/te-picken', 'to-pick', 'verkooporders.inzien'],
   ['/bestellingen/backorders', 'webshop-backorders', 'verkooporders.inzien'],
@@ -32,15 +32,16 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/retouren/:id', 'return', 'verkooporders.inzien'],
   ['/beheer/sproeiers', 'sprinklers', 'plannen.inzien+instellingen.inzien'],
   ['/beheer/koppelingen/dpd', 'dpd', 'instellingen.inzien'],
-  ['/beheer/koppelingen/go-express', 'go-express', 'goExpress', 'instellingen.inzien'],
-  ['/beheer/koppelingen/scheepsvolging', 'ais-stream', 'aisStream', 'instellingen.inzien'],
+  ['/beheer/koppelingen/go-express', 'go-express', 'instellingen.inzien'],
+  ['/beheer/koppelingen/scheepsvolging', 'ais-stream', 'instellingen.inzien'],
   ['/beheer/koppelingen/google', 'measurement', 'instellingen.inzien'],
   ['/beheer/koppelingen/reistijd', 'route-service', 'instellingen.inzien'],
-  ['/beheer/koppelingen/microsoft-365', 'microsoft-mail', 'microsoftMail', 'instellingen.inzien'],
+  ['/beheer/koppelingen/microsoft-365', 'microsoft-mail', 'instellingen.inzien'],
   ['/beheer/koppelingen/microsoft-inloggen', 'microsoft-login', 'instellingen.inzien'],
-  ['/beheer/koppelingen/ai-sleutel', 'ai-key', 'aiKey', 'instellingen.inzien'],
+  ['/beheer/koppelingen/ai-sleutel', 'ai-key', 'instellingen.inzien'],
   ['/beheer/koppelingen/mollie', 'mollie', 'instellingen.inzien'],
-  ['/beheer/koppelingen/google-drive/terug', 'google-drive-return', 'googleDriveReturn', 'systeem.inzien'],
+  ['/beheer/koppelingen/websites', 'site-tokens', 'beheer'],
+  ['/beheer/koppelingen/google-drive/terug', 'google-drive-return', 'systeem.inzien'],
   ['/beheer/systeem/back-ups', 'backups', 'systeem.inzien'],
   ['/beheer/systeem/updates', 'system-update', 'systeem.inzien'],
   ['/beheer/systeem/ai-kosten', 'ai-usage', 'instellingen.inzien'],
@@ -74,16 +75,12 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/beheer/webshop/retouren', 'webshop-returns-settings', 'instellingen.inzien'],
   ['/beheer/webshop/zoekmachines', 'webshop-seo', 'webshop.inzien'],
 ]
-const beheerRoutes: RouteRecordRaw[] = beheerScreens.map((entry) => {
-  const [path, name] = entry
-  const screen = entry.length === 4 ? entry[2] : entry[1]
-  return {
-    path,
-    name,
-    component: () => loadBeheerScreens().then((all) => all[screen].load()),
-    meta: { right: entry.length === 4 ? entry[3] : entry[2], screen },
-  }
-})
+const beheerRoutes: RouteRecordRaw[] = beheerScreens.map(([path, name, right]) => ({
+  path,
+  name,
+  component: () => loadBeheerScreens().then((all) => all[name].load()),
+  meta: { right, screen: name },
+}))
 
 /**
  * Screens as [path, route name, screen key, right], or [path, name, right] when the screen key equals
