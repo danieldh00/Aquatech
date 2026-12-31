@@ -212,4 +212,29 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame([['name' => 'Vermogen', 'value' => '2 kW']], $tables['PUMP']);
         $this->assertSame([['name' => 'Vermogen', 'value' => '0,75 kW / 1 pk'], ...$free], $tables['FREE']);
     }
+
+    /** Melding: TAK-0629: kW and pk of one line come from one level; a second kW attribute keeps its own default. */
+    public function test_defaults_for_kw_and_pk_always_match(): void
+    {
+        $main = $this->category('Bronpompen');
+        $heavy = $this->category('Zware bronpompen', $main);
+        $input = $this->attribute('Opgenomen vermogen', SpecAttribute::NUMBER, 'kW');
+        $kw = $this->attribute('Motorvermogen', SpecAttribute::NUMBER, 'kW');
+        $pk = $this->attribute('Motorvermogen', SpecAttribute::NUMBER, 'pk');
+        foreach ([[$main, $kw, 0, ['0.75']], [$main, $pk, 1, ['1']], [$main, $input, 2, null], [$heavy, $kw, 0, ['2.2']]] as [$category, $attribute, $position, $default]) {
+            CategorySpecAttribute::query()->create(['category_id' => $category->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'default_values' => $default]);
+        }
+        $this->shopArticle('MAIN', 1000, ['category_id' => $main->id]);
+        $this->shopArticle('HEAVY', 1000, ['category_id' => $heavy->id]);
+        $own = $this->shopArticle('OWN', 1000, ['category_id' => $main->id]);
+        ArticleSpecValue::query()->create(['article_id' => $own->id, 'spec_attribute_id' => $input->id, 'values' => ['1.1']]);
+
+        /** @var list<array{code: string, specifications: list<array{name: string, value: string}>}> $articles */
+        $articles = (array) $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json('articles');
+        $tables = array_column($articles, 'specifications', 'code');
+
+        $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW / 1 pk']], $tables['MAIN']);
+        $this->assertSame([['name' => 'Motorvermogen', 'value' => '2,2 kW']], $tables['HEAVY']);
+        $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW'], ['name' => 'Opgenomen vermogen', 'value' => '1,1 kW']], $tables['OWN']);
+    }
 }

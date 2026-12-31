@@ -170,10 +170,11 @@ describe('SpecificatiesView', () => {
   it('sets a default value per category, with the one of the parent in grey (TAK-0629)', async () => {
     const sent: { rows: Record<string, unknown>[] }[] = []
     let refuse = true
+    let defaults = 0
     const parentRow = { ...specRow(second, 'Vermogen'), default_values: ['0.75'] }
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       if (url.endsWith('/catalogue')) return Promise.resolve(json({ ...catalogue, categories: [{ ...category(first, 'Pompen'), parent_id: second }, category(second, 'Techniek')] }))
-      if (url.endsWith('/spec-attributes')) return Promise.resolve(json({ attributes: [{ ...attribute(attributeId, 'Vermogen'), categories: 1, defaults: 1, articles: 0 }] }))
+      if (url.endsWith('/spec-attributes')) return Promise.resolve(json({ attributes: [{ ...attribute(attributeId, 'Vermogen'), categories: 1, defaults, articles: 0 }] }))
       if (init?.method === 'PUT') {
         sent.push(JSON.parse(init.body as string) as { rows: Record<string, unknown>[] })
         if (refuse) return Promise.resolve(new Response(JSON.stringify({ message: 'Fout', errors: { 'rows.0.default': ['Vermogen: Vul een getal in.'] } }), { status: 422 }))
@@ -197,18 +198,49 @@ describe('SpecificatiesView', () => {
     await field().setValue('veel')
     await save()
     expect(wrapper.get('.specs__error').text()).toBe('Vermogen: Vul een getal in.')
+    // The message belongs to this category only.
+    await choose(wrapper, second)
+    await flushPromises()
+    expect(wrapper.find('.specs__error').exists()).toBe(false)
+    await choose(wrapper, first)
+    await flushPromises()
     refuse = false
+    const remove = () => wrapper.findAll('button').find((button) => button.text() === 'Verwijderen')?.attributes('disabled')
+    expect(remove()).toBeUndefined()
+    defaults = 1
     await field().setValue(' 1,5 ')
     await save()
     expect(sent[sent.length - 1]?.rows).toMatchObject([{ spec_attribute_id: attributeId, default: '1,5', filter: false }])
     expect(value()).toBe('1,5')
     expect(wrapper.find('.specs__error').exists()).toBe(false)
+    // An attribute with a default cannot be deleted by accident, also right after saving that default.
+    expect(remove()).toBeDefined()
 
     // Following the parent again drops the own default.
     await press(wrapper, 'Volg bovenliggende')
+    defaults = 0
     await save()
     expect(sent[sent.length - 1]?.rows).toEqual([])
-    // An attribute with a default cannot be deleted by accident.
-    expect(wrapper.findAll('button').find((button) => button.text() === 'Verwijderen')?.attributes('disabled')).toBeDefined()
+    expect(remove()).toBeUndefined()
+  })
+
+  it('drops the grey pk of the parent once the category has its own kW (TAK-0629)', async () => {
+    const list = (own: boolean) => [
+      { ...specRow(second, 'Vermogen'), unit: 'kW', own, default_values: ['0.75'] },
+      { ...specRow(second, 'Vermogen'), id: newId, unit: 'pk', own, default_values: ['1'] },
+    ]
+    vi.stubGlobal('fetch', (url: string) => {
+      if (url.endsWith('/catalogue')) return Promise.resolve(json({ ...catalogue, categories: [{ ...category(first, 'Pompen'), parent_id: second }, category(second, 'Techniek')] }))
+      if (url.endsWith('/spec-attributes')) return Promise.resolve(json({ attributes: [] }))
+      return Promise.resolve(json({ category_id: url.includes(first) ? first : second, attributes: list(!url.includes(first)) }))
+    })
+    const wrapper = mount(SpecificatiesView, { attachTo: document.body })
+    await flushPromises()
+    await choose(wrapper, first)
+    await flushPromises()
+    const pk = () => wrapper.get(`#spec-default-${newId}`).attributes('placeholder')
+    expect(pk()).toBe('1')
+    await wrapper.get(`#spec-default-${attributeId}`).setValue('2,2')
+    expect(pk()).toBe('')
   })
 })

@@ -100,11 +100,10 @@ final class SpecShopFeed
     private static function defaults(array $schema, array $own, array $free): array
     {
         $taken = array_map(static fn (array $row): string => mb_strtolower(trim($row['name'])), $free);
-        $power = array_filter($schema, static fn (array $row): bool => in_array(mb_strtolower($row['unit']), ['kw', 'pk'], true));
-        $ownPower = array_filter($power, static fn (array $row): bool => ($own[$row['id']] ?? []) !== []) !== [];
+        $ownUnits = array_map(static fn (array $row): string => mb_strtolower($row['unit']), array_filter($schema, static fn (array $row): bool => ($own[$row['id']] ?? []) !== []));
 
-        return SpecSchema::defaultsOf(array_values(array_filter($schema, static fn (array $row, int $index): bool => ! in_array(mb_strtolower($row['name']), $taken, true)
-            && ! ($ownPower && isset($power[$index])), ARRAY_FILTER_USE_BOTH)));
+        return SpecSchema::defaultsOf(array_values(array_filter($schema, static fn (array $row): bool => ! in_array(mb_strtolower($row['name']), $taken, true)
+            && ! in_array(SpecSchema::otherPowerUnit($row['unit']), $ownUnits, true))));
     }
 
     /**

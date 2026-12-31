@@ -187,8 +187,13 @@ function onlyHere(row: EditRow): boolean {
   return row.own && row.source_category_id === categoryId.value && !inherited.value.has(row.id)
 }
 
-/** The default an empty field takes over from a parent category, shown in grey. */
+/**
+ * The default an empty field takes over from a parent category, shown in grey. Not for kW when this category sets its own
+ * default for pk, or the other way around: the server drops it, because the two would not match.
+ */
 function parentDefault(row: EditRow): string {
+  const other = { kw: 'pk', pk: 'kw' }[row.unit.toLowerCase()]
+  if (other !== undefined && rows.value.some((candidate) => candidate.unit.toLowerCase() === other && candidate.defaultText.trim() !== '')) return ''
   return cellText(row, inherited.value.get(row.id))
 }
 
@@ -211,6 +216,10 @@ const inherited = ref(new Map<string, string[]>())
 const sentIds = ref<string[]>([])
 watch(categoryId, async (id) => {
   inherited.value = new Map()
+  // A message about the category before this one says nothing here.
+  sentIds.value = []
+  saving.error.value = null
+  saving.fieldErrors.value = {}
   const parentId = categories.value.find((category) => category.id === id)?.parent_id ?? null
   if (parentId === null) return
   try {
@@ -249,6 +258,8 @@ async function save(): Promise<void> {
   const ok = await saving.run(async () => {
     const list = await saveCategorySpecs(id, payload)
     if (id === categoryId.value) rows.value = toEditRows(list)
+    // The number of defaults decides whether an attribute can be deleted.
+    attributes.value = await fetchSpecAttributes()
   })
   if (ok) notice.value = 'De kenmerken van deze categorie zijn opgeslagen.'
 }
