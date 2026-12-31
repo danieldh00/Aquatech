@@ -35,6 +35,14 @@ namespace {
 
 	$answer = $filters['jetpack_pre_register']( null );
 	same( 'a new registration', 'wpshop_no_connection', $answer instanceof WP_Error ? $answer->code : $answer );
+	$request = $filters['pre_http_request'];
+	foreach ( array( 'https://jetpack.wordpress.com/jetpack.register/1/', 'https://jetpack.wordpress.com/jetpack.register/1/?x=1' ) as $url ) {
+		$answer = $request( false, array(), $url );
+		same( $url, 'wpshop_no_connection', $answer instanceof WP_Error ? $answer->code : $answer );
+	}
+	foreach ( array( 'https://jetpack.wordpress.com/jetpack.token/1/', 'https://api.stripe.com/v1/payment_intents', 'https://example.com/?u=https://jetpack.wordpress.com/jetpack.register/1/' ) as $url ) {
+		same( $url, false, $request( false, array(), $url ) );
+	}
 	echo "ok - no new registration at WordPress.com\n";
 
 	$headers = $filters['site_status_page_cache_supported_cache_headers']( array( 'age' => null ) );

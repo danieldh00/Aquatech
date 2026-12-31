@@ -38,12 +38,18 @@ add_filter(
 
 /**
  * No new connection: the owner chose on 2026-12-30 to depend on no outside party, and on 2026-12-31 the shop was registered again
- * without a user. WooCommerce asks this before every registration, also after a click. To connect on purpose, remove this first.
+ * without a user. WooCommerce asks jetpack_pre_register before most registrations, but not before all of them; the request itself is
+ * the same for every one, so that is refused too. To connect on purpose, remove both filters first.
  */
+function wpshop_no_connection() {
+	return new WP_Error( 'wpshop_no_connection', 'Deze shop is bewust niet gekoppeld aan WordPress.com.' );
+}
+add_filter( 'jetpack_pre_register', 'wpshop_no_connection', PHP_INT_MAX );
 add_filter(
-	'jetpack_pre_register',
-	function () {
-		return new WP_Error( 'wpshop_no_connection', 'Deze shop is bewust niet gekoppeld aan WordPress.com.' );
+	'pre_http_request',
+	function ( $answer, $args, $url ) {
+		return preg_match( '~^https?://jetpack\.wordpress\.com/jetpack\.register(?:[/?]|$)~i', $url ) ? wpshop_no_connection() : $answer;
 	},
-	PHP_INT_MAX
+	PHP_INT_MAX,
+	3
 );
