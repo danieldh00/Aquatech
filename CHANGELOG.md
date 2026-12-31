@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.125.6
+
+WordPress-shop: het pijltje naar boven staat nu boven de WhatsApp-knop. Eerst zat het er grotendeels achter en opende een tik erop
+WhatsApp. Gaat live met servertaak 0024.
+
+## 1.125.5
+
+WordPress-shop: de stijlbestanden van iconen, editorblokken, de vergelijktabel en de WhatsApp-knop houden het eerste beeld niet meer tegen.
+Gaat live met servertaak 0024.
+
+## 1.125.4
+
+WordPress-shop: kleine groene en grijze teksten, de zoekknop en het label "Uitverkocht" zijn net iets donkerder, zodat ze goed te lezen
+zijn. "Sold out" en "Back to top" staan er nu in het Nederlands. Logo en grote koppen blijven gelijk. Gaat live met servertaak 0024.
+
+## 1.125.3
+
+WordPress-shop: productpagina's laden Stripe niet meer zolang de knoppen van Apple Pay en Google Pay daar uit staan, dus ook geen cookies
+van Stripe vóór toestemming. Winkelwagen en afrekenen blijven gelijk. Sitediagnose noemt de Consent API niet meer zolang de cookiebanner
+werkt. Gaat live met servertaak 0024.
+
+## 1.125.2
+
+WordPress-shop: Sitediagnose herkent de paginacache van nginx, noemt een ontbrekende koppeling met WordPress.com niet meer als kritiek
+probleem, en de shop meldt zich daar niet opnieuw aan. Gaat live met servertaak 0024.
+
+## 1.125.1
+
+WordPress-shop: de prijs incl. btw staat onder de prijs excl. btw, en de winkelwagen rekent meteen met Nederlandse btw en verzending. iDEAL
+staat bovenaan bij het afrekenen, zonder het formulier voor een zakelijk account eronder. Op de telefoon liggen de cookieknop en WhatsApp niet
+meer over de prijs en de knop naar afrekenen. De homepage toont geen lege kopjes en lege sterren meer. Gaat live met servertaak 0024.
+
+## 1.125.0
+
+WordPress-shop: inzoomen kan weer op een telefoon, en een schermlezer of het toetsenbord vindt de inhoud, de koppen, het aantalveld en de
+links. Het uiterlijk blijft gelijk. Gaat live met servertaak 0024.
+
+## 1.124.9
+
+WordPress-shop: de eerste foto van een product is direct zichtbaar in plaats van na alle scripts, en de pagina verspringt niet meer als
+de fotoslider start. Gaat live met servertaak 0024.
+
+## 1.124.8
+
+- WordPress-shop: de back-up van elke nacht, met de database en alle bestanden, staat nu ook versleuteld op de Proxmox. De statusmonitor waarschuwt als die kopie te oud wordt. (Melding: TAK-0608)
+
 ## 1.124.7
 
 - WordPress-shop: de statusmonitor controleert elk kwartier of een artikel in het mandje kan, of de afrekenpagina opent en of er een betaalmethode staat, zonder bestelling of betaling. Een betaalmethode die verdwijnt, wordt ook gemeld. (Melding: TAK-0607)
