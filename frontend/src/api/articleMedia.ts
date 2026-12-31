@@ -100,25 +100,6 @@ export function downloadDocument(articleId: string, documentId: string, client: 
   return client.download(`${mediaPath(articleId)}/documents/${encodeURIComponent(documentId)}`)
 }
 
-const specsSchema = z.object({
-  added: z.array(specDraftSchema),
-  skipped: z.int(),
-  specifications: z.array(z.object({ name: z.string(), value: z.string() })),
-  /** All drafts of the article after this round. */
-  drafts: z.array(specDraftSchema),
-})
-export type SpecsReading = z.infer<typeof specsSchema>
-
-/** Lets the AI of the organisation read specifications from the PDFs of the article; only proven, new names are added. */
-export function readSpecs(articleId: string, client: ApiClient = api): Promise<SpecsReading> {
-  return client.request(`${mediaPath(articleId)}/documents/specs`, { method: 'POST', schema: specsSchema })
-}
-
-/** Looks the specifications up on the internet with the AI of the organisation; only proven, new names are added. */
-export function lookupSpecs(articleId: string, client: ApiClient = api): Promise<SpecsReading> {
-  return client.request(`${mediaPath(articleId)}/specs/lookup`, { method: 'POST', schema: specsSchema })
-}
-
 const decidedSchema = z.object({
   accepted: z.int(),
   rejected: z.int(),

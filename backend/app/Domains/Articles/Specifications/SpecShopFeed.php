@@ -8,17 +8,22 @@ use Illuminate\Support\Str;
 
 /**
  * The specifications as the webshop gets them in its catalogue (Melding: TAK-0160, TAK-0162):
- * - per article the rows of the table "Specificaties" (structured attributes first, in the order of the category, then
- *   the free specifications that are not already there), kW and pk joined on one line, empty ones left out;
+ * - per article the rows of the table "Specificaties": only the attributes of the category, in the order of the category,
+ *   kW and pk joined on one line, empty ones left out (Melding: TAK-0631). An article without any filled attribute keeps
+ *   its free specifications (and the measures), so its table does not become empty;
+ * - an attribute without own or group value takes the default of the category (TAK-0629), in the table and in the values,
+ *   unless the article has a free specification with that name: that was filled in, so a default never contradicts it;
  * - per article the stored values by attribute key, for the filters;
- * - the attributes (key, name, type, unit) and per category the attributes shown as filter, in filter order.
+ * - the attributes (key, name, type, unit, and the explanation for customers when there is one, Melding: TAK-0632; a
+ *   table row then carries the key of its attribute, so the text goes over once) and per category the attributes shown as filter, in filter order.
  * A fixed number of queries.
  *
  * @phpstan-import-type SchemaRow from SpecSchema
  *
- * @phpstan-type ShopAttribute array{key: string, name: string, type: string, unit: string, choices: list<string>}
+ * @phpstan-type ShopAttribute array{key: string, name: string, type: string, unit: string, choices: list<string>, help?: string}
+ * @phpstan-type ShopRow array{name: string, value: string, key?: string}
  * @phpstan-type ShopFilter array{key: string, position: int, mode: string, step: float|null}
- * @phpstan-type Feed array{rows: array<string, list<array{name: string, value: string}>>, values: array<string, array<string, list<string>>>, attributes: list<ShopAttribute>, filters: array<string, list<ShopFilter>>}
+ * @phpstan-type Feed array{rows: array<string, list<ShopRow>>, values: array<string, array<string, list<string>>>, attributes: list<ShopAttribute>, filters: array<string, list<ShopFilter>>}
  */
 final class SpecShopFeed
 {
@@ -48,14 +53,12 @@ final class SpecShopFeed
             $categoryId = $article['category_id'] ?? ($article['group_id'] === null ? null : $groupCategories[$article['group_id']] ?? null);
             $own = $effective[$id] ?? [];
             $schema = $schemas[$categoryId ?? ''] ?? [];
-            $structured = self::tableRows($schema, $own);
-            // Only in categories with specifications: elsewhere the product page stays as it was.
-            if ($schema !== [] && isset($dimensions[$id])) {
-                $structured[] = ['name' => 'Afmetingen (l x b x h)', 'value' => $dimensions[$id]];
-            }
             // Like the shop: without own free specifications those of the group.
-            $free = $article['specifications'] !== [] ? $article['specifications'] : ($article['group_id'] === null ? [] : $groupFree[$article['group_id']] ?? []);
-            $rows[$id] = $structured === [] ? $article['specifications'] : self::merge($structured, $free);
+            $free = $article['specifications'] !== [] ? $article['specifications'] : $groupFree[$article['group_id'] ?? ''] ?? [];
+            $filled = self::tableRows($schema, $own, $keys) !== [];
+            $own += self::defaults($schema, $own, $free);
+            $structured = self::tableRows($schema, $own, $keys);
+            $rows[$id] = $filled ? $structured : [...$structured, ...self::freeRows($structured === [] ? $article['specifications'] : $free, $free, $schema === [] ? null : $dimensions[$id] ?? null)];
             foreach ($own as $attributeId => $list) {
                 if (isset($keys[$attributeId]) && $list !== []) {
                     $values[$id][$keys[$attributeId]] = $list;
@@ -66,7 +69,7 @@ final class SpecShopFeed
         $attributes = [];
         foreach ($this->schema->attributes() as $id => $attribute) {
             if (isset($keys[$id])) {
-                $attributes[] = ['key' => $keys[$id], 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices']];
+                $attributes[] = ['key' => $keys[$id], 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices'], ...($attribute['customer_help'] === '' ? [] : ['help' => $attribute['customer_help']])];
             }
         }
         $filters = [];
@@ -86,14 +89,33 @@ final class SpecShopFeed
     }
 
     /**
+     * The category defaults that may show. Left out: one with the name of a free specification of the article, and a kW or pk
+     * next to the other one of the article itself, because both stand on one line and would not match.
+     *
+     * @param  list<SchemaRow>  $schema
+     * @param  array<string, list<string>>  $own
+     * @param  list<array{name: string, value: string}>  $free
+     * @return array<string, list<string>>
+     */
+    private static function defaults(array $schema, array $own, array $free): array
+    {
+        $taken = array_map(static fn (array $row): string => mb_strtolower(trim($row['name'])), $free);
+        $ownUnits = array_map(static fn (array $row): string => mb_strtolower($row['unit']), array_filter($schema, static fn (array $row): bool => ($own[$row['id']] ?? []) !== []));
+
+        return SpecSchema::defaultsOf(array_values(array_filter($schema, static fn (array $row): bool => ! in_array(mb_strtolower($row['name']), $taken, true)
+            && ! in_array(SpecSchema::otherPowerUnit($row['unit']), $ownUnits, true))));
+    }
+
+    /**
      * The table rows of the structured values: name and shown value, empty ones left out; a kW value takes the pk
-     * value along ("0,55 kW / 0,75 pk") and the pk row then goes.
+     * value along ("0,55 kW / 0,75 pk") and the pk row then goes. An attribute with an explanation gives its key along.
      *
      * @param  list<SchemaRow>  $schema
      * @param  array<string, list<string>>  $values
-     * @return list<array{name: string, value: string}>
+     * @param  array<string, string>  $keys  attribute id => key
+     * @return list<ShopRow>
      */
-    public static function tableRows(array $schema, array $values): array
+    public static function tableRows(array $schema, array $values, array $keys = []): array
     {
         $horsepower = null;
         foreach ($schema as $attribute) {
@@ -116,35 +138,34 @@ final class SpecShopFeed
                 continue;
             }
             $shown = SpecValueFormat::display($attribute, $list);
+            $explained = $attribute;
             if ($kilowatt !== null && $horsepower !== null && $attribute['id'] === $kilowatt['id']) {
                 $shown .= ' / '.SpecValueFormat::display($horsepower, $values[$horsepower['id']]);
+                $explained = $attribute['customer_help'] === '' ? $horsepower : $attribute;
             }
-            $rows[] = ['name' => $attribute['name'], 'value' => $shown];
+            $key = $explained['customer_help'] === '' ? null : $keys[$explained['id']] ?? null;
+            $rows[] = ['name' => $attribute['name'], 'value' => $shown, ...($key === null ? [] : ['key' => $key])];
         }
 
         return $rows;
     }
 
     /**
-     * The structured rows followed by the free specifications whose name is not already there.
+     * The rows of an article without a filled attribute: the measures (only in a category with specifications) and its
+     * free specifications.
      *
-     * @param  list<array{name: string, value: string}>  $structured
-     * @param  list<array{name: string, value: string}>  $free
+     * @param  list<array{name: string, value: string}>  $plain  what to give without measures; empty = the shop takes those of the group itself
+     * @param  list<array{name: string, value: string}>  $free  the own free specifications, else those of the group
      * @return list<array{name: string, value: string}>
      */
-    private static function merge(array $structured, array $free): array
+    private static function freeRows(array $plain, array $free, ?string $dimensions): array
     {
-        if ($structured === []) {
-            return $free;
+        if ($dimensions === null) {
+            return $plain;
         }
-        $names = array_map(static fn (array $row): string => mb_strtolower(trim($row['name'])), $structured);
-        foreach ($free as $row) {
-            if (! in_array(mb_strtolower(trim($row['name'])), $names, true)) {
-                $structured[] = $row;
-            }
-        }
+        $name = 'Afmetingen (l x b x h)';
 
-        return $structured;
+        return [['name' => $name, 'value' => $dimensions], ...array_values(array_filter($free, static fn (array $row): bool => mb_strtolower(trim($row['name'])) !== mb_strtolower($name)))];
     }
 
     /**

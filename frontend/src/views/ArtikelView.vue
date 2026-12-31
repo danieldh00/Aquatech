@@ -969,8 +969,6 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
               :is="mediaCard"
               :article-id="article.id"
               :specifications="article.specifications"
-              @specifications="article = { ...article, specifications: $event }"
-              @drafts="article = { ...article, specification_drafts: $event }"
               @image="hasImage = $event"
             />
           </UiEditArea>

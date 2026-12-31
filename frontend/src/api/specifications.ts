@@ -28,11 +28,13 @@ const attributeSchema = z.object({
   unit: z.string(),
   choices: z.array(z.string()),
   multiple: z.boolean(),
+  /** Explanation behind the "?" in the webshop; empty = no "?" (Melding: TAK-0632). */
+  customer_help: z.string(),
 })
 export type SpecAttribute = z.infer<typeof attributeSchema>
 
 const attributeListSchema = z.object({
-  attributes: z.array(z.extend(attributeSchema, { categories: z.int(), articles: z.int() })),
+  attributes: z.array(z.extend(attributeSchema, { categories: z.int(), defaults: z.int(), articles: z.int() })),
 })
 export type SpecAttributeUsage = z.infer<typeof attributeListSchema>['attributes'][number]
 
@@ -46,6 +48,10 @@ const categoryRowSchema = z.extend(attributeSchema, {
   /** False when the row comes from a parent category. */
   own: z.boolean(),
   source_category_id: z.guid(),
+  /** The default value set on this category itself; empty = none here (Melding: TAK-0629). */
+  own_default: z.array(z.string()),
+  /** The default that applies: of this category or of the nearest parent that has one. */
+  default_values: z.array(z.string()),
 })
 export type CategorySpecRow = z.infer<typeof categoryRowSchema>
 
@@ -70,6 +76,7 @@ export interface SpecAttributeInput {
   unit: string
   choices: string[]
   multiple: boolean
+  customer_help: string
 }
 
 export interface CategorySpecInput {
@@ -80,9 +87,11 @@ export interface CategorySpecInput {
   filter_position: number
   filter_mode: 'range' | 'steps'
   filter_step: number | null
+  /** The default value as typed; empty = none on this category. */
+  default: string
 }
 
-/** Every attribute with in how many categories it is used and how many articles have a value. */
+/** Every attribute with in how many categories it is used, how many of those have a default value and how many articles have a value. */
 export async function fetchSpecAttributes(client: ApiClient = api): Promise<SpecAttributeUsage[]> {
   return (await client.request('/api/articles/spec-attributes', { schema: attributeListSchema })).attributes
 }
@@ -118,6 +127,41 @@ export function fetchArticleSpecs(articleId: string, client: ApiClient = api): P
 /** Saves cells: article id, attribute id, the typed text (empty clears). All or nothing; returns the grid again. */
 export function saveArticleSpecs(articleId: string, cells: Record<string, Record<string, string>>, client: ApiClient = api): Promise<SpecGrid> {
   return client.request(`/api/articles/${encodeURIComponent(articleId)}/specs`, { method: 'PUT', body: { cells }, schema: gridSchema })
+}
+
+const proposalSchema = z.object({
+  article: z.guid(),
+  attribute: z.guid(),
+  /** `found` fills the field; `no_choice` is not in the list of the attribute; `row_unknown` is not clear for which article. */
+  status: z.enum(['found', 'no_choice', 'row_unknown']),
+  values: z.array(z.string()),
+  /** The value as the source has it. */
+  text: z.string(),
+  /** Name of the PDF or photo, or the address of the web page. */
+  source: z.string(),
+  kind: z.enum(['pdf', 'foto', 'web']),
+  row: z.string(),
+  quote: z.string(),
+  converted: z.boolean(),
+  /** Why the value needs a look; empty when it is sure. */
+  doubt: z.string(),
+})
+export type SpecProposal = z.infer<typeof proposalSchema>
+const proposalsSchema = z.object({ proposals: z.array(proposalSchema) })
+
+/**
+ * Lets the AI of the organisation read values for these attributes from the PDFs and photos of the article (Melding:
+ * TAK-0631). Nothing is stored: the answer holds proposals for the fields.
+ */
+export async function readArticleSpecs(articleId: string, articles: string[], attributes: string[], client: ApiClient = api): Promise<SpecProposal[]> {
+  const path = `/api/articles/${encodeURIComponent(articleId)}/documents/specs`
+  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: proposalsSchema })).proposals
+}
+
+/** The same, from pages that the AI finds on the internet. */
+export async function lookUpArticleSpecs(articleId: string, articles: string[], attributes: string[], client: ApiClient = api): Promise<SpecProposal[]> {
+  const path = `/api/articles/${encodeURIComponent(articleId)}/specs/lookup`
+  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: proposalsSchema })).proposals
 }
 
 export interface SpecExportQuery {

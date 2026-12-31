@@ -64,8 +64,8 @@ export interface CardItem extends ShopItem {
 
 /** One block of the specification filters in the side bar (TAK-0162): a van–tot range or a list of checkboxes. */
 export type SpecFilterGroup =
-  | { key: string; name: string; unit: string; kind: 'range'; fromName: string; toName: string; from: string; to: string; min: string; max: string }
-  | { key: string; name: string; unit: string; kind: 'list'; fieldName: string; options: { value: string; label: string; count: number; checked: boolean }[] }
+  | { key: string; name: string; unit: string; help?: string; kind: 'range'; fromName: string; toName: string; from: string; to: string; min: string; max: string }
+  | { key: string; name: string; unit: string; help?: string; kind: 'list'; fieldName: string; options: { value: string; label: string; count: number; checked: boolean }[] }
 
 /** The specification filters of a category or search page (storefront-vue-model.js, specFiltersModelOf); new shop only. */
 export interface SpecFiltersModel {
@@ -213,7 +213,8 @@ export interface ProductPageModel {
   stockAlert: { status: string } | null
   details: {
     description: string
-    specifications: { name: string; value: string }[]
+    /** help = the explanation behind the "?" (Melding: TAK-0632). */
+    specifications: { name: string; value: string; help?: string }[]
     documents: { id: string; name: string; size: number }[]
   }
   related: {

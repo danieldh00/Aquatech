@@ -31,6 +31,8 @@ export interface HeadOptions {
   productCards: boolean
   /** Whether the page has a cart form outside a product card (then in-winkelwagen.js is loaded without cards too). */
   cartForm?: boolean
+  /** Whether a specification or filter on the page has an explanation behind a "?" (then uitleg.js is loaded). */
+  specHelp?: boolean
   /** Page scripts that come before the common scripts (the old layout's `script`, one or a list). */
   extraScript?: string | string[]
   /** Address of an automatic redirect (the old layout's `refresh`), relative to the page; empty or absent without. */
@@ -94,6 +96,7 @@ export function renderHead(head: HeadModel, layout: LayoutModel, root: string, o
     ...(layout.groups.length > 0 ? ['menu.js'] : []),
     ...(options.subItemScript ? ['subartikelen.js'] : []),
     ...(Array.isArray(options.extraScript) ? options.extraScript : options.extraScript ? [options.extraScript] : []),
+    ...(options.specHelp ? ['uitleg.js'] : []),
     'zoeksuggesties.js',
     'btw-wissel.js',
     ...(options.productCards ? ['kaartaantal.js'] : []),

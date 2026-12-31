@@ -6,6 +6,7 @@ import { ApiError } from '@/api/errors'
 import { moveItem } from '@/api/warehouseLocations'
 import {
   attributeLabel,
+  cellText,
   createSpecAttribute,
   deleteSpecAttribute,
   fetchCategorySpecs,
@@ -37,7 +38,8 @@ import { readNumber } from '@/utils/number-input'
  * Beheer > Specificaties (Melding: TAK-0160, TAK-0162): the technical attributes of the organisation and the attribute
  * set per category. A subcategory inherits the set of its parents; changing an inherited row makes it an own row of
  * this category ("eigen"), "Volg bovenliggende" drops that again. Per row: required, shown as webshop filter, filter
- * order and filter classes (van–tot or fixed steps for numbers).
+ * order and filter classes (van–tot or fixed steps for numbers), and an optional default value for every article without an
+ * own one (Melding: TAK-0629); an empty one shows the default of the parent in grey.
  */
 
 interface EditRow extends CategorySpecRow {
@@ -47,6 +49,8 @@ interface EditRow extends CategorySpecRow {
   stepText: string
   /** The filter order as typed. */
   orderText: string
+  /** The default value of this category as typed. */
+  defaultText: string
 }
 
 const categories = ref<Category[]>([])
@@ -64,7 +68,7 @@ const attributeSaving = useSubmit()
 
 const dialogOpen = ref(false)
 const editingId = ref<string | null>(null)
-const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false })
+const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean; customerHelp: string }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '' })
 
 const labels = computed(() => categoryLabels(categories.value))
 const categoryOptions = computed(() => [
@@ -111,7 +115,13 @@ watch(categoryId, async (id) => {
 })
 
 function toEditRows(list: CategorySpecRow[]): EditRow[] {
-  return list.map((row) => ({ ...row, keep: row.own, stepText: row.filter_step === null ? '' : String(row.filter_step).replace('.', ','), orderText: String(row.filter_position) }))
+  return list.map((row) => ({
+    ...row,
+    keep: row.own,
+    stepText: row.filter_step === null ? '' : String(row.filter_step).replace('.', ','),
+    orderText: String(row.filter_position),
+    defaultText: cellText(row, row.own_default),
+  }))
 }
 
 /** Name of the category a row is inherited from. */
@@ -141,6 +151,9 @@ function addAttributes(ids: string[]): void {
       keep: true,
       stepText: '',
       orderText: '0',
+      own_default: [],
+      default_values: [],
+      defaultText: '',
     })
   }
 }
@@ -150,7 +163,10 @@ function dropRow(index: number): void {
   const row = rows.value[index]
   if (row === undefined) return
   if (row.source_category_id === categoryId.value && row.own) rows.value.splice(index, 1)
-  else row.keep = false
+  else {
+    row.keep = false
+    row.defaultText = ''
+  }
 }
 
 function move(from: number, to: number): void {
@@ -168,18 +184,47 @@ function drop(to: number): void {
 
 /** Whether a row only lives on in this category (removing it takes it away). */
 function onlyHere(row: EditRow): boolean {
-  return row.own && row.source_category_id === categoryId.value && !inheritedIds.value.has(row.id)
+  return row.own && row.source_category_id === categoryId.value && !inherited.value.has(row.id)
 }
 
-/** Attributes a parent category already has: those rows can only follow the parent again, not disappear. */
-const inheritedIds = ref(new Set<string>())
+/**
+ * The default an empty field takes over from a parent category, shown in grey. Not for kW when this category sets its own
+ * default for pk, or the other way around: the server drops it, because the two would not match.
+ */
+function parentDefault(row: EditRow): string {
+  const other = { kw: 'pk', pk: 'kw' }[row.unit.toLowerCase()]
+  if (other !== undefined && rows.value.some((candidate) => candidate.unit.toLowerCase() === other && candidate.defaultText.trim() !== '')) return ''
+  return cellText(row, inherited.value.get(row.id))
+}
+
+/** The id of the choices for a default value; undefined for a number or text. */
+function choicesId(row: EditRow): string | undefined {
+  return row.type === 'keuzelijst' || row.type === 'janee' ? `spec-default-choices-${row.id}` : undefined
+}
+
+/** What the server says about the default value of a row, matched by its place in what was sent. */
+function defaultError(row: EditRow): string | undefined {
+  const index = sentIds.value.indexOf(row.id)
+  return index === -1 ? undefined : saving.fieldError(`rows.${String(index)}.default`)
+}
+
+/**
+ * Attributes a parent category already has, with the default that applies there: those rows can only follow the parent
+ * again, not disappear.
+ */
+const inherited = ref(new Map<string, string[]>())
+const sentIds = ref<string[]>([])
 watch(categoryId, async (id) => {
-  inheritedIds.value = new Set()
+  inherited.value = new Map()
+  // A message about the category before this one says nothing here.
+  sentIds.value = []
+  saving.error.value = null
+  saving.fieldErrors.value = {}
   const parentId = categories.value.find((category) => category.id === id)?.parent_id ?? null
   if (parentId === null) return
   try {
-    const inherited = await fetchCategorySpecs(parentId)
-    if (id === categoryId.value) inheritedIds.value = new Set(inherited.map((row) => row.id))
+    const list = await fetchCategorySpecs(parentId)
+    if (id === categoryId.value) inherited.value = new Map(list.map((row) => [row.id, row.default_values]))
   } catch {
     // Without the parent list every own row can be removed; the server keeps inheritance right anyway.
   }
@@ -206,18 +251,28 @@ async function save(): Promise<void> {
         filter_position: Math.max(0, Math.trunc(Number(row.orderText)) || 0),
         filter_mode: row.type === 'getal' ? row.filter_mode : ('range' as const),
         filter_step: row.type === 'getal' && row.filter_mode === 'steps' && typeof step === 'string' ? Number(step) : null,
+        default: row.defaultText.trim(),
       }
     })
+  sentIds.value = payload.map((row) => row.spec_attribute_id)
   const ok = await saving.run(async () => {
     const list = await saveCategorySpecs(id, payload)
     if (id === categoryId.value) rows.value = toEditRows(list)
+    // The number of defaults decides whether an attribute can be deleted.
+    attributes.value = await fetchSpecAttributes()
   })
   if (ok) notice.value = 'De kenmerken van deze categorie zijn opgeslagen.'
 }
 
+/** Why an attribute cannot be deleted. */
+function inUse(attribute: SpecAttributeUsage): string | undefined {
+  if (attribute.articles > 0) return 'Artikelen hebben een waarde: maak die eerst leeg'
+  return attribute.defaults > 0 ? 'Een categorie heeft een standaardwaarde: maak die eerst leeg' : undefined
+}
+
 function openNew(): void {
   editingId.value = null
-  form.value = { name: '', type: 'getal', unit: '', choices: '', multiple: false }
+  form.value = { name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '' }
   attributeSaving.error.value = null
   attributeSaving.fieldErrors.value = {}
   dialogOpen.value = true
@@ -225,7 +280,7 @@ function openNew(): void {
 
 function openEdit(attribute: SpecAttributeUsage): void {
   editingId.value = attribute.id
-  form.value = { name: attribute.name, type: attribute.type, unit: attribute.unit, choices: attribute.choices.join('\n'), multiple: attribute.multiple }
+  form.value = { name: attribute.name, type: attribute.type, unit: attribute.unit, choices: attribute.choices.join('\n'), multiple: attribute.multiple, customerHelp: attribute.customer_help }
   attributeSaving.error.value = null
   attributeSaving.fieldErrors.value = {}
   dialogOpen.value = true
@@ -238,7 +293,7 @@ function openEdit(attribute: SpecAttributeUsage): void {
 function refreshRowAttributes(): void {
   rows.value = rows.value.flatMap((row) => {
     const found = attributes.value.find((attribute) => attribute.id === row.id)
-    return found === undefined ? [] : [{ ...row, name: found.name, type: found.type, unit: found.unit, choices: found.choices, multiple: found.multiple }]
+    return found === undefined ? [] : [{ ...row, name: found.name, type: found.type, unit: found.unit, choices: found.choices, multiple: found.multiple, customer_help: found.customer_help }]
   })
 }
 
@@ -249,6 +304,7 @@ async function saveAttribute(): Promise<void> {
     unit: form.value.type === 'getal' ? form.value.unit.trim() : '',
     choices: form.value.type === 'keuzelijst' ? form.value.choices.split('\n').map((choice) => choice.trim()).filter((choice) => choice !== '') : [],
     multiple: form.value.type === 'keuzelijst' && form.value.multiple,
+    customer_help: form.value.customerHelp.trim(),
   }
   const id = editingId.value
   const ok = await attributeSaving.run(async () => {
@@ -297,7 +353,10 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
     </UiAlert>
 
     <template v-if="!loading && !loadError">
-      <UiCard title="Kenmerken per categorie">
+      <UiCard
+        title="Kenmerken per categorie"
+        help="Een standaardwaarde geldt voor elk artikel in deze categorie en de subcategorieën dat zelf geen waarde heeft, ook in de webshop. Een waarde op het artikel of de variant gaat voor. Grijs is de standaardwaarde van een bovenliggende categorie. Meerdere keuzes scheiden met ;."
+      >
         <div class="specs__pick">
           <UiField
             v-slot="{ id, describedBy }"
@@ -352,6 +411,34 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
               <strong>{{ attributeLabel(row) }}</strong>
               <span class="muted">{{ SPEC_TYPE_LABELS[row.type] }}<template v-if="!row.keep"> · van {{ sourceName(row) }}</template></span>
             </span>
+            <span class="specs__default">
+              <label :for="`spec-default-${row.id}`">Standaardwaarde</label>
+              <UiInput
+                :id="`spec-default-${row.id}`"
+                v-model="row.defaultText"
+                autocomplete="off"
+                :inputmode="row.type === 'getal' ? 'decimal' : undefined"
+                :list="choicesId(row)"
+                :placeholder="parentDefault(row)"
+                :invalid="defaultError(row) !== undefined"
+                :aria-label="`Standaardwaarde ${attributeLabel(row)}`"
+                @input="touch(row)"
+              />
+              <datalist
+                v-if="choicesId(row)"
+                :id="choicesId(row)"
+              >
+                <option
+                  v-for="choice in row.type === 'janee' ? ['Ja', 'Nee'] : row.choices"
+                  :key="choice"
+                  :value="choice"
+                />
+              </datalist>
+              <small
+                v-if="defaultError(row)"
+                class="specs__error"
+              >{{ defaultError(row) }}</small>
+            </span>
             <label class="specs__check">
               <input
                 v-model="row.required"
@@ -368,11 +455,13 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
               >
               Tonen als filter
             </label>
-            <span class="specs__filter">
+            <span
+              v-if="row.filter"
+              class="specs__filter"
+            >
               <UiInput
                 v-model="row.orderText"
                 inputmode="numeric"
-                :disabled="!row.filter"
                 :aria-label="`Filtervolgorde ${row.name}`"
                 title="Filtervolgorde"
                 @input="touch(row)"
@@ -381,7 +470,6 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
                 v-if="row.type === 'getal'"
                 v-model="row.filter_mode"
                 :options="modeOptions"
-                :disabled="!row.filter"
                 :aria-label="`Filterklassen ${row.name}`"
                 @change="touch(row)"
               />
@@ -389,7 +477,6 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
                 v-if="row.type === 'getal' && row.filter_mode === 'steps'"
                 v-model="row.stepText"
                 inputmode="decimal"
-                :disabled="!row.filter"
                 :aria-label="`Stap ${row.name}`"
                 placeholder="Stap"
                 @input="touch(row)"
@@ -479,8 +566,8 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
               </UiButton>
               <UiButton
                 variant="danger"
-                :disabled="attribute.articles > 0"
-                :title="attribute.articles > 0 ? 'Artikelen hebben een waarde: maak die eerst leeg' : undefined"
+                :disabled="attribute.articles > 0 || attribute.defaults > 0"
+                :title="inUse(attribute)"
                 @click="removeAttribute(attribute)"
               >
                 Verwijderen
@@ -579,6 +666,21 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
           Meerdere keuzes per artikel
         </label>
       </template>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Uitleg voor de klant"
+        hint="Staat in de webshop achter een ? bij dit kenmerk, op elk product en bij het filter. Leeg = geen ?."
+        :error="attributeSaving.fieldError('customer_help')"
+      >
+        <UiTextarea
+          :id="id"
+          v-model="form.customerHelp"
+          :rows="4"
+          :maxlength="1000"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
     </form>
     <template #actions>
       <UiButton @click="dialogOpen = false">
@@ -621,7 +723,7 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
 
 .specs__row {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) auto auto minmax(0, 1.6fr) auto;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto auto;
   gap: 10px;
   align-items: center;
   padding: 6px 10px;
@@ -664,9 +766,26 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
   white-space: nowrap;
 }
 
+.specs__default {
+  display: grid;
+  gap: 2px;
+}
+
+.specs__default label {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.specs__error {
+  color: var(--color-danger);
+}
+
+/* The settings of a filter go on a line of their own, under the row. */
 .specs__filter {
   display: grid;
-  grid-template-columns: 70px minmax(0, 1fr) minmax(0, 0.7fr);
+  grid-column: 2 / -1;
+  grid-row: 2;
+  grid-template-columns: 70px minmax(0, 180px) minmax(0, 100px);
   gap: 6px;
 }
 
@@ -693,6 +812,11 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
   .specs__row,
   .specs__attribute {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .specs__filter {
+    grid-column: auto;
+    grid-row: auto;
   }
 
   .specs__actions {

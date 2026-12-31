@@ -30,7 +30,7 @@ final class AiUsage extends Model
     public const array FEATURES = [
         'plan_analyse' => 'Plan herkennen',
         'inkoop_inlezen' => 'Inkoopdocument inlezen',
-        'kenmerken_pdf' => 'Specificaties uit PDF lezen',
+        'kenmerken_pdf' => 'Specificaties uit PDF of foto',
         'kenmerken_zoeken' => 'Kenmerken opzoeken op internet',
         'past_bij_zoeken' => 'Past bij opzoeken op internet',
         'zoekwoorden_voorstel' => 'Zoekwoorden en metabeschrijving voorstellen',

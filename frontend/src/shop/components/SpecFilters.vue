@@ -2,6 +2,7 @@
 // The filters in the side bar of a category or search page (Melding: TAK-0162): the price (category page only) and every
 // specification under its own heading, in one GET form with one button that stays in view (Melding: TAK-0546).
 import PriceFields from './PriceFields.vue'
+import SpecHelp from './SpecHelp.vue'
 import type { BrowsePageModel, SpecFiltersModel } from '../model'
 
 const props = defineProps<{ filters: SpecFiltersModel; price?: BrowsePageModel['priceForm'] }>()
@@ -23,7 +24,7 @@ const kept = [...props.filters.hidden, ...props.filters.params].filter((field) =
       <div class="price-filter" role="group" aria-label="Prijs"><PriceFields :min="price.min" :max="price.max" /><a v-if="price.clearHref" :href="price.clearHref">Wis prijs</a></div>
     </template>
     <template v-for="group in filters.groups" :key="group.key">
-      <h2>{{ group.name }}<template v-if="group.unit"> ({{ group.unit }})</template></h2>
+      <h2>{{ group.name }}<template v-if="group.unit"> ({{ group.unit }})</template><SpecHelp v-if="group.help" :id="`uitleg-filter-${group.key}`" :name="group.name" :text="group.help" /></h2>
       <div class="price-filter spec-filter" role="group" :aria-label="group.name">
         <template v-if="group.kind === 'range'">
           <label>Van <input type="text" :name="group.fromName" inputmode="decimal" :value="group.from" :placeholder="group.min"></label>

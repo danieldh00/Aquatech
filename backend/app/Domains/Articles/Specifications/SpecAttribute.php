@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $unit
  * @property list<string> $choices
  * @property bool $multiple
+ * @property string $customer_help Explanation behind the "?" in the webshop; empty = no "?" (Melding: TAK-0632)
  */
 final class SpecAttribute extends Model
 {
@@ -33,7 +34,10 @@ final class SpecAttribute extends Model
     public const array TYPES = [self::NUMBER, self::CHOICE, self::YES_NO, self::TEXT];
 
     /** @var list<string> */
-    protected $fillable = ['name', 'type', 'unit', 'choices', 'multiple'];
+    protected $fillable = ['name', 'type', 'unit', 'choices', 'multiple', 'customer_help'];
+
+    /** @var array<string, string> */
+    protected $attributes = ['customer_help' => ''];
 
     /**
      * @return array<string, string>

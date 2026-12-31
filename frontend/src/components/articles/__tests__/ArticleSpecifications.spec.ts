@@ -16,8 +16,8 @@ const voltId = '0193a1c2-7d4e-7f00-8a00-0000000e0003'
 /** A category row as the server sends it. */
 function attribute(id: string, name: string, unit: string, extra: Record<string, unknown> = {}) {
   return {
-    id, name, type: 'getal', unit, choices: [], multiple: false, position: 0, required: false, filter: false, filter_position: 0,
-    filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId, ...extra,
+    id, name, type: 'getal', unit, choices: [], multiple: false, customer_help: '', position: 0, required: false, filter: false, filter_position: 0,
+    filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId, own_default: [], default_values: [], ...extra,
   }
 }
 
@@ -84,5 +84,170 @@ describe('ArticleSpecifications', () => {
     const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId } })
     await flushPromises()
     expect(wrapper.get(`#spec-${subId}-${voltId}`).classes()).toContain('spec-grid__input--missing')
+  })
+
+  /** One proposal as the server sends it. */
+  function proposal(attributeId: string, extra: Record<string, unknown> = {}) {
+    return {
+      article: subId, attribute: attributeId, status: 'found', values: [], text: '', source: 'dab.pdf', kind: 'pdf', row: '', quote: '', converted: false, doubt: '', ...extra,
+    }
+  }
+
+  async function readWith(data: unknown, proposals: unknown[]) {
+    const calls = stubFetch({
+      [`GET /api/articles/${groupId}/specs`]: [200, data],
+      [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals, model: 'x' }],
+    })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await flushPromises()
+    return { wrapper, calls }
+  }
+  const valueOf = (wrapper: Awaited<ReturnType<typeof readWith>>['wrapper'], attributeId: string) =>
+    (wrapper.get(`#spec-${subId}-${attributeId}`).element as HTMLInputElement).value
+
+  it('puts what the PDF gives in the empty cells with its source, without saving', async () => {
+    const { wrapper, calls } = await readWith(grid(), [
+      proposal(kwId, { values: ['0.37'], text: '370 W', converted: true, row: 'DW 0,37', quote: 'P2 370 W' }),
+      // Has a value already ("Gelijk voor alle varianten"): stays.
+      proposal(voltId, { values: ['400'], text: '400 V' }),
+    ])
+    expect(valueOf(wrapper, kwId)).toBe('0,37')
+    expect(valueOf(wrapper, pkId)).toBe('0,5')
+    expect(valueOf(wrapper, voltId)).toBe('')
+    expect(wrapper.text()).toContain('Uit PDF dab.pdf (DW 0,37).')
+    expect(wrapper.text()).toContain('Omgerekend uit 370 W.')
+    expect(wrapper.find('.ui-pill').exists()).toBe(false)
+    expect(wrapper.text()).toContain('1 veld ingevuld. Controleer ze en klik op "Opslaan"; er is nog niets opgeslagen.')
+    expect(wrapper.text()).not.toContain('Niet gevonden')
+    expect(calls.filter((call) => call.startsWith('PUT'))).toEqual([])
+    // A changed value is no longer the one of the PDF.
+    await wrapper.get(`#spec-${subId}-${kwId}`).setValue('0,4')
+    expect(wrapper.text()).not.toContain('Uit PDF dab.pdf')
+  })
+
+  it('marks a doubt, a missing choice and an unclear row, and names what was not found', async () => {
+    const { wrapper } = await readWith(grid({}, {}), [
+      proposal(kwId, { values: ['0.37'], text: '0,37 kW', kind: 'foto', source: 'typeplaatje', doubt: 'De foto is onscherp.' }),
+      proposal(voltId, { status: 'no_choice', text: '3x400 V' }),
+    ])
+    expect(wrapper.text()).toContain('Uit foto typeplaatje.')
+    expect(wrapper.text()).toContain('De foto is onscherp.')
+    expect(wrapper.findAll('.ui-pill')).toHaveLength(2)
+    expect(wrapper.text()).toContain('"3x400 V" staat niet in de keuzelijst. Leeg gelaten.')
+    expect(valueOf(wrapper, voltId)).toBe('')
+    wrapper.unmount()
+
+    const second = await readWith(grid({}, {}), [proposal(voltId, { status: 'row_unknown' })])
+    expect(second.wrapper.text()).toContain('Niet duidelijk welke rij of kolom bij dit artikel hoort.')
+    expect(second.wrapper.text()).toContain('Geen waarden gevonden om in te vullen.')
+    expect(second.wrapper.text()).toContain('Niet gevonden: Vermogen (kW), Vermogen (pk).')
+  })
+
+  it('looks up on the internet only for what is still empty, and keeps what the PDF gave', async () => {
+    const page = 'https://www.voorbeeld.nl/pomp?id=1'
+    const { wrapper } = await readWith(grid({}, {}), [
+      proposal(kwId, { values: ['0.37'], text: '0,37 kW' }),
+      proposal(voltId, { status: 'row_unknown' }),
+    ])
+    const calls = stubFetch({
+      [`POST /api/articles/${groupId}/specs/lookup`]: [200, { proposals: [
+        proposal(kwId, { values: ['9'], text: '9 kW', kind: 'web', source: page }),
+        proposal(voltId, { values: ['230'], text: '230 V', kind: 'web', source: page }),
+      ], model: 'x' }],
+    })
+    await wrapper.findAll('button').find((button) => button.text() === 'Kenmerken opzoeken')?.trigger('click')
+    await flushPromises()
+    expect(calls).toEqual([`POST /api/articles/${groupId}/specs/lookup`])
+    expect(valueOf(wrapper, kwId)).toBe('0,37')
+    expect(valueOf(wrapper, voltId)).toBe('230')
+    expect(wrapper.text()).toContain('Uit PDF dab.pdf.')
+    expect(wrapper.text()).not.toContain('Niet duidelijk welke rij')
+    const link = wrapper.get('.spec-source a')
+    expect([link.text(), link.attributes('href'), link.attributes('rel')]).toEqual(['voorbeeld.nl', page, 'noopener noreferrer'])
+    expect(wrapper.text()).toContain('1 veld ingevuld.')
+  })
+
+  it('asks nothing when every field is filled in and shows why reading failed', async () => {
+    const { wrapper, calls } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [])
+    expect(wrapper.text()).toContain('Alle velden zijn al ingevuld.')
+    expect(calls.filter((call) => call.startsWith('POST'))).toEqual([])
+    wrapper.unmount()
+
+    stubFetch({
+      [`GET /api/articles/${groupId}/specs`]: [200, grid()],
+      [`POST /api/articles/${groupId}/documents/specs`]: [422, { code: 'no_documents', message: 'Dit artikel heeft geen PDF en geen foto.' }],
+    })
+    const failing = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    await failing.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await flushPromises()
+    expect(failing.text()).toContain('Dit artikel heeft geen PDF en geen foto.')
+    expect(failing.text()).not.toContain('Geen waarden gevonden')
+  })
+
+  it('reads a large group a few variants at a time', async () => {
+    const data = grid({}, {})
+    const rows = Array.from({ length: 45 }, (_, index) => ({ ...data.rows[0], id: `0193a1c2-7d4e-7f00-8a00-0000000b${String(index).padStart(4, '0')}` }))
+    const { calls } = await readWith({ ...data, rows }, [])
+    expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(3)
+  })
+
+  it('splits the attributes when a category has very many', async () => {
+    const data = grid({}, {})
+    const attributes = Array.from({ length: 70 }, (_, index) => ({ ...data.attributes[0], id: `0193a1c2-7d4e-7f00-8a00-0000000c${String(index).padStart(4, '0')}`, name: `Kenmerk ${String(index)}` }))
+    const { calls } = await readWith({ ...data, attributes }, [])
+    expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(2)
+  })
+
+  it('cannot save during a reading, and stops reading when the user leaves', async () => {
+    const data = grid({}, {})
+    const rows = Array.from({ length: 45 }, (_, index) => ({ ...data.rows[0], id: `0193a1c2-7d4e-7f00-8a00-0000000b${String(index).padStart(4, '0')}` }))
+    const calls: string[] = []
+    let answer: (response: Response) => void = () => undefined
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      calls.push(init?.method ?? 'GET')
+      if (init?.method === 'POST') return new Promise<Response>((resolve) => { answer = resolve })
+      return Promise.resolve(new Response(JSON.stringify({ ...data, rows }), { status: 200 }))
+    })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await wrapper.get(`#spec-${rows[0]?.id ?? ''}-${kwId}`).setValue('0,37')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls).toEqual(['GET', 'POST'])
+    wrapper.unmount()
+    answer(new Response(JSON.stringify({ proposals: [], model: 'x' }), { status: 200 }))
+    await flushPromises()
+    expect(calls).toEqual(['GET', 'POST'])
+  })
+
+  it('lets the AI look for a value where only the default of the category counts (TAK-0629)', async () => {
+    const data = grid({}, {})
+    const { wrapper } = await readWith({ ...data, attributes: [attribute(voltId, 'Spanning', 'V', { default_values: ['400'] })] }, [proposal(voltId, { values: ['230'], text: '230 V' })])
+    expect(valueOf(wrapper, voltId)).toBe('230')
+  })
+
+  it('shows the default of the category in grey, after the group value and the own value (TAK-0629)', async () => {
+    const answer = grid({}, {})
+    const withDefault = { ...answer, attributes: [attribute(voltId, 'Spanning', 'V', { required: true, default_values: ['400'] })] }
+    stubFetch({ [`GET /api/articles/${groupId}/specs`]: [200, withDefault] })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    const cell = (id: string) => wrapper.get(`#spec-${id}-${voltId}`)
+    expect(cell(groupId).attributes('placeholder')).toBe('400')
+    expect(cell(subId).attributes('placeholder')).toBe('400')
+    expect(cell(subId).attributes('title')).toBe('Standaardwaarde van de categorie')
+    // A required cell with a default is not missing.
+    expect(cell(subId).classes()).not.toContain('spec-grid__input--missing')
+
+    await cell(groupId).setValue('230')
+    expect(cell(subId).attributes('placeholder')).toBe('230')
+    expect(cell(subId).attributes('title')).toBe('Gelijk voor alle varianten')
+    await cell(groupId).setValue('')
+    expect(cell(subId).attributes('placeholder')).toBe('400')
   })
 })

@@ -596,6 +596,13 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .stock-filter .spec-filter-jump, .browse-toolbar .stock-filter a.spec-filter-jump { display: none; }
 @media (max-width: 860px) { .stock-filter .spec-filter-jump, .browse-toolbar .stock-filter a.spec-filter-jump { display: inline-block; } }
 
+/* The "?" behind a specification and its filter (TAK-0632). 24 px to tap; the negative margin keeps the row as high as one without. */
+.spec-help { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px 0 -4px 4px; padding: 0; border: 0; background: none; color: var(--at-muted); vertical-align: middle; cursor: help; }
+.spec-help span { display: grid; place-items: center; width: 16px; height: 16px; box-sizing: border-box; border: 1px solid currentcolor; border-radius: 50%; font-size: 0.7rem; font-weight: 700; line-height: 1; }
+.spec-help:hover, .spec-help:focus-visible { color: var(--at-shop-navy); }
+.spec-help-text { width: max-content; max-width: min(320px, calc(100vw - 32px)); max-height: calc(100vh - 32px); box-sizing: border-box; overflow: auto; padding: 10px 14px; border: 1px solid var(--at-line); border-radius: 8px; background: var(--at-white); box-shadow: 0 6px 18px var(--at-shadow); color: var(--at-ink); font-size: 0.88rem; font-weight: 400; line-height: 1.5; letter-spacing: normal; text-align: left; text-transform: none; white-space: pre-line; }
+.spec-help-text.placed { position: fixed; inset: auto; margin: 0; }
+
 /* Toestemmingsbalk en instellingenvenster (storefront-analytics.js): Accepteren en Weigeren zijn even groot en even duidelijk. */
 .consent-banner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; padding: 20px max(16px, calc((100% - 1168px) / 2)); background: var(--at-white); border-top: 4px solid var(--at-shop-teal); box-shadow: 0 -4px 20px rgba(20, 42, 82, 0.18); }
 .consent-text { flex: 1 1 420px; }

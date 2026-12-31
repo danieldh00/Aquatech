@@ -4,6 +4,7 @@ namespace App\Domains\Articles\Specifications\Http;
 
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
+use App\Domains\Articles\Specifications\CategorySpecAttribute;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +12,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * A new or changed attribute. Name and unit together are unique. Once articles have values, the type stays, a used
+ * A new or changed attribute. Name and unit together are unique. Once articles have values or a
+ * category has a default value (TAK-0629), the type stays, a used
  * choice cannot be removed and "Meerdere waarden toegestaan" cannot go off while an article has more than one value.
  */
 final class SpecAttributeRequest extends FormRequest
@@ -28,6 +30,7 @@ final class SpecAttributeRequest extends FormRequest
             'choices' => ['nullable', 'array', 'max:200'],
             'choices.*' => ['nullable', 'string', 'max:80'],
             'multiple' => ['nullable', 'boolean'],
+            'customer_help' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -60,8 +63,14 @@ final class SpecAttributeRequest extends FormRequest
                     return;
                 }
                 $used = ArticleSpecValue::query()->where('spec_attribute_id', $current->id);
+                $defaults = CategorySpecAttribute::query()->where('spec_attribute_id', $current->id)->whereNotNull('default_values');
                 if ($current->type !== $this->type() && ($count = (clone $used)->count()) > 0) {
                     $validator->errors()->add('type', ArticleText::get('spec_type_in_use', ['count' => $count]));
+
+                    return;
+                }
+                if ($current->type !== $this->type() && (clone $defaults)->exists()) {
+                    $validator->errors()->add('type', ArticleText::get('spec_type_in_default'));
 
                     return;
                 }
@@ -74,9 +83,19 @@ final class SpecAttributeRequest extends FormRequest
 
                         return;
                     }
+                    if ((clone $defaults)->whereRaw('default_values @> ?::jsonb', [json_encode([$removed])])->exists()) {
+                        $validator->errors()->add('choices', ArticleText::get('spec_choice_in_default', ['choice' => $removed]));
+
+                        return;
+                    }
                 }
                 if ($current->multiple && ! $this->multiple() && (clone $used)->where(DB::raw('jsonb_array_length("values")'), '>', 1)->exists()) {
                     $validator->errors()->add('multiple', ArticleText::get('spec_multiple_in_use'));
+
+                    return;
+                }
+                if ($current->multiple && ! $this->multiple() && (clone $defaults)->where(DB::raw('jsonb_array_length(default_values)'), '>', 1)->exists()) {
+                    $validator->errors()->add('multiple', ArticleText::get('spec_multiple_in_default'));
                 }
             },
         ];
@@ -131,10 +150,14 @@ final class SpecAttributeRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, type: string, unit: string, choices: list<string>, multiple: bool}
+     * The explanation for customers only when it was sent: a screen from before this field must not empty it.
+     *
+     * @return array{name: string, type: string, unit: string, choices: list<string>, multiple: bool, customer_help?: string}
      */
     public function fields(): array
     {
-        return ['name' => $this->name(), 'type' => $this->type(), 'unit' => $this->unit(), 'choices' => $this->choices(), 'multiple' => $this->multiple()];
+        $fields = ['name' => $this->name(), 'type' => $this->type(), 'unit' => $this->unit(), 'choices' => $this->choices(), 'multiple' => $this->multiple()];
+
+        return $this->has('customer_help') ? [...$fields, 'customer_help' => $this->string('customer_help')->trim()->toString()] : $fields;
     }
 }
