@@ -42,9 +42,9 @@ if "aliases: [hub-web]" not in block("hub-edge"):
     sys.exit("`hub-edge` must carry alias hub-web")
 if "aliases: [hub-web]" in block("web") or "aliases: ['hub-origin-${HUB_SLOT:-a}']" not in block("web"):
     sys.exit("`web` must only be reachable as hub-origin")
-conf = open(f"{sys.argv[1]}/docker/edge/nginx.conf").read()
+conf = open(f"{sys.argv[1]}/docker/edge/switch.conf").read()
 if not all(f"set $origin http://hub-origin-{slot}:8080;" in conf for slot in "ab") or "if (-f /etc/edge-slot/b)" not in conf:
-    sys.exit("edge nginx.conf must choose between hub-origin-a and hub-origin-b with the file b")
+    sys.exit("edge switch.conf must choose between hub-origin-a and hub-origin-b with the file b")
 if "/../edge:/etc/edge-slot:ro" not in block("hub-edge"):
     sys.exit("`hub-edge` must see the file that chooses the set")
 if re.search(r"depends_on", block("hub-edge")):

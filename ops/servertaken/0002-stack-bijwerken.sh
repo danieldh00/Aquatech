@@ -166,7 +166,11 @@ if [ "$FORCE" != --force ] && [ "$interrupted" = false ] && [ "$new_env" = "$(ca
   exit 0
 fi
 
-if [ "$FORCE" != --force ] && site_runs; then require_memory; fi
+if [ "$FORCE" != --force ] && site_runs; then
+  # A run that was cut off may have left the background work stopped and a second set in memory: first put that right.
+  [ "$interrupted" = false ] || keep_running_version || log "LET OP: de wachtrij en planner starten niet na een afgebroken update"
+  require_memory
+fi
 
 # Stacks with backups (Melding: TAK-0187, TAK-0329): a fresh backup first, then the new image migrates a throw-away
 # copy of it. A failure stops here, before anything changes: the running version keeps running and the images are

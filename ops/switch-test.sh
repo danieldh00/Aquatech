@@ -119,6 +119,8 @@ ok "a first install starts the stack"
 
 if [ -n "$OLD_OPS" ]; then
   rm -rf "$STACK_DIR/repo/ops"; cp -r "$OPS" "$STACK_DIR/repo/ops"
+  docker restart "$(running hub-edge)" >/dev/null; sleep 3
+  [ "$(version)" = v1 ] || fail "the old edge must keep working after a restart with the new files"
   visitors_start; update --force || fail "first switch from the old method"; visitors_stop
   no_errors "first switch from the old method"; once "first switch"
   ok "the step from the old way of updating to this one is not noticed either"
@@ -184,7 +186,11 @@ for _ in $(seq 1 120); do [ "$(running app | wc -l)" -lt 2 ] || break; sleep 0.5
 pkill -KILL -P "$pid" 2>/dev/null || true; kill -KILL "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
 [ -e "$STACK_DIR/.update-bezig" ] || fail "marker of the cut-off update"
 [ "$(version)" = "$stays" ] || fail "after a cut-off update the visitors stay on the old version"
-visitors_start; update || fail "finish a cut-off update"; visitors_stop
+# Too little memory for two versions: the update waits, but the background work runs again and the second set is gone.
+visitors_start
+if UPDATE_MIN_MEMORY_MB=99999999 update; then fail "without memory the update must wait"; fi
+once "a cut-off update without memory"; [ "$(version)" = "$stays" ] || fail "$stays must stay without memory"
+update || fail "finish a cut-off update"; visitors_stop
 no_errors "finish a cut-off update"; once "finish a cut-off update"; [ "$(version)" = v7 ] || fail "v7 after the next run"
 ok "a cut-off update is finished by the next run, without an error for visitors"
 fi

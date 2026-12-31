@@ -21,7 +21,13 @@ containers() { # <service> [-a for stopped ones too]
     --filter label=com.docker.compose.oneoff=False 2>/dev/null | tac
 }
 slot_of() { docker inspect --format '{{index .Config.Labels "nl.aquatech.slot"}}' "$1" 2>/dev/null || true; }
-live_slot() { local slot=""; read -r slot 2>/dev/null <"$EDGE_DIR/slot" || true; [[ "$slot" =~ ^[ab]$ ]] && printf '%s' "$slot" || true; }
+# Without the file: the set of the oldest running web, so a stack that was started without a switch keeps its containers.
+live_slot() {
+  local slot=""
+  read -r slot 2>/dev/null <"$EDGE_DIR/slot" || true
+  [ -n "$slot" ] || slot="$(slot_of "$(containers web | head -n1)")"
+  if [[ "$slot" =~ ^[ab]$ ]]; then printf '%s' "$slot"; fi
+}
 is_healthy() { [ "$(docker inspect --format '{{.State.Health.Status}}' "$1" 2>/dev/null)" = healthy ]; }
 wait_healthy() { # <seconds> <container>
   local end=$((SECONDS + ${HUB_HEALTHY_WAIT:-$1}))
@@ -48,13 +54,15 @@ remove_leftovers() {
   docker rm -f "$PROBE" >/dev/null 2>&1 || true
   live="$(live_slot)"
   point_edge "${live:-a}"; use_slot "${live:-a}"
+  # First these: a second hub-edge may point at the set that disappears below. The newest one that works stays, but before the
+  # first complete switch the oldest one, because only that one knows the containers without a set name.
+  for service in hub-edge uitgang tunnel; do
+    keep="$(containers "$service" -a | head -n1)"
+    for id in $(containers "$service"); do if is_healthy "$id"; then keep="$id"; [ -n "$live" ] || break; fi; done
+    for id in $(containers "$service" -a); do [ "$id" = "$keep" ] || stop_and_remove "$id"; done
+  done
   for service in web app ssr; do
     for id in $(containers "$service" -a); do [ "$(slot_of "$id")" = "$live" ] || stop_and_remove "$id"; done
-  done
-  for service in uitgang hub-edge tunnel; do
-    keep="$(containers "$service" -a | head -n1)"
-    for id in $(containers "$service"); do if is_healthy "$id"; then keep="$id"; fi; done
-    for id in $(containers "$service" -a); do [ "$id" = "$keep" ] || stop_and_remove "$id"; done
   done
 }
 
@@ -82,7 +90,7 @@ is_outdated() { # <service>
   [ "$want" = "$have" ] || return 0
   [ "$1" = hub-edge ] || return 1
   # Its config comes from the checkout: a new file there is not in the hash and not in the running container.
-  want="$(cat "$OPS_DIR/docker/edge/nginx.conf" "$OPS_DIR/docker/edge/onderhoud.html" | sha256sum)"
+  want="$(cat "$OPS_DIR/docker/edge/switch.conf" "$OPS_DIR/docker/edge/onderhoud.html" | sha256sum)"
   have="$(docker exec "$id" cat /etc/edge/nginx.conf /etc/edge/onderhoud.html 2>/dev/null | sha256sum)"
   [ "$want" != "$have" ]
 }
@@ -218,8 +226,9 @@ switch_version() {
     service=fout; sleep 1
   done
   [ "$service" = ok ] || { log "de nieuwe versie is niet te bereiken via hub-edge"; return 1; }
-  [ "$new_edge" = "$old_edge" ] || stop_and_remove "$old_edge"
+  # Recorded before the old edge goes: a run that is cut off here must keep the new set, the old edge no longer exists.
   record_slot "$next"
+  [ "$new_edge" = "$old_edge" ] || stop_and_remove "$old_edge"
   log "bezoekers krijgen de nieuwe versie (set $next)"
 
   # From here on nothing can fail the update. The old version finishes its requests, web first so that nothing new comes in.

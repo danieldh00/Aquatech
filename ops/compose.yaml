@@ -310,7 +310,7 @@ volumes:
   storage:
 
 configs:
-  edge_nginx: { file: ./docker/edge/nginx.conf }
+  edge_nginx: { file: ./docker/edge/switch.conf }
   edge_onderhoud: { file: ./docker/edge/onderhoud.html }
 
 # SECRETS_DIR is the stack's secrets/ directory on the host (dir 0700, files 0444; see ops/README.md).

@@ -49,7 +49,7 @@ One address for everything; `docker/web/nginx.conf` decides per path:
 
 The tunnel points to `hub-edge` (alias `hub-web`, :8080), not straight to `web`. When `web` is briefly away the visitor
 gets a maintenance page with status 503 (`Retry-After`, `noindex`, not cached) and API calls the same 503 as JSON,
-instead of Cloudflare's 502. Config: `docker/edge/` (compose `configs`).
+instead of Cloudflare's 502. Config: `docker/edge/switch.conf` (compose `configs`; `nginx.conf` there is only for an edge from before ADR 0190).
 
 ### An update without interruption (ADR 0190)
 
