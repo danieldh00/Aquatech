@@ -45,7 +45,7 @@ grep -q 'MAIL_SETTINGS_WIN: \${MAIL_SETTINGS_WIN:-true}' "$OPS0/compose.yaml" ||
 [ "$(grep -c "MAIL_SETTINGS_WIN: 'false'" "$OPS0/compose.uitgang-dicht.yaml")" = 3 ] || fail "closed egress switches mail settings off for app, queue and scheduler"
 # Tokens of production never work on the copy, with or without --geheimen-houden (the DELETE stands outside the \if).
 wipe="$(sed -n '/^\\endif/,/^SQL/p' "$T17")"
-grep -q "key IN ('healthApi', 'backupPullApi')" <<<"$wipe" || fail "API tokens wiped also when secrets are kept"
+grep -q "key IN ('healthApi', 'backupPullApi', 'inquiriesShopApi', 'inquiriesServiceApi')" <<<"$wipe" || fail "API tokens wiped also when secrets are kept"
 for t in sessions personal_access_tokens password_reset_tokens invitation_tokens oauth_grants shop_sessions push_subscriptions; do
   grep -q "'$t'" <<<"$wipe" || fail "table $t is emptied"
 done

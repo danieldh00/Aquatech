@@ -11,6 +11,7 @@ use App\Domains\Inquiries\Sites\ShopToken;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -133,6 +134,20 @@ final class SiteInquiriesTest extends TestCase
 
         $inquiry->delete();
         $this->assertSame(0, InquiryPhoto::query()->count());
+    }
+
+    public function test_the_photo_of_another_organisation_is_not_found(): void
+    {
+        $gif = (string) base64_decode(self::GIF, true);
+        $this->withToken($this->serviceToken())->post(self::SERVICE, $this->input(['photo' => UploadedFile::fake()->createWithContent('tuin.gif', $gif)]), ['Accept' => 'application/json'])->assertCreated();
+        $url = '/api/inquiries/'.Inquiry::query()->sole()->id.'/photo';
+        $this->actingAs(User::factory()->admin()->create())->get($url)->assertOk();
+
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        DB::table('inquiries')->update(['tenant_id' => $other->id]);
+        DB::table('inquiry_photos')->update(['tenant_id' => $other->id]);
+
+        $this->getJson($url)->assertNotFound();
     }
 
     public function test_a_file_that_is_no_photo_is_left_out_and_the_message_still_arrives(): void
