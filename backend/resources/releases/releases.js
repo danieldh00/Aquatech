@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.124.7',
+      date: '2026-12-31',
+      title: 'WordPress-shop: de statusmonitor let op het afrekenen',
+      items: [],
+    },
+    {
+      version: '1.124.6',
+      date: '2026-12-31',
+      title: 'WordPress-shop: registreren en reviews beschermd tegen bots',
+      items: [],
+    },
+    {
+      version: '1.124.5',
+      date: '2026-12-31',
+      title: 'WordPress-shop: formulieren beschermd tegen bots',
+      items: [],
+    },
+    {
       version: '1.124.4',
       date: '2026-12-30',
       title: 'WordPress-shop: statusmonitor die ook de mail controleert',
