@@ -162,7 +162,8 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
 - The cookie banner is shown at the start of the page instead of after all scripts. What it does stays the same.
 - The fonts of the theme (Outfit, Playfair Display) come from `ops/wpshop/edge/lettertypen` through nginx, so nothing goes to Google Fonts. **Another font in the theme options loads from Google again** until its files are added
   here and in the plugin. Replace a file only under a new name: browsers keep it for 30 days.
-- Stylesheets of what is below the first screen (`LATER` in the file) load after the rest, only on the pages of "Lighter pages".
+- Stylesheets of what is below the first screen, and those of the icons, (`LATER` in the file) load after the rest, only on the pages of "Lighter pages". Add one only after measuring the jump of the page (layout
+  shift) on a slow phone, also on the home page.
 - The first photo of a product is there right away and the page no longer jumps when the photo slider starts (`PHOTOS` in the file). Slider, small photos and photo viewer work the same. After an update of
   WooCommerce or the theme: open a product with two photos on a phone, tap the second small photo, then the large one.
 - Way back: `--installeren` with the commit that ran before.

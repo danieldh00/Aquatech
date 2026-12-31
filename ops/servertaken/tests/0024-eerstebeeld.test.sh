@@ -76,6 +76,10 @@ $keep   = $css( 'druco-style' ) . $css( 'woocommerce-general' ) . $css( 'photosw
 $wait   = $css( 'photoswipe' );
 $waited = "<link rel='stylesheet' id='photoswipe-css' href='https://shop.example/photoswipe.css?ver=1' media='print' onload=\"this.media='all'\" /><noscript>$wait</noscript>";
 same( 'a page of the shop', $keep . $waited . $keep, visit( $light, $keep . $wait . $keep ) );
+foreach ( array( 'wp-block-library', 'font-awesome-5', 'font-linearicons-icon', 'woosc-frontend' ) as $name ) {
+	same( "$name waits", 1, substr_count( visit( $light, $css( $name ) ), "media='print'" ) );
+}
+same( 'the photo carousel does not wait: the home page would jump', $css( 'swiper' ), visit( $light, $css( 'swiper' ) ) );
 same( 'cart, checkout and account', $keep . $wait, visit( array(), $keep . $wait ) );
 echo "ok - only stylesheets on the list wait, in their own place, and not at the cart or checkout\n";
 
