@@ -33,7 +33,7 @@ application, so work on the Hub was noticed in the shop (Daniël 2026-12-31: an 
 - Reloading the edge with another address: works, but closes idle connections of the tunnel; the file does not.
 
 ## Consequences
-- About 400 MB more memory for a minute or two. Below 700 MB free the update waits for the next round.
+- About 140 MB more memory for a minute or two when it is quiet (measured), more when it is busy, 832 MB at most. Below 500 MB free the update waits for the next round.
 - A page that works in the running version and on purpose no longer gives 200 in the new one stops the update: change such an address
   in two releases, or let the old address redirect in the release after.
 - Not covered: a new version of PostgreSQL or a change in its settings restarts the database (seconds), and so does a restore.

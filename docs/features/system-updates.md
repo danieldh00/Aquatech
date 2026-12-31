@@ -7,7 +7,7 @@ The Updates screen also shows the fixed servertaken command (card "Servertaken")
 
 Visitors do not notice an update (Melding: TAK-0624, ADR 0190): the new `app`, `ssr` and `web` start next to the running ones, are asked for pages, and get the visitors in one step (ops/servertaken/switch-lib.sh, file `<stack>/edge/b` read by `hub-edge`). The old ones finish their requests. A version that does not work is removed before anyone saw it. Test: ops/switch-test.sh.
 When there is no working `web` at all, `hub-edge` (ops/docker/edge/, ADR 0155) answers a maintenance page (503, noindex, Retry-After) instead of a Cloudflare 502.
-Memory: two versions at once need about 400 MB more for a minute; below 700 MB free the update waits for the next round (`UPDATE_MIN_MEMORY_MB`).
+Memory: two versions at once need 140 MB more for a minute when it is quiet, more when it is busy; below 500 MB free the update waits for the next round (`UPDATE_MIN_MEMORY_MB`).
 
 Disk: an update needs at least 8 GB free on the Docker data disk (`require_disk` in ops/servertaken/lib.sh, `REQUIRE_DISK_MIN_GB`; an absolute bound since Melding: TAK-0311, was 20%). The screen shows the free percentage and GB from status.json (`diskFreePct`, `diskFreeGb`) and warns below 8 GB.
 Fast and safe updates (Melding: TAK-0527): `ssr` runs under an init and `queue` stops on SIGTERM, so an update no longer waits the full grace period with the app offline. An update that was cut off leaves `.update-bezig`; the next timer round finishes it, also without a new version, and `images.prev.env` keeps the last version that worked.

@@ -16,7 +16,7 @@
 #            de VPS) maakt bij een nieuw app-image eerst een back-up (of neemt de dump van het afgelopen uur) en draait de
 #            migraties op proef op een wegwerpkopie daarvan; mislukt dat, dan stopt de update vóór er iets verandert.
 #            MIGRATION_DRYRUN=off in .env slaat alleen de proefdraai over.
-# Geheugen:  twee versies tegelijk vragen tijdelijk ongeveer 400 MB extra; onder 700 MB vrij wacht de update op de volgende
+# Geheugen:  twee versies tegelijk vragen tijdelijk 140 MB extra in rust en meer bij drukte; onder 500 MB vrij wacht de update op de volgende
 #            ronde (UPDATE_MIN_MEMORY_MB; --force slaat dit over).
 # Let op:    migraties gaan alleen vooruit. Een teruggerolde image draait op het nieuwe schema;
 #            migraties zijn daarom altijd achterwaarts compatibel (eerst toevoegen, later verwijderen).

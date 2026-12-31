@@ -28,4 +28,4 @@ The same limit, other parts: the new stack runs as separate containers (`app` wi
 - **Limit:** more than 20 active organisations, an availability requirement one VM cannot meet, or a load measurement where requests queue at php-fpm (`/fpm-ping`, Bewaking).
 None of this is built now.
 
-Memory budget of the production stack on apps01 (6 GB VM, `mem_limit` from `ops/compose.yaml`, TAK-0305): app 512 MB, queue 512 MB, scheduler 256 MB, ssr 128 MB, web 128 MB, uitgang 64 MB, hub-edge 32 MB = 1632 MB at most (during an update a second app, ssr, web and uitgang: 832 MB at most, about 400 MB in practice, ADR 0190; migrate 256 MB runs only at an update). PostgreSQL 17 runs outside these limits on the same VM.
+Memory budget of the production stack on apps01 (6 GB VM, `mem_limit` from `ops/compose.yaml`, TAK-0305): app 512 MB, queue 512 MB, scheduler 256 MB, ssr 128 MB, web 128 MB, uitgang 64 MB, hub-edge 32 MB = 1632 MB at most (during an update a second app, ssr, web and uitgang: 832 MB at most, 140 MB measured when quiet, ADR 0190; migrate 256 MB runs only at an update). PostgreSQL 17 runs outside these limits on the same VM.

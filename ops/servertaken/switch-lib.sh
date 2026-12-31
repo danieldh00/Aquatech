@@ -158,9 +158,9 @@ write_downtime() {
   chmod 644 "$tmp"; mv -f "$tmp" "$dir/stilstand.json"
 }
 
-# Two versions run at the same time for a minute or two: about 400 MB more than usual, 768 MB at most.
+# Two versions run at the same time for a minute or two: 140 MB more when quiet (measured), 832 MB at most (mem_limit).
 require_memory() {
-  local free min="${UPDATE_MIN_MEMORY_MB:-700}"
+  local free min="${UPDATE_MIN_MEMORY_MB:-500}"
   free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}" 2>/dev/null)"
   [[ "$free" =~ ^[0-9]+$ ]] || return 0
   [ "$free" -ge "$min" ] || die "uitgesteld: $free MB geheugen vrij, nodig is $min MB om de nieuwe versie naast de huidige te starten; de volgende ronde kijkt opnieuw"
