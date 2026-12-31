@@ -71,6 +71,7 @@ add_action(
  *   full width. The numbers are the columns in Elementor: list and heading of the second and of the third column.
  * - On a phone the cookie button is below the footer text instead of over the page. It has to stay reachable, because a visitor must be
  *   able to change the choice. WhatsApp goes above the bar with the checkout button that sticks to the bottom of the cart.
+ * - The arrow to the top stands above the WhatsApp button, which covered it: a tap on the arrow opened WhatsApp.
  */
 const WPSHOP_SALES_STYLE = <<<'CSS'
 .wpshop-incl{display:block;font-size:max(.8em,13px);line-height:1.4}
@@ -79,6 +80,7 @@ const WPSHOP_SALES_STYLE = <<<'CSS'
 body:is(.woocommerce-cart,.woocommerce-checkout,:has(.wp-block-woocommerce-cart)) #colophon .elementor-top-section:has(form.wpcf7-form){display:none}
 .home .star-rating:has(>span[style="width:0%"]){display:none}
 .elementor-1023 .elementor-element-6830104:not(:has(.product_list_widget)),.elementor-1023:not(:has(.elementor-element-6830104 .product_list_widget)) .elementor-element-fc6c8fd,.elementor-1023 .elementor-element-03b0bc4:not(:has(.product_list_widget)),.elementor-1023:not(:has(.elementor-element-03b0bc4 .product_list_widget)) .elementor-element-5e1b073{display:none}
+body:has(.ht-ctc-chat) #to-top{right:20px;bottom:75px}
 @media (min-width:768px){
 .elementor-1023:not(:has(:is(.elementor-element-6830104,.elementor-element-03b0bc4) .product_list_widget)) :is(.elementor-element-004c7e9,.elementor-element-2127258){width:100%}
 .elementor-1023:not(:has(:is(.elementor-element-6830104,.elementor-element-03b0bc4) .product_list_widget)) .elementor-element-2127258 .product_list_widget{display:grid;grid-template-columns:repeat(3,1fr);gap:0 30px}
@@ -88,5 +90,6 @@ body{position:relative}
 .cky-btn-revisit-wrapper{position:absolute!important}
 #colophon{padding-bottom:75px}
 body:has(.wc-block-cart__submit-container--sticky) .ht-ctc-chat{bottom:95px!important}
+body:has(.ht-ctc-chat):has(.wc-block-cart__submit-container--sticky) #to-top{bottom:155px}
 }
 CSS;

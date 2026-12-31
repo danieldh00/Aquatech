@@ -51,5 +51,7 @@ same( 'the cookie button does not float', true, false !== strpos( $phone[1], '.c
 same( 'the cookie button stays reachable', 0, preg_match( '~cky-[^{}]*\{[^}]*display:none~', $style ) );
 same( 'the business form goes only at cart and checkout', 1, preg_match( '~^body:is\(\.woocommerce-cart,\.woocommerce-checkout,:has\(\.wp-block-woocommerce-cart\)\) #colophon [^{}]*wpcf7-form\)\{display:none\}$~m', $style ) );
 same( 'WhatsApp above the checkout bar', true, false !== strpos( $phone[1], '.wc-block-cart__submit-container--sticky) .ht-ctc-chat{bottom:' ) );
+same( 'the arrow to the top above WhatsApp', true, false !== strpos( WPSHOP_SALES_STYLE, 'body:has(.ht-ctc-chat) #to-top{right:20px;bottom:75px}' ) );
+same( 'and above it in the cart', true, false !== strpos( $phone[1], '.wc-block-cart__submit-container--sticky) #to-top{bottom:155px}' ) );
 PHP
 echo "all sales tests passed"
