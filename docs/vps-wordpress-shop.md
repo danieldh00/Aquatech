@@ -96,10 +96,11 @@ the script of PR 1335 (`git show 06d96c0291dd:ops/wpshop/wordpress/meting.php`) 
 address and shows in the menu while it is open. The button *Volledig menu* under the menu shows everything; WordPress remembers that per user. The list is `WPSHOP_HIDDEN_MENU`, with the id of the item in the page
 (`#adminmenu > li`), so the item of a new plugin always shows.
 
-**Site Health without two false alarms:** `ops/wpshop/wordpress/sitediagnose.php` (must-use plugin) tells WordPress about the header `X-Shop-Cache`, so it recognizes the page cache of nginx, and leaves out
+**Site Health without false alarms:** `ops/wpshop/wordpress/sitediagnose.php` (must-use plugin) tells WordPress about the header `X-Shop-Cache`, so it recognizes the page cache of nginx, and leaves out
 "Connection Tokens" while there is no connection with WordPress.com, which was removed on purpose. Without a cache, or with a connection that breaks, the item is back. The number in the menu follows the first time somebody
 opens the page. It also refuses a new registration at WordPress.com (`jetpack_pre_register`, and the request itself for the
-ways that skip this filter), because the shop was registered again without a user on 2026-12-31; an existing registration has to be disconnected by hand. "Consent API" stays: on a product page Stripe, Google Pay and hCaptcha place cookies before a visitor chooses (2026-12-31).
+ways that skip this filter), because the shop was registered again without a user on 2026-12-31; an existing registration has to be disconnected by hand. "Consent API" is left out while CookieYes and
+`toestemming.php` are both on: it only lists plugins that did not register with that API. Check a new plugin yourself, in a clean browser without accepting.
 
 **No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
 not answer (502, 504, 52x, 530), it tries a visit again for 4 seconds and then shows our own page "Even geduld", which reloads itself. An order or payment is never sent twice; that page asks the
@@ -152,6 +153,7 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
   and product feeds keep the original.
 - Background photos set in Elementor are in a small stylesheet per page (`uploads/elementor/css/post-<number>.css`). A stylesheet with a photo goes into the page itself, with the WebP copy; the photo in the footer loads when the rest is there.
 - Phones get no zoom that follows the mouse, because it fetched the original photo. A tap on the photo opens it large.
+- No product page loads Stripe while the button of Apple Pay and Google Pay is off there (WooCommerce > Settings > Payments > Stripe, express checkout; off since 2026-12-31). Cart and checkout keep it.
 - A sold-out product does not load Stripe (1.8 MB): there is no button for Apple Pay or Google Pay on it.
 - Slider Revolution is not loaded there, because no slider is in use. **To use a slider there again, first remove `wpshop_skip_slider` from this file.**
 - Way back: `--installeren` with the commit that ran before. The copies then stay unused; `find <uploads> -name '*.png.webp' -o -name '*.jp*g.webp'` lists them.

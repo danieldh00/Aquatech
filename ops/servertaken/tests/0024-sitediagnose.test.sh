@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests ops/wpshop/wordpress/sitediagnose.php with stand-ins for WordPress: only the two false alarms go, they come back when they
+# Tests ops/wpshop/wordpress/sitediagnose.php with stand-ins for WordPress: only the false alarms go, they come back when they
 # are right, and the shop does not register at WordPress.com again. Run: bash ops/servertaken/tests/0024-sitediagnose.test.sh
 set -euo pipefail
 SHOP="$(cd "$(dirname "$0")/../../wpshop" && pwd)"
@@ -44,6 +44,16 @@ namespace {
 		same( $url, false, $request( false, array(), $url ) );
 	}
 	echo "ok - no new registration at WordPress.com\n";
+
+	$all['direct']['wp-consent-api'] = 5;
+	same( 'the Consent API without the cookie banner', $all, $tests( $all ) );
+	define( 'CLI_VERSION', '3' );
+	same( 'the Consent API without toestemming.php', $all, $tests( $all ) );
+	eval( 'function wpshop_hold_google() {}' );
+	$less = $all;
+	unset( $less['direct']['wp-consent-api'] );
+	same( 'the Consent API with both', $less, $tests( $all ) );
+	echo "ok - the Consent API is only left out while cookies are asked for\n";
 
 	$headers = $filters['site_status_page_cache_supported_cache_headers']( array( 'age' => null ) );
 	same( 'the headers', array( 'age', 'x-shop-cache' ), array_keys( $headers ) );

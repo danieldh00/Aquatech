@@ -1,10 +1,10 @@
 <?php
 /**
  * Plugin Name: Sitediagnose zonder vals alarm
- * Description: Laat Sitediagnose de paginacache van nginx herkennen, verbergt de controle van de WordPress.com-koppeling zolang die er niet is, en houdt een nieuwe koppeling tegen.
+ * Description: Laat Sitediagnose de paginacache van nginx herkennen, verbergt de controle van de WordPress.com-koppeling zolang die er niet is en die van de Consent API zolang de cookiebanner werkt, en houdt een nieuwe koppeling tegen.
  *
- * Both items are wrong for this shop: the page cache is in front of WordPress, and the connection was removed on purpose (2026-12-30).
- * Neither is hidden for good: without a cache, or with a connection that breaks, the item is back. The number in the menu follows,
+ * The items are wrong for this shop: the page cache is in front of WordPress, and the connection was removed on purpose (2026-12-30).
+ * None is hidden for good: without a cache, or with a connection that breaks, the item is back. The number in the menu follows,
  * because WordPress counts what this page shows. Mounted as a must-use plugin by ops/wpshop/compose.yaml.
  */
 
@@ -30,6 +30,11 @@ add_filter(
 		$connection = 'Automattic\Jetpack\Connection\Manager';
 		if ( class_exists( $connection ) && ! ( new $connection() )->is_connected() ) {
 			unset( $tests['direct']['test__connection_token_health'] );
+		}
+		// Lists every plugin that did not register with the Consent API. Here CookieYes with toestemming.php holds back what measures, so
+		// it says nothing, as long as both are on.
+		if ( defined( 'CLI_VERSION' ) && function_exists( 'wpshop_hold_google' ) ) {
+			unset( $tests['direct']['wp-consent-api'] );
 		}
 		return $tests;
 	},

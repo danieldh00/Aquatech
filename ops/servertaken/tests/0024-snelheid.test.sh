@@ -130,6 +130,8 @@ $left = function ( $page ) { global $queue; visit( $page ); return implode( ' ',
 $stripe = ' wc_stripe_express_checkout wc-stripe-upe-classic';
 same( 'a product in stock', "jquery$stripe", $left( $product ) );
 same( 'a sold-out product', 'jquery', $left( array( 'page' => 'product' ) ) );
+function __return_false() { return false; }
+same( 'Stripe on a product page without its button', false, run( 'wc_stripe_load_scripts_on_product_page_when_prbs_disabled', true ) );
 same( 'the shop', "jquery$stripe", $left( array( 'page' => 'shop' ) ) );
 same( 'the home page', "jquery$stripe", $left( array( 'page' => 'home' ) ) );
 same( 'an ordinary page', "jquery$stripe", $left( array( 'page' => 'about' ) ) );
