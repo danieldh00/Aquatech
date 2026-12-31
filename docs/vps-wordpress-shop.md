@@ -168,11 +168,14 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
   WooCommerce or the theme: open a product with two photos on a phone, tap the second small photo, then the large one.
 - Way back: `--installeren` with the commit that ran before.
 
-**Accessible:** `ops/wpshop/wordpress/toegankelijk.php` (must-use plugin) changes the finished page for who zooms in, uses a screen reader or the keyboard (Melding: TAK-0610). Nobody sees a difference.
+**Accessible:** `ops/wpshop/wordpress/toegankelijk.php` (must-use plugin) changes the finished page for who zooms in, uses a screen reader or the keyboard, and gives small text enough contrast (Melding: TAK-0610, TAK-0615).
 - Zooming with two fingers works again. Fields get letters of 16 px on an iPhone only, because it would otherwise zoom in by itself at every tap on a field.
 - The content is marked as such (`role="main"`), the quantity field has a name, and headings have levels without gaps (`aria-level`); the size of a heading stays what it is in Elementor.
 - The photo of a product or category and the surface of a banner are links without a name, next to a named link to the same page. Screen reader and Tab key skip them, mouse and finger do not.
-- **Not solved on purpose:** the contrast of small green text. The green belongs to the logo and stays as it is (owner, 2026-12-31), so PageSpeed stops at about 97.
+- **Colours:** small green and grey texts, the search and filter buttons and the label "Uitverkocht" are just dark enough for the contrast rule (4.5). The logo, large headings and all other green stay as they are (owner, 2026-12-31).
+  The style is in the head after the stylesheets of the theme; it has to stay behind them. Only the current menu item is green, so do not colour `.menu-label` in general.
+- The link to the top and the filter toggle pointed to `javascript:void(0)`, which Google cannot follow. They now point to a place in the page; the script of the theme still does the work.
+- Cart, account and search pages get 83 for SEO because they are not meant for Google (noindex). That is right.
 - Measure with PageSpeed (`https://pagespeed.web.dev`), after an update of the theme too. Way back: `--installeren` with the commit that ran before.
 
 **Forms without bots:** Contact Form 7 (contact page and the form for business accounts in the footer) checks visitors with Cloudflare Turnstile, which it has built in. `ops/wpshop/wordpress/formulieren.php`
