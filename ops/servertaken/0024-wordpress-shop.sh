@@ -6,7 +6,8 @@
 #            database come from the backup itself.
 # Gebruik:   sudo ops/servertaken/0024-wordpress-shop.sh <option>        (or: aquatech-servertaken taak 0024 <option>)
 #              --installeren      folders, passwords, tunnel token and the nightly backup; starts the shop again after --stoppen
-#                                 and applies new settings: visitors keep the old containers until the new ones answer (database: after --stoppen)
+#                                 and applies new settings: visitors keep the old containers until the new ones answer (database: the shop shows
+#                                 its maintenance page for a few seconds)
 #              --terugzetten      newest Duplicator backup from the folder `wpshop` in a home directory -> test copy: password
 #                                 in front, not indexed, no way out to the internet (no mail, payments or webhooks)
 #              --terugzetten --live   the same as the real shop: own address, open to visitors, mail and payments on
@@ -41,12 +42,15 @@ KEEP=3
 # The copy for home: a new full copy of the files after this many days, only the changes in between.
 KOPIE_KEY="$SHOP_DIR/secrets/kopie_sleutel"
 KOPIE_FULL_DAYS=14
-# Size of the WordPress container, for ops/wpshop/compose.yaml. --installeren applies it; run that after an upgrade of the server.
+# Size of the containers of WordPress and the database, for ops/wpshop/compose.yaml. --installeren applies it; run that after an upgrade of the server.
 # Workers x memory_limit (256 MB) + OPcache (320 MB) has to fit, otherwise the kernel stops a worker and a visitor gets error 502.
-if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=8; else WP_MEM_MB=1400 WP_WORKERS=4; fi
-WP_MEMSWAP_MB=$((WP_MEM_MB + 256))
-export WP_MEM_MB WP_WORKERS WP_MEMSWAP_MB
-MIN_MEM_MB="${MIN_MEM_MB:-$((WP_MEM_MB + 400))}"
+if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=8 DB_POOL_MB=512 DB_MEM_MB=1024
+else WP_MEM_MB=1400 WP_WORKERS=4 DB_POOL_MB=128 DB_MEM_MB=448; fi
+# DB_POOL_MB is what MariaDB keeps of the tables in memory; the rest of its limit is for connections, sorting and MariaDB itself.
+# Not larger without the sum for the whole server (docs/vps-wordpress-shop.md, "Memory"): when that is full, the kernel stops the shop first.
+WP_MEMSWAP_MB=$((WP_MEM_MB + 256)) DB_MEMSWAP_MB=$((DB_MEM_MB + 128))
+export WP_MEM_MB WP_WORKERS WP_MEMSWAP_MB DB_POOL_MB DB_MEM_MB DB_MEMSWAP_MB
+MIN_MEM_MB="${MIN_MEM_MB:-$((WP_MEM_MB + DB_POOL_MB + 272))}"
 
 MODE_ARG="${1:-}"; EXTRA="${2:-}"
 case "$MODE_ARG $EXTRA" in
@@ -101,10 +105,11 @@ confirm() { # <question> <word to type>
 
 db_sql() { dc exec -T db sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)" exec mariadb -uroot --default-character-set=utf8mb4 --max-allowed-packet=128M "$@"' sh "$@"; }
 
+free_memory() { awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}"; }
 require_memory() {
   local free
   if [ -n "$(docker ps -q --filter label=com.docker.compose.project=wpshop 2>/dev/null)" ]; then return 0; fi
-  free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")"
+  free="$(free_memory)"
   [ "$free" -ge "$MIN_MEM_MB" ] || die "maar $free MB geheugen vrij, nodig is $MIN_MEM_MB MB: de shop zou de Hub in de weg zitten. Neem eerst een grotere VPS"
 }
 
@@ -295,7 +300,7 @@ apply_settings() {
     try_service wpshop-edge sh -c 'curl -s -m 60 -o /dev/null -w "%{http_code}" -b controle=1 -H "Host: $0" -H "X-Forwarded-Proto: https" http://127.0.0.1:8080/wp-login.php | grep -qE "^(200|30.|401)$"' "${host%%/*}" \
       || keep_old nginx "$running"
   fi
-  # A database cannot run twice on the same files, so its own settings only change after --stoppen.
+  # A database cannot run twice on the same files, so its own settings follow at the end (replace_db).
   dc up -d --no-recreate db; wait_db
   # The login page also answers in maintenance mode.
   # shellcheck disable=SC2016 # expanded in the container
@@ -308,6 +313,7 @@ apply_settings() {
   accept_files
   empty_page_cache
   remove_old_plugins
+  replace_db
   if [ -s "$SHOP_DIR/secrets/tunnel_token" ] && ! tunnel_unchanged; then
     replace tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready || log "LET OP: de nieuwe tunnelcontainer krijgt geen verbinding; de oude blijft draaien"
   fi
@@ -319,13 +325,66 @@ fill_page_cache() {
     dc up -d --no-deps --force-recreate voorverwarmen || log "LET OP: de paginacache wordt niet vooraf gevuld; de shop zelf werkt gewoon"
   fi
 }
+same_settings() { # <service> <container>
+  local wanted; wanted="$(dc config --hash "$1" | awk -v name="$1" '$1 == name { print $2 }')"
+  [ -n "$wanted" ] && [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$2")" = "$wanted" ]
+}
+
+# ---------- new settings of the database ----------
+# The only part that has to stop before the new one starts. In those seconds WordPress shows its own maintenance page, which needs no
+# database, instead of an error. The page cache goes on as always.
+DB_BUSY=0
+maintenance_file() { (cd / && setpriv --reuid=33 --regid=33 --clear-groups "$@"); }
+# Also when the run is cut off: a database that runs, and the shop open again. The page ends by itself after 10 minutes.
+open_after_db() {
+  [ "$DB_BUSY" = 1 ] || return 0
+  DB_BUSY=0
+  dc up -d --no-deps --no-recreate db || true
+  maintenance_file rm -f "$SHOP_DIR/site/.maintenance" || log "LET OP: de onderhoudspagina gaat niet vanzelf uit; verwijder $SHOP_DIR/site/.maintenance (na 10 minuten stopt hij uit zichzelf)"
+}
+# Asks the database itself: Docker looks only every 15 seconds, and the shop is closed until then.
+db_ready() {
+  local _
+  for _ in $(seq 1 60); do
+    if dc exec -T db healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+replace_db() {
+  local id result="database vervangen" page="$SHOP_DIR/site/.maintenance"; id="$(dc ps -q db)"
+  if [ -z "$id" ] || same_settings db "$id"; then return 0; fi
+  if [ "$(free_memory)" -lt "$DB_MEM_MB" ]; then log "LET OP: te weinig geheugen vrij ($(free_memory) MB) voor de nieuwe instellingen van de database; die draait door op de oude"; return 0; fi
+  # Of an update of WordPress or of servertaak 0028, which needs its database now.
+  if [ -e "$page" ] || [ -L "$page" ]; then log "LET OP: de shop staat in onderhoud; de database draait door op de oude instellingen. Draai --installeren later nog eens"; return 0; fi
+  database_use || true
+  DB_BUSY=1
+  # shellcheck disable=SC2016 # expanded by the inner shell
+  maintenance_file sh -c 'printf "<?php \$upgrading = %s;\n" "$(date +%s)" >"$1"' sh "$page"
+  sleep "${DRAIN_SECONDS:-10}" # an order that is being placed gets time to finish
+  if ! { dc up -d --no-deps -t 60 db && db_ready; }; then
+    result="LET OP: de database start niet met de nieuwe instellingen en draait weer op de kleinste grootte"
+    DB_POOL_MB=128 DB_MEM_MB=448 DB_MEMSWAP_MB=576 dc up -d --no-deps -t 60 db || true
+    db_ready || die "de database start niet; kijk met --diagnose"
+  fi
+  open_after_db
+  shop_answers || die "de shop antwoordt niet na het vervangen van de database; kijk met --diagnose"
+  log "$result"
+}
+# Tables that do not fit in memory are read from the disk again and again.
+database_use() {
+  local name; name="$(env_get DB_NAME "$ENV_FILE")"
+  log "$(db_sql -N -e "SELECT CONCAT('database: ', ROUND(SUM(data_length + index_length) / 1048576), ' MB, plaats in het geheugen: ', @@innodb_buffer_pool_size DIV 1048576, ' MB, van schijf gelezen: ',
+    ROUND(100 * (SELECT variable_value FROM information_schema.global_status WHERE variable_name = 'Innodb_buffer_pool_reads')
+      / (SELECT variable_value FROM information_schema.global_status WHERE variable_name = 'Innodb_buffer_pool_read_requests'), 2), '%') FROM information_schema.tables WHERE table_schema = '$name'")"
+}
+
 # Every visit goes through the tunnel, so a container that works and already has the right settings stays: replacing it can cost a
 # visitor a file.
 tunnel_unchanged() {
-  local id wanted; id="$(dc ps -q tunnel)"
+  local id; id="$(dc ps -q tunnel)"
   [ "$(wc -w <<<"$id")" = 1 ] || return 1
-  wanted="$(dc config --hash tunnel | awk '$1 == "tunnel" { print $2 }')"
-  [ -n "$wanted" ] && [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")" = "$wanted" ] || return 1
+  same_settings tunnel "$id" || return 1
   docker exec "$id" cloudflared tunnel --metrics 127.0.0.1:20241 ready >/dev/null 2>&1 && log "de tunnel is niet gewijzigd en blijft draaien"
 }
 
@@ -734,9 +793,10 @@ UNIT
 diagnose() {
   log "stand: $(env_get MODE "$ENV_FILE"), adres: $(env_get SITE_URL "$ENV_FILE"), image: $(env_get WP_IMAGE "$ENV_FILE" | cut -d@ -f1)"
   dc ps -a || true
-  # shellcheck disable=SC2046 # a list of container ids
-  docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}  {{.CPUPerc}}' $(dc ps -q) 2>/dev/null || true
+  # All containers, also of the Hub and the website: together they have to fit in the memory of the server.
+  docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}  {{.CPUPerc}}' 2>/dev/null || true
   free -m 2>/dev/null || true
+  database_use || true
   log "schijf: $(disk_free_gb "$SHOP_DIR") GB vrij; back-ups:"; du -sh "$SHOP_DIR"/back-ups/20* 2>/dev/null || echo "  geen"
   if [ -s "$SHOP_DIR/uitgifte/lijst" ]; then log "kopie voor thuis: $(kopie_list_stamp "$SHOP_DIR/uitgifte/lijst"), samen $(du -sh "$SHOP_DIR/uitgifte" | cut -f1)"; else log "kopie voor thuis: nog niet gemaakt"; fi
   if [ -d "$SHOP_DIR/site" ]; then log "antwoord van de shop: HTTP $(request)"; log "plugins: $(find "$SHOP_DIR/site/wp-content/plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | paste -sd' ')"; attention; fi
@@ -748,7 +808,7 @@ if [ "$MODE_ARG" = --diagnose ]; then need_install; diagnose; exit 0; fi
 [ "$MODE_ARG" = --installeren ] || need_install
 install -d -m 0755 "$SHOP_DIR"
 # Also when the run is cut off (Ctrl-C, a lost connection): first the files, then the shop that starts on them.
-trap '[ "$TRYING" = 0 ] || docker rm -f wpshop-proef >/dev/null 2>&1 || true; restore_files; undo_restore' EXIT
+trap '[ "$TRYING" = 0 ] || docker rm -f wpshop-proef >/dev/null 2>&1 || true; open_after_db; restore_files; undo_restore' EXIT
 exec 9>"$SHOP_DIR/.lock"
 flock -n 9 || die "er loopt al een taak voor de shop; probeer het zo opnieuw"
 case "$MODE_ARG" in
