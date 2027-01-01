@@ -24,7 +24,7 @@ Claude starts server tasks on apps01 through this gate. Installed by the owner, 
 ## Another project
 1. In its repository: a `servertaken.sh` with the remote actions `status`, `openstaand-check` (exit code 10 and lines `  - NNN-name` when something is open) and
    `openstaand-run`, and both Claude reviews on every pull request. Both checks must turn red on a blocking finding and when the review gives no
-   result: the gate only sees green or red. Optional: `zonder-akkoord.txt`; without it every task needs a yes.
+   result, and a push that changes `ops/` or `.github/` after a passed review must be reviewed again: the gate only sees green or red. Optional: `zonder-akkoord.txt`; without it every task needs a yes.
 2. Here: an entry in `projecten.json`. `checks` are the names of its two review checks as GitHub shows them.
 3. On the host, by the owner, as root. This asks nothing, adds only the named projects and leaves the rest as it is:
    ```
