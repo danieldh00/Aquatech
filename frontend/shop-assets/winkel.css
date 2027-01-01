@@ -848,6 +848,12 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .product-details h2 { margin: 1.2em 0 0.6em; font-size: 1.25rem; font-weight: 800; }
 .product-details .product-specs { max-width: none; }
 .product-details .product-specs th, .product-details .product-specs td { padding: 12px 8px 12px 0; }
+/* A long table starts with 8 rows (TAK-0638; the same number as in src/shop/specifications.ts). On paper and without script all rows show. */
+.product-specs-more { display: none; margin-top: 16px; }
+@media screen and (scripting: enabled) {
+  .product-specs-short tr:nth-child(n + 9) { display: none; }
+  .product-specs-more { display: inline-block; }
+}
 @media (min-width: 720px) { .product-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; } }
 @media (max-width: 600px) {
   .product-detail { gap: 20px; }

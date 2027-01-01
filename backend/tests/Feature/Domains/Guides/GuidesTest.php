@@ -40,11 +40,11 @@ final class GuidesTest extends TestCase
     public function test_a_guide_says_which_module_is_off_and_which_right_is_missing(): void
     {
         $this->actingAs(User::factory()->withRole('planner')->create());
-        $guide = $this->indexOf('TAK-0589');
+        $guide = $this->indexOf('TAK-0638');
 
         app(Modules::class)->update(['webshop' => false, 'voorraad' => true]);
         $answer = $this->getJson('/api/guides')->assertOk()->assertJsonPath("data.{$guide}.modules.0", ['label' => 'Webshop', 'ok' => false])->assertJsonPath("data.{$guide}.modules.1.ok", true);
-        $this->assertSame([false, false], $answer->json("data.{$guide}.rights.*.ok"));
+        $this->assertSame([false], $answer->json("data.{$guide}.rights.*.ok"));
 
         app(Modules::class)->update(['webshop' => true]);
         $this->getJson('/api/guides')->assertOk()->assertJsonPath("data.{$guide}.modules.0.ok", true);
@@ -56,7 +56,7 @@ final class GuidesTest extends TestCase
 
         $this->assertIsArray($guides);
         $this->assertCount(count(app(GuideLibrary::class)->all()), $guides);
-        $this->assertContains(['/artikelen/overzicht'], $guides);
+        $this->assertContains(['/artikelen/artikel'], $guides);
     }
 
     public function test_every_guide_is_complete_and_names_modules_and_rights_that_exist(): void
