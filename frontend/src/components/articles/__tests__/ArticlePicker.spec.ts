@@ -40,6 +40,23 @@ describe('ArticlePicker', () => {
     expect(wrapper.find('.picker__choice').exists()).toBe(false)
   })
 
+  it('adds several ticked results at once and keeps the search (TAK-0647)', async () => {
+    const other = '0193a1c2-7d4e-7f00-8a00-0000000000a5'
+    answer([row({}), row({ id: other, code: 'E-1' }), row({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a6', code: 'F-1' })])
+    const wrapper = mount(ArticlePicker, { props: { kind: 'loose', label: 'Zoek', multiple: true } })
+    await search(wrapper, 'a')
+    const ticks = wrapper.findAll('input[type="checkbox"]')
+    await ticks[0]?.setValue(true)
+    await ticks[1]?.setValue(true)
+    const add = wrapper.findAll('button').find((button) => button.text() === '2 toevoegen')
+    await add?.trigger('click')
+    const added = wrapper.emitted<[{ id: string; code: string }[]]>('pickMany')?.[0]?.[0] ?? []
+    expect(added.map(({ code }) => code)).toEqual(['A-1', 'E-1'])
+    await wrapper.setProps({ excludeIds: added.map(({ id }) => id) })
+    expect(wrapper.findAll('.picker__choice').map((choice) => choice.text())).toEqual(['F-1 Artikel'])
+    expect(wrapper.get<HTMLInputElement>('input.ui-input').element.value).toBe('a')
+  })
+
   it('lists groups for kind group and says when nothing is found', async () => {
     answer([row({ is_group: true, code: 'G-1' })])
     const wrapper = mount(ArticlePicker, { props: { kind: 'group', label: 'Zoek' } })

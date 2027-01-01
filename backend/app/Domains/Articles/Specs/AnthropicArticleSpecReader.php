@@ -90,7 +90,10 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader, PumpCurveRe
         .'Een uitvoering die in de lijst staat in een iets andere schrijfwijze noem je niet. Noem ook geen uitvoeringen van een andere serie, geen accessoires en geen onderdelen. Verzin of bereken geen typen: alleen wat letterlijk in het document staat. '
         .'Per uitvoering: name (de typenaam zoals in het document, zonder merk en zonder omschrijving), source (de sleutel van het bestand), quote (de regel of kop waarin de typenaam staat, letterlijk), '
         .'like (de sleutel van de variant uit de lijst waar hij veel op lijkt en die misschien dezelfde is, anders leeg), '
-        .'certainty ("zeker" of "twijfel") en reason (bij twijfel kort waarom, in het Nederlands, anders leeg).';
+        .'certainty ("zeker" of "twijfel") en reason (bij twijfel kort waarom, in het Nederlands, anders leeg). '
+        .'Geef daarnaast in numbers het artikelnummer of bestelnummer van de fabrikant per uitvoering van deze serie, ook van de uitvoeringen die al in de lijst staan: '
+        .'number (letterlijk zoals in het document), name (de typenaam in het document), article (de sleutel van dezelfde uitvoering in de lijst, leeg als die er niet in staat of als je twijfelt), source en quote (alleen het stuk van de regel met het nummer, letterlijk en zo kort mogelijk). '
+        .'Staan er geen artikelnummers in het document, laat numbers dan leeg. Een typenummer is geen artikelnummer.';
 
     /**
      * @return array<string, mixed>
@@ -100,9 +103,12 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader, PumpCurveRe
         $text = ['type' => 'string'];
         $fields = ['name' => $text, 'source' => $text, 'quote' => $text, 'like' => $text, 'certainty' => ['type' => 'string', 'enum' => ['zeker', 'twijfel']], 'reason' => $text];
 
+        $numbers = ['number' => $text, 'name' => $text, 'article' => $text, 'source' => $text, 'quote' => $text];
+        $list = static fn (array $of): array => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($of), 'properties' => $of]];
+
         return [
-            'type' => 'object', 'additionalProperties' => false, 'required' => ['variants'],
-            'properties' => ['variants' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($fields), 'properties' => $fields]]],
+            'type' => 'object', 'additionalProperties' => false, 'required' => ['variants', 'numbers'],
+            'properties' => ['variants' => $list($fields), 'numbers' => $list($numbers)],
         ];
     }
 
@@ -153,7 +159,7 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader, PumpCurveRe
 
     public function readVariants(string $apiKey, string $model, array $files, array $articles): array
     {
-        return $this->send($apiKey, $model, self::VARIANT_SYSTEM, self::variantSchema(), $files, implode("\n", self::articleLines($articles))."\n\nWelke uitvoeringen van deze serie staan wel in de bestanden en niet in deze lijst?");
+        return $this->send($apiKey, $model, self::VARIANT_SYSTEM, self::variantSchema(), $files, implode("\n", self::articleLines($articles))."\n\nWelke uitvoeringen van deze serie staan wel in de bestanden en niet in deze lijst, en welke artikelnummers van de fabrikant staan er per uitvoering?");
     }
 
     /**

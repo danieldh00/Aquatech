@@ -94,17 +94,26 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     clearTimeout(timer)
   })
 
-  function setNumber(row: SubRow, number: string): void {
-    drafts.value = { ...drafts.value, [row.id]: number }
+  function setNumber(id: string, number: string): void {
+    drafts.value = { ...drafts.value, [id]: number }
   }
 
-  /** Changes a new row; an earlier choice for it no longer holds. */
+  /** Changes a new row; an earlier choice for it no longer holds. Not while saving, because that empties the draft. */
   function change(row: AddedRow, fields: Partial<AddedRow>): void {
+    if (saving.value) return
     Object.assign(row, { confirmed: false, ...(fields.number === undefined ? {} : { linkId: null }), ...fields })
   }
 
   function remove(row: AddedRow): void {
     added.value = added.value.filter((item) => item.key !== row.key)
+  }
+
+  function newRow(number: string, value = ''): AddedRow {
+    return { key: `nieuw-${String(++sequence)}`, number, code: '', name: '', value, diameter: '', thread: '', linkId: null, confirmed: false }
+  }
+
+  function addRow(number: string, value: string): void {
+    added.value = [...added.value, newRow(number, value)]
   }
 
   /** Fills the numbers from this place in the list down; what is left over becomes new rows. */
@@ -118,7 +127,7 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
       const extra = nextAdded[index - rows.value.length]
       if (row !== undefined) nextDrafts[row.id] = number
       else if (extra !== undefined) change(extra, { number })
-      else nextAdded.push({ key: `nieuw-${String(++sequence)}`, number, code: '', name: '', value: '', diameter: '', thread: '', linkId: null, confirmed: false })
+      else nextAdded.push(newRow(number))
     })
     const changed = rows.value.filter((row) => (nextDrafts[row.id] ?? row.manufacturer_code) !== row.manufacturer_code).length
     if (changed + nextAdded.length > MAX_ROWS) {
@@ -129,12 +138,13 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     added.value = nextAdded
   }
 
-  /** A pasted column fills the list from this row down; one plain number just goes into the field. */
-  function paste(from: number, event: ClipboardEvent): void {
+  /** A pasted column fills the list from this row down; one plain number just goes into the field. Returns whether it was a column. */
+  function paste(from: number, event: ClipboardEvent): boolean {
     const text = event.clipboardData?.getData('text/plain') ?? ''
-    if (!/[\n\r\t]/.test(text)) return
+    if (!/[\n\r\t]/.test(text)) return false
     event.preventDefault()
     fill(from, pastedColumn(text))
+    return true
   }
 
   async function save(): Promise<void> {
@@ -154,5 +164,5 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     }
   }
 
-  return { added, checks, error, saving, dirty: block.dirty, numberOf, setNumber, change, remove, paste, save, cancel }
+  return { added, checks, error, saving, dirty: block.dirty, numberOf, setNumber, addRow, change, remove, paste, save, cancel }
 }

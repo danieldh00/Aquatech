@@ -12,6 +12,7 @@ use App\Domains\Articles\PumpCurves\PumpCurveProposals;
 use App\Domains\Articles\PumpCurves\PumpCurveReader;
 use App\Domains\Articles\PumpCurves\PumpCurves;
 use App\Domains\Articles\SeriesVariants\MissingVariants;
+use App\Domains\Articles\SeriesVariants\PdfNumbers;
 use App\Domains\Articles\SeriesVariants\SeriesVariant;
 use App\Domains\Articles\SeriesVariants\SeriesVariantReader;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
@@ -41,6 +42,7 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type SchemaRow from SpecSchema
  * @phpstan-import-type CurveProposal from PumpCurveProposals
  * @phpstan-import-type Missing from MissingVariants
+ * @phpstan-import-type PdfNumber from PdfNumbers
  */
 final class ArticleSpecReading
 {
@@ -128,14 +130,16 @@ final class ArticleSpecReading
      * The variants of the series in the PDFs of a main product that it does not have yet, and the ones that are not stocked.
      * Without a PDF of the main product itself nothing is asked: a PDF of one variant says nothing about the series.
      *
-     * @return array{missing: list<Missing>, unstocked: list<array{id: string, name: string}>}
+     * `numbers` are the manufacturer numbers in those PDFs, to check what the user fills in (Melding: TAK-0643); `pdf` tells whether there was a PDF to read.
+     *
+     * @return array{pdf: bool, missing: list<Missing>, unstocked: list<array{id: string, name: string}>, numbers: list<PdfNumber>}
      *
      * @throws OrderDocumentFailed when AI is off or not set up, the ceiling is reached or reading failed
      */
     public function missingVariants(Article $article): array
     {
         if (! $article->is_group || ! ArticleDocument::query()->where('article_id', $article->id)->exists()) {
-            return ['missing' => [], 'unstocked' => self::unstocked($article)];
+            return ['pdf' => false, 'missing' => [], 'unstocked' => self::unstocked($article), 'numbers' => []];
         }
         $keys = [];
         $targets = [];
@@ -157,7 +161,14 @@ final class ArticleSpecReading
             $existing[$keys[$id] ?? 'n'.count($existing)] = ['label' => $variant['label'], 'text' => $variant['text']];
         }
 
-        return ['missing' => MissingVariants::from($read['answer'], array_column($files, 'name', 'key'), $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : '')), 'unstocked' => $unstocked];
+        $names = array_column($files, 'name', 'key');
+
+        return [
+            'pdf' => true,
+            'missing' => MissingVariants::from($read['answer'], $names, $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : '')),
+            'unstocked' => $unstocked,
+            'numbers' => PdfNumbers::from($read['answer'], $names, array_flip($keys)),
+        ];
     }
 
     /**

@@ -13,7 +13,8 @@ use Illuminate\Validation\Validator;
 
 /**
  * Loose articles that become the sub-articles of a new article group: the code and name of the group, the name of the
- * option (Maat, Kleur) and a value of that option per article.
+ * option (Maat, Kleur) and a value of that option per article. With `move` they may come from other main products, and one is
+ * enough (Melding: TAK-0647).
  */
 final class MergeArticlesRequest extends FormRequest
 {
@@ -26,7 +27,8 @@ final class MergeArticlesRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'ids' => ['required', 'array', 'min:2', 'max:'.MergeSuggestions::MAX_GROUP_SIZE],
+            'ids' => ['required', 'array', ...($this->moves() ? ['min:1', 'max:'.SubItemRowsRequest::MAX_ROWS] : ['min:2', 'max:'.MergeSuggestions::MAX_GROUP_SIZE])],
+            'move' => ['boolean'],
             'ids.*' => ['uuid', 'distinct'],
             'code' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\-\/+ ]*$/'],
             'name' => ['required', 'string', 'max:200'],
@@ -77,8 +79,8 @@ final class MergeArticlesRequest extends FormRequest
                 }
                 foreach ($this->articles as $article) {
                     $problem = match (true) {
-                        $article->archived_at !== null => 'merge_archived',
-                        $article->group_id !== null => 'merge_in_group',
+                        $article->archived_at !== null && ! ($this->moves() && $article->group_id !== null) => 'merge_archived',
+                        $article->group_id !== null && ! $this->moves() => 'merge_in_group',
                         $article->is_group => 'merge_is_group',
                         default => null,
                     };
@@ -101,6 +103,12 @@ final class MergeArticlesRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /** Whether sub-articles may leave their main product for this one (Melding: TAK-0647); the screen says so first. */
+    public function moves(): bool
+    {
+        return $this->boolean('move');
     }
 
     /**

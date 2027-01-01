@@ -19,7 +19,7 @@ import { can } from '@/session'
  * controle), "Etiketten printen", "Voorraad boeken" (TAK-0322: de gekozen artikelen op de pagina Voorraad boeken), "Onder hoofdproduct zetten", "Groepen samenvoegen" (TAK-0194: twee of meer hoofdproducten
  * worden één) en "Selectie wissen". Een artikelgroep telt niet als artikel in de teller.
  */
-const props = defineProps<{ selected: readonly Pick<ArticleSummary, 'id' | 'code' | 'name' | 'sale_price_cents' | 'is_group'>[]; catalogue: Catalogue | null }>()
+const props = defineProps<{ selected: readonly Pick<ArticleSummary, 'id' | 'code' | 'name' | 'sale_price_cents' | 'is_group' | 'group_id'>[]; catalogue: Catalogue | null }>()
 const emit = defineEmits<{ done: []; clear: [] }>()
 
 const router = useRouter()

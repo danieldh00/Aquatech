@@ -26,6 +26,8 @@ export interface GroupCandidate {
   code: string
   name: string
   sale_price_cents: number | null
+  /** Filled for a sub-article: it leaves that main product (TAK-0647). */
+  group_id?: string | null
 }
 
 /**
@@ -96,11 +98,14 @@ watch(open, (isOpen) => {
   if (isOpen) start()
 })
 
-/** Adds a loose article found by the search to the table, with the name part that differs as proposal. */
-function add(article: ArticleSummary): void {
-  const proposal = proposals([article.name], target.value, attribute.value.trim() || 'Variant')[0] ?? article.name
-  rows.value = [...rows.value, { id: article.id, code: article.code, name: article.name, sale_price_cents: article.sale_price_cents, variant: proposal, proposal }]
+/** Adds the loose articles ticked in the search to the table, with the name part that differs as proposal. */
+function add(articles: ArticleSummary[]): void {
+  const proposed = proposals(articles.map((article) => article.name), target.value, attribute.value.trim() || 'Variant')
+  rows.value = [...rows.value, ...articles.map(({ id, code, name, sale_price_cents }, index) => ({ id, code, name, sale_price_cents, variant: proposed[index] ?? name, proposal: proposed[index] ?? name }))]
 }
+
+/** How many of the chosen articles are a sub-article now. */
+const moving = computed(() => rows.value.filter((row) => row.group_id != null).length)
 
 /** "Ander hoofdartikel samenvoegen": hands the chosen main product to the parent, which opens the merge dialog. */
 function pickOtherGroup(group: ArticleSummary): void {
@@ -164,9 +169,9 @@ async function confirm(): Promise<void> {
   try {
     let groupId: string
     if (target.value === null) {
-      groupId = (await mergeArticles({ ids, code: newCode.value.trim(), name: newName.value.trim(), attribute_name: attribute.value.trim(), values })).id
+      groupId = (await mergeArticles({ ids, code: newCode.value.trim(), name: newName.value.trim(), attribute_name: attribute.value.trim(), values, move: moving.value > 0 })).id
     } else {
-      groupId = (await linkSubItems(target.value.id, ids, attribute.value.trim(), values)).id
+      groupId = (await linkSubItems(target.value.id, ids, attribute.value.trim(), values, moving.value > 0)).id
     }
     open.value = false
     emit('done', `${String(ids.length)} ${ids.length === 1 ? 'artikel staat' : 'artikelen staan'} onder het hoofdproduct.`, groupId)
@@ -343,7 +348,8 @@ async function confirm(): Promise<void> {
       kind="loose"
       label="Nog een los artikel toevoegen"
       :exclude-ids="excluded"
-      @pick="add"
+      multiple
+      @pick-many="add"
     />
     <template v-if="fixedGroup && can('artikelen.volledig')">
       <p class="hint">
@@ -358,6 +364,12 @@ async function confirm(): Promise<void> {
     </template>
 
     <h3>3. Controle</h3>
+    <UiAlert
+      v-if="moving > 0"
+      tone="warning"
+    >
+      {{ moving === 1 ? '1 artikel is nu subartikel van een ander hoofdproduct en gaat daar weg.' : `${String(moving)} artikelen zijn nu subartikel van een ander hoofdproduct en gaan daar weg.` }}
+    </UiAlert>
     <p>
       {{ rows.length }} {{ rows.length === 1 ? 'artikel wordt subartikel' : 'artikelen worden subartikel' }}. Codes, voorraad, prijzen, leveranciers, verpakkingen en historie blijven per artikel ongewijzigd. Een subartikel volgt categorie, eenheid en btw van het hoofdproduct.
     </p>

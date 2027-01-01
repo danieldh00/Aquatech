@@ -2,12 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { fetchArticle, regroupSubItem, renameArticle, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
+import { checkSubItemRows, detachSubItem, fetchArticle, renameArticle, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
+import type { MissingVariant, SeriesVariants, SpecGridRow } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -19,24 +19,33 @@ import { useDragOrder } from '@/composables/useDragOrder'
 import { formatCents } from '@/utils/money'
 
 import ArticleGroupsMergeDialog from './ArticleGroupsMergeDialog.vue'
-import ArticlePicker from './ArticlePicker.vue'
 import ArticleSubItemCopy from './ArticleSubItemCopy.vue'
 import ArticleSubItemMessage from './ArticleSubItemMessage.vue'
+import ArticleSubItemsMoveDialog from './ArticleSubItemsMoveDialog.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from './optionValue'
+import { useSeriesVariants } from './useSeriesVariants'
 import { useSubItemSheet, type AddedRow } from './useSubItemSheet'
 
 /**
  * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle, saved at once; Omhoog and
- * Omlaag in the ⋯ menu for the keyboard), the Naam and the option value of each row editable in place (TAK-0325, TAK-0157),
+ * Omlaag in the ⋯ menu for the keyboard), checkboxes to move several rows at once (TAK-0647), the Naam and the option value of each row editable in place (TAK-0325, TAK-0157),
  * per row Kopiëren, Losmaken and Verplaatsen in the ⋯ menu (TAK-0323), "+ Bestaand artikel toevoegen" (loose articles, or another main
  * product whose sub-articles are merged in) and "+ Nieuw subartikel" (opens the new-article screen with this group as
  * Hoofdproduct, TAK-0137). The column Fabrikantnummer takes a pasted column from Excel; that and the new rows it makes are
- * saved with Opslaan (TAK-0643).
+ * saved with Opslaan (TAK-0643). Variants that a PDF has and this list does not stand below them (TAK-0639).
  */
 
 const props = defineProps<{ group: Article }>()
-const emit = defineEmits<{ saved: [article: Article] }>()
+/** What the PDFs say about the variants; null until they are read, here or by "Specificaties". */
+const variants = defineModel<SeriesVariants | null>('variants', { default: null })
+const emit = defineEmits<{
+  saved: [article: Article]
+  /** A variant from the PDF was made; its row in the grid of "Specificaties". */
+  added: [row: SpecGridRow]
+  /** These sub-articles got a manufacturer number and there is a PDF to read their specifications from. */
+  numbered: [articleIds: string[]]
+}>()
 
 type SubRow = Article['sub_items'][number]
 const rows = ref<SubRow[]>([...props.group.sub_items])
@@ -49,25 +58,76 @@ const copyOpen = computed({
     if (!value) copying.value = null
   },
 })
-const moving = ref<SubRow | null>(null)
-const moveGroup = ref<Article | null>(null)
-const moveValue = ref('')
-const moveAttribute = ref('')
-const moveError = ref<string | null>(null)
+/** The rows that the dialog "Verplaatsen" is open for: the ticked ones, or the one whose menu was used. */
+const moving = ref<SubRow[]>([])
+const moveOpen = ref(false)
+const ticked = ref<string[]>([])
+/** In list order, and only what is still in the list. */
+const tickedRows = computed(() => rows.value.filter((row) => ticked.value.includes(row.id)))
+
+function startMove(chosen: SubRow[]): void {
+  moving.value = chosen
+  moveOpen.value = true
+}
+
+async function moved(): Promise<void> {
+  ticked.value = []
+  await linked()
+}
 
 watch(() => props.group.sub_items, (items) => {
   rows.value = [...items]
 })
 
 const sheet = useSubItemSheet(() => props.group, rows, (article) => {
+  const before = new Map(props.group.sub_items.map((row) => [row.id, row.manufacturer_code]))
+  const numbered = article.sub_items.filter((row) => row.manufacturer_code !== '' && before.get(row.id) !== row.manufacturer_code).map((row) => row.id)
   emit('saved', article)
+  void afterNumbers(article.id, numbered)
 })
-/** The sub-articles and below them the new rows that are not saved yet. */
-type ListRow = SubRow & { added?: AddedRow }
+const series = useSeriesVariants(() => props.group.id, variants, {
+  async exists(name, number) {
+    const [answer] = await checkSubItemRows(props.group.id, [{ id: null, number, value: name, code: 'NIEUW' }])
+    if (!answer?.article) return false
+    sheet.addRow(number, name)
+    return true
+  },
+  added(row, number) {
+    emit('added', row)
+    // Its number from the PDF is a proposal too: it waits for Opslaan.
+    if (number !== '') sheet.setNumber(row.id, number)
+  },
+})
+watch(() => props.group.id, series.reset)
+
+/** After saving, "Specificaties" gets a proposal from the PDF, once it is known that there is one. */
+async function afterNumbers(groupId: string, articleIds: string[]): Promise<void> {
+  if (series.comparing.value) await series.compare()
+  if (articleIds.length > 0 && groupId === props.group.id && variants.value?.pdf === true) emit('numbered', articleIds)
+}
+
+function paste(row: ListRow, event: ClipboardEvent): void {
+  if (sheet.paste(listRows.value.indexOf(row), event)) void series.compare()
+}
+
+/** The sub-articles, below them the new rows that are not saved yet, and then the variants that only the PDF has. */
+type ListRow = SubRow & { added?: AddedRow; missing?: MissingVariant }
+/** Without the ones that stand in the list by now, as a new row or as a sub-article that was linked. */
+const missingHere = computed(() => {
+  const here = new Set([...sheet.added.value.map((row) => row.value), ...rows.value.map((row) => valuesText(row.sub_values))].map((text) => text.trim().toLowerCase()))
+  return series.missing.value.filter((variant) => !here.has(variant.name.toLowerCase()))
+})
+const emptyRow = { code: '', name: '', manufacturer_code: '', sub_values: {}, sale_price_cents: null, archived: false }
 const listRows = computed<ListRow[]>(() => [
   ...rows.value,
-  ...sheet.added.value.map((added): ListRow => ({ id: added.key, code: '', name: '', manufacturer_code: added.number, sub_values: {}, sale_price_cents: null, archived: false, added })),
+  ...sheet.added.value.map((added): ListRow => ({ ...emptyRow, id: added.key, added })),
+  ...missingHere.value.map((missing): ListRow => ({ ...emptyRow, id: `pdf-${missing.name}`, missing })),
 ])
+function remarkOf(row: ListRow): string {
+  if (row.missing !== undefined) return row.missing.doubt !== '' ? `Controleer: ${row.missing.doubt}` : row.missing.source === '' ? '' : `Staat in PDF ${row.missing.source}.`
+  const { added } = row
+  return added === undefined ? series.remark(sheet.numberOf(row), row, `${row.name} ${valuesText(row.sub_values)}`) : series.remark(added.number, null, `${added.name} ${added.value}`.trim())
+}
 /** The existing article a new row is linked to, so its code and name need no input. */
 function linkedArticle(row: ListRow): { code: string; name: string } | null {
   const check = sheet.checks.value[row.id]
@@ -101,53 +161,12 @@ async function detach(row: SubRow): Promise<void> {
   listError.value = null
   try {
     // The answer is the loose article, not the group: the screen would show that article under the address of the group.
-    await regroupSubItem(row.id, null)
+    await detachSubItem(row.id)
     emit('saved', await fetchArticle(props.group.id))
   } catch (caught) {
     listError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
   }
 }
-
-function startMove(row: SubRow): void {
-  moving.value = row
-  moveGroup.value = null
-  moveValue.value = Object.values(row.sub_values)[0] ?? ''
-  moveAttribute.value = ''
-  moveError.value = null
-}
-
-async function pickMoveGroup(article: ArticleSummary): Promise<void> {
-  try {
-    moveGroup.value = await fetchArticle(article.id)
-    moveAttribute.value = moveGroup.value.options?.[0]?.name ?? 'Variant'
-  } catch (caught) {
-    moveError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
-  }
-}
-
-async function confirmMove(): Promise<void> {
-  const row = moving.value
-  const target = moveGroup.value
-  if (row === null || target === null) {
-    moveError.value = 'Kies het hoofdproduct waar het artikel naartoe gaat.'
-    return
-  }
-  moveError.value = null
-  try {
-    await regroupSubItem(row.id, { group_id: target.id, attribute_name: moveAttribute.value, value: moveValue.value.trim() })
-    moving.value = null
-    emit('saved', await fetchArticle(props.group.id))
-  } catch (caught) {
-    moveError.value = caught instanceof ApiValidationError ? Object.values(caught.fieldErrors).flat().join(' ') : caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
-  }
-}
-
-const moveOpen = computed({
-  get: () => moving.value !== null,
-  set: (value: boolean) => {
-    if (!value) moving.value = null
-  },
-})
 
 /** After "+ Bestaand artikel toevoegen" or a merge: the group is read again. */
 async function linked(): Promise<void> {
@@ -244,14 +263,16 @@ onBeforeUnmount(() => {
 })
 
 /** The columns of the shared app table; the order is set by dragging, so no column sorts. */
+const showMessages = computed(() => sheet.dirty.value || missingHere.value.length > 0)
 const columns = computed(() => [
+  { key: 'select', label: '', sortable: false },
   { key: 'handle', label: '', sortable: false },
   { key: 'code', label: 'Code', sortable: false },
   { key: 'name', label: 'Naam', width: 'large' as const, sortable: false },
   { key: 'value', label: OPTION_VALUE_LABEL, sortable: false },
   { key: 'number', label: 'Fabrikantnummer', sortable: false },
   // While numbers wait for Opslaan the messages take the place of price and status, so they stay in view.
-  ...(sheet.dirty.value
+  ...(showMessages.value
     ? [{ key: 'message', label: 'Melding', sortable: false }]
     : [
         { key: 'price', label: 'Verkoopprijs', right: 'gegevens.artikelprijzen', align: 'right' as const, sortable: false },
@@ -264,6 +285,8 @@ const indexOf = (row: SubRow): number => rows.value.findIndex((item) => item.id 
 
 /** Each row is a drop target while a row is dragged; the placeholder line shows where it lands. */
 function dragAttrs(row: ListRow, index: number): Record<string, unknown> {
+  // "Specificaties" links to the first variant that is missing.
+  if (row.missing !== undefined) return row.missing === missingHere.value[0] ? { id: 'ontbrekende-varianten' } : {}
   if (row.added !== undefined) return {}
   return {
     class: order.markOf(index),
@@ -327,6 +350,34 @@ watch(previewOptions, (options) => {
       >
         Klik in het eerste vak en plak (Ctrl+V) een kolom uit Excel.
       </p>
+      <p
+        v-if="series.comparing.value || series.compareError.value || series.notice.value"
+        class="hint"
+        role="status"
+      >
+        {{ series.comparing.value ? 'De nummers worden vergeleken met de PDF. Dit kan een minuut duren; je kunt gewoon verder werken.' : series.compareError.value ? `De nummers zijn niet met de PDF vergeleken: ${series.compareError.value}` : series.notice.value }}
+      </p>
+      <UiAlert
+        v-if="series.error.value"
+        tone="error"
+      >
+        {{ series.error.value }}
+      </UiAlert>
+      <div
+        v-if="tickedRows.length > 0"
+        class="sub-items__chosen"
+      >
+        <span role="status">{{ tickedRows.length }} gekozen</span>
+        <UiButton
+          variant="primary"
+          @click="startMove(tickedRows)"
+        >
+          Verplaatsen
+        </UiButton>
+        <UiButton @click="ticked = []">
+          Selectie wissen
+        </UiButton>
+      </div>
       <UiTable
         :columns="columns"
         :rows="listRows"
@@ -342,12 +393,39 @@ watch(previewOptions, (options) => {
             {{ OPTION_VALUE_LABEL }}
           </UiHelp>
         </template>
+        <template #head-select>
+          <input
+            v-if="rows.length > 0"
+            type="checkbox"
+            class="tick"
+            aria-label="Alle subartikelen kiezen"
+            :checked="tickedRows.length === rows.length"
+            :indeterminate="tickedRows.length > 0 && tickedRows.length < rows.length"
+            @change="ticked = tickedRows.length === rows.length ? [] : rows.map((row) => row.id)"
+          >
+        </template>
+        <template #cell-select="{ row }">
+          <input
+            v-if="!row.added && !row.missing"
+            v-model="ticked"
+            type="checkbox"
+            class="tick"
+            :value="row.id"
+            :aria-label="`${row.code} kiezen`"
+          >
+        </template>
         <template #cell-handle="{ row }">
           <UiPill
             v-if="row.added"
             :tone="exists(row) ? 'neutral' : 'info'"
           >
             {{ exists(row) ? 'Bestaat al' : 'Nieuw' }}
+          </UiPill>
+          <UiPill
+            v-else-if="row.missing"
+            tone="warning"
+          >
+            Ontbreekt
           </UiPill>
           <span
             v-else
@@ -371,6 +449,7 @@ watch(previewOptions, (options) => {
               autocomplete="off"
               placeholder="Diameter"
               :aria-label="`Diameter van nieuw nummer ${row.added.number}`"
+              :disabled="sheet.saving.value"
               @update:model-value="sheet.change(row.added, { diameter: $event })"
             />
             <UiInput
@@ -378,6 +457,7 @@ watch(previewOptions, (options) => {
               autocomplete="off"
               placeholder="Draad"
               :aria-label="`Draad van nieuw nummer ${row.added.number}`"
+              :disabled="sheet.saving.value"
               @update:model-value="sheet.change(row.added, { thread: $event })"
             />
           </div>
@@ -390,11 +470,12 @@ watch(previewOptions, (options) => {
               autocomplete="off"
               placeholder="Code"
               :aria-label="`Code van nieuw nummer ${row.added.number}`"
+              :disabled="sheet.saving.value"
               @update:model-value="sheet.change(row.added, { code: $event })"
             />
           </div>
           <RouterLink
-            v-else
+            v-else-if="!row.missing"
             class="code"
             :to="{ name: 'article', params: { id: row.id } }"
           >
@@ -405,12 +486,16 @@ watch(previewOptions, (options) => {
           <template v-if="linkedArticle(row)">
             {{ linkedArticle(row)?.name }}
           </template>
+          <template v-else-if="row.missing">
+            {{ row.missing.name }}
+          </template>
           <UiInput
             v-else-if="row.added"
             :model-value="row.added.name"
             autocomplete="off"
             :placeholder="`${group.name} ${row.added.value}`.trim()"
             :aria-label="`Naam van nieuw nummer ${row.added.number}`"
+            :disabled="sheet.saving.value"
             @update:model-value="sheet.change(row.added, { name: $event })"
           />
           <UiInput
@@ -453,6 +538,7 @@ watch(previewOptions, (options) => {
             autocomplete="off"
             :placeholder="OPTION_VALUE_PLACEHOLDER"
             :aria-label="`${OPTION_VALUE_LABEL} van nieuw nummer ${row.added.number}`"
+            :disabled="sheet.saving.value"
             @update:model-value="sheet.change(row.added, { value: $event })"
           />
           <UiInput
@@ -469,7 +555,7 @@ watch(previewOptions, (options) => {
             @blur="commitEdit(row, 'value')"
           />
           <button
-            v-else
+            v-else-if="!row.missing"
             type="button"
             class="value-edit"
             :title="`${OPTION_VALUE_LABEL} van ${row.code} wijzigen`"
@@ -490,15 +576,17 @@ watch(previewOptions, (options) => {
         </template>
         <template #cell-number="{ row }">
           <UiInput
+            v-if="!row.missing"
             class="number"
             data-number-input
             autocomplete="off"
             :model-value="row.added ? row.added.number : sheet.numberOf(row)"
             :aria-label="row.added ? 'Fabrikantnummer van nieuwe rij' : `Fabrikantnummer van ${row.code}`"
             :invalid="sheet.checks.value[row.id]?.action === 'refuse'"
-            :described-by="sheet.checks.value[row.id] ? `melding-${row.id}` : undefined"
-            @paste="sheet.paste(listRows.indexOf(row), $event)"
-            @update:model-value="row.added ? sheet.change(row.added, { number: $event }) : sheet.setNumber(row, $event)"
+            :described-by="sheet.dirty.value ? `melding-${row.id}` : undefined"
+            :disabled="sheet.saving.value"
+            @paste="paste(row, $event)"
+            @update:model-value="row.added ? sheet.change(row.added, { number: $event }) : sheet.setNumber(row.id, $event)"
           />
         </template>
         <template #cell-message="{ row }">
@@ -506,6 +594,7 @@ watch(previewOptions, (options) => {
             :id="`melding-${row.id}`"
             :check="sheet.checks.value[row.id]"
             :linked="Boolean(row.added?.linkId)"
+            :remark="remarkOf(row)"
             @link="row.added && sheet.change(row.added, { linkId: $event })"
             @unlink="row.added && sheet.change(row.added, { linkId: null })"
             @confirm="row.added && sheet.change(row.added, { confirmed: true })"
@@ -525,10 +614,32 @@ watch(previewOptions, (options) => {
           <UiButton
             v-if="row.added"
             :aria-label="`Nieuwe rij ${row.added.number} verwijderen`"
+            :disabled="sheet.saving.value"
             @click="sheet.remove(row.added)"
           >
             Verwijderen
           </UiButton>
+          <span
+            v-else-if="row.missing"
+            class="missing-actions"
+          >
+            <UiButton
+              :aria-label="`${row.missing.name} toevoegen`"
+              :busy="series.busy.value && series.busyWith.value === row.missing.name"
+              :disabled="series.busy.value || sheet.saving.value"
+              @click="series.add(row.missing)"
+            >
+              Toevoegen
+            </UiButton>
+            <UiButton
+              variant="ghost"
+              :aria-label="`${row.missing.name} niet voeren`"
+              :disabled="series.busy.value"
+              @click="series.skip(row.missing)"
+            >
+              Niet voeren
+            </UiButton>
+          </span>
           <UiRowMenu
             v-else
             :label="`Acties voor ${row.code}`"
@@ -557,7 +668,7 @@ watch(previewOptions, (options) => {
             </button>
             <button
               type="button"
-              @click="startMove(row)"
+              @click="startMove([row])"
             >
               Verplaatsen
             </button>
@@ -570,6 +681,25 @@ watch(previewOptions, (options) => {
           </UiRowMenu>
         </template>
       </UiTable>
+      <details v-if="series.unstocked.value.length > 0">
+        <summary>{{ series.unstocked.value.length === 1 ? '1 variant wordt' : `${String(series.unstocked.value.length)} varianten worden` }} niet gevoerd</summary>
+        <ul class="unstocked">
+          <li
+            v-for="variant in series.unstocked.value"
+            :key="variant.id"
+          >
+            {{ variant.name }}
+            <UiButton
+              variant="ghost"
+              :aria-label="`${variant.name} toch voeren`"
+              :disabled="series.busy.value"
+              @click="series.restore(variant)"
+            >
+              Toch voeren
+            </UiButton>
+          </li>
+        </ul>
+      </details>
       <UiAlert
         v-if="sheet.error.value"
         tone="error"
@@ -631,53 +761,12 @@ watch(previewOptions, (options) => {
       :preferred-keep-id="group.id"
       @done="merged"
     />
-    <UiDialog
+    <ArticleSubItemsMoveDialog
       v-model:open="moveOpen"
-      title="Subartikel verplaatsen"
-    >
-      <p v-if="moving">
-        {{ moving.code }} {{ moving.name }} gaat naar een ander hoofdproduct. Code, voorraad en prijzen blijven.
-      </p>
-      <p v-if="moveGroup">
-        {{ moveGroup.code }} {{ moveGroup.name }}
-      </p>
-      <ArticlePicker
-        kind="group"
-        label="Hoofdproduct zoeken"
-        :exclude-ids="[group.id]"
-        @pick="pickMoveGroup"
-      />
-      <UiField
-        v-slot="{ id, describedBy }"
-        label="Optiewaarde in dropdown"
-        :hint="OPTION_VALUE_INFO"
-      >
-        <UiInput
-          :id="id"
-          v-model="moveValue"
-          autocomplete="off"
-          :placeholder="OPTION_VALUE_PLACEHOLDER"
-          :described-by="describedBy"
-        />
-      </UiField>
-      <UiAlert
-        v-if="moveError"
-        tone="error"
-      >
-        {{ moveError }}
-      </UiAlert>
-      <template #actions>
-        <UiButton @click="moving = null">
-          Annuleren
-        </UiButton>
-        <UiButton
-          variant="primary"
-          @click="confirmMove"
-        >
-          Verplaatsen
-        </UiButton>
-      </template>
-    </UiDialog>
+      :group="group"
+      :rows="moving"
+      @done="moved"
+    />
   </UiCard>
 </template>
 
@@ -693,9 +782,38 @@ watch(previewOptions, (options) => {
   gap: 8px;
 }
 
+.sub-items__chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.tick {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
 .sub-items__save {
   display: flex;
   gap: 8px;
+}
+
+.sub-items :deep(#ontbrekende-varianten) {
+  scroll-margin-top: 120px;
+}
+
+.missing-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.unstocked {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .new-code {

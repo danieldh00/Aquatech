@@ -235,14 +235,28 @@ export type MissingVariant = z.infer<typeof missingVariantSchema>
 const unstockedSchema = z.object({ id: z.guid(), name: z.string() })
 export type UnstockedVariant = z.infer<typeof unstockedSchema>
 
-export interface SeriesVariants {
-  missing: MissingVariant[]
-  unstocked: UnstockedVariant[]
-}
+const pdfNumberSchema = z.object({
+  number: z.string(),
+  /** The type it belongs to, as the PDF writes it. */
+  name: z.string(),
+  /** The sub-article of that type; null when it is not in the system or not clear. */
+  article: z.nullable(z.guid()),
+})
+export type PdfNumber = z.infer<typeof pdfNumberSchema>
+
+const seriesVariantsSchema = z.object({
+  /** Whether the main product has a PDF to read. */
+  pdf: z.boolean(),
+  missing: z.array(missingVariantSchema),
+  unstocked: z.array(unstockedSchema),
+  /** The manufacturer numbers in the PDFs (Melding: TAK-0643). */
+  numbers: z.array(pdfNumberSchema),
+})
+export type SeriesVariants = z.infer<typeof seriesVariantsSchema>
 
 /** The variants of the series in the PDFs of a main product that it does not have, and those that are not stocked (Melding: TAK-0639). Stores nothing. */
 export function readMissingVariants(groupId: string, client: ApiClient = api): Promise<SeriesVariants> {
-  return client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { method: 'POST', schema: z.object({ missing: z.array(missingVariantSchema), unstocked: z.array(unstockedSchema) }) })
+  return client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { method: 'POST', schema: seriesVariantsSchema })
 }
 
 /** "Toevoegen": makes the variant under the main product; returns its row in the grid. */

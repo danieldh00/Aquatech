@@ -34,6 +34,9 @@ final class SeriesVariantsTest extends TestCase
     /** @var list<array<string, string>> */
     public array $answer = [];
 
+    /** @var list<array<string, string>> */
+    public array $numbers = [];
+
     /** @var array{files: list<array<string, string>>, articles: list<array<string, string>>}|null */
     public ?array $asked = null;
 
@@ -79,7 +82,7 @@ final class SeriesVariantsTest extends TestCase
                 $this->test->asked = ['files' => $files, 'articles' => $articles];
                 ($this->test->meanwhile ?? static fn () => null)();
 
-                return ['answer' => ['variants' => $this->test->answer], 'model' => $model];
+                return ['answer' => ['variants' => $this->test->answer, 'numbers' => $this->test->numbers], 'model' => $model];
             }
         });
     }
@@ -107,6 +110,32 @@ final class SeriesVariantsTest extends TestCase
         }
 
         return array_column(MissingVariants::from(['variants' => $variants], ['b1' => 'serie.pdf'], $known, $unstocked, $series), 'doubt', 'name');
+    }
+
+    public function test_reading_also_gives_the_manufacturer_numbers_that_stand_in_the_pdf(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $group = $this->series();
+        $this->fakeReader();
+        $url = "/api/articles/{$group->id}/documents/variants";
+        $this->postJson($url)->assertOk()->assertJsonPath('pdf', false)->assertJsonPath('numbers', []);
+        $this->addPdf($group);
+        $number = static fn (string $number, string $name, string $article = '', string $quote = '4/9 6014 1234 8/15 60141235 8/9 60141236'): array => ['number' => $number, 'name' => $name, 'article' => $article, 'source' => 'b1', 'quote' => $quote];
+        $this->numbers = [
+            $number('6014 1234', '4/9', 'a1'), $number('60141235', '8/15', 'a2'), $number('60141236', '8/9'),
+            // Invented, and one number at two variants.
+            $number('999', '8/20'), $number('77', '4/9', 'a1', '77'), $number('077', '8/15', 'a2', '077'),
+            // Written in another way for the same article, cut off, and too long to be stored.
+            $number('60141234', 'S4 4/9', 'a1', '60141234'), $number('6014', '8/9', '', '8/9 60149999'), $number(str_repeat('1', 61), '8/9', '', str_repeat('1', 61)),
+        ];
+        $first = Article::query()->where('code', 'QS4-9')->value('id');
+        $second = Article::query()->where('code', 'QS4-15')->value('id');
+
+        $this->postJson($url)->assertOk()->assertJsonPath('pdf', true)->assertJsonPath('numbers', [
+            ['number' => '6014 1234', 'name' => '4/9', 'article' => $first],
+            ['number' => '60141235', 'name' => '8/15', 'article' => $second],
+            ['number' => '60141236', 'name' => '8/9', 'article' => null],
+        ]);
     }
 
     public function test_guest_rights_and_other_organisation(): void
@@ -187,7 +216,7 @@ final class SeriesVariantsTest extends TestCase
         $path = "/api/articles/{$group->id}";
 
         // Without a PDF of the main product there is nothing to compare, and no AI request.
-        $this->postJson("{$path}/documents/variants")->assertOk()->assertExactJson(['missing' => [], 'unstocked' => []]);
+        $this->postJson("{$path}/documents/variants")->assertOk()->assertExactJson(['pdf' => false, 'missing' => [], 'unstocked' => [], 'numbers' => []]);
         $this->assertNull($this->asked);
 
         $this->addPdf($group);

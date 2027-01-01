@@ -44,7 +44,6 @@ import ArticleShipping from '@/components/articles/ArticleShipping.vue'
 import ArticleShippingClass from '@/components/articles/ArticleShippingClass.vue'
 import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
 import ArticlePumpCurve from '@/components/articles/ArticlePumpCurve.vue'
-import ArticleMissingVariants from '@/components/articles/ArticleMissingVariants.vue'
 import ArticleSpecifications from '@/components/articles/ArticleSpecifications.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
@@ -1169,16 +1168,13 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :message="pendingMessage"
       />
       <UiEditArea v-if="hasId && isGroup" right="artikelen.bewerken">
-        <ArticleMissingVariants
-          id="ontbrekende-varianten"
-          :key="article.id"
-          v-model="seriesVariants"
-          :group-id="article.id"
-          @added="onVariantAdded($event, article.id)"
-        />
         <ArticleSubItems
+          :key="article.id"
+          v-model:variants="seriesVariants"
           :group="article"
           @saved="replaceFromBlock($event, 'De subartikelen zijn bijgewerkt.')"
+          @added="onVariantAdded($event, article.id)"
+          @numbered="specifications?.readFor($event)"
         />
       </UiEditArea>
       <ArticlePendingCard

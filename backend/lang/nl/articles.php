@@ -109,6 +109,8 @@ return [
     'merge_value_twice' => 'De waarde :value komt twee keer voor; elk subartikel heeft een eigen waarde.',
     'merge_archived' => ':code is gearchiveerd.',
     'merge_in_group' => ':code is al een subartikel van een artikelgroep.',
+    'move_same_group' => ':code staat al onder dit hoofdproduct.',
+    'move_changed' => 'Deze artikelen zijn net door iemand anders gewijzigd. Er is niets verplaatst. Ververs de pagina en probeer het opnieuw.',
     'merge_is_group' => ':code is zelf al een artikelgroep.',
     'link_group_invalid' => 'Kies een artikelgroep die niet gearchiveerd is.',
     'sheet_changed' => 'Een van deze nummers of codes is net door iemand anders gebruikt. Controleer de lijst en sla opnieuw op.',

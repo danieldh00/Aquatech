@@ -3,9 +3,12 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Media\ArticleImage;
+use App\Domains\Articles\SubItems\SubItemLinks;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /**
@@ -174,5 +177,122 @@ final class SubItemOrderTest extends TestCase
         $this->assertSame([['name' => 'Vermogen', 'values' => ['0,5 kW']]], Article::query()->findOrFail($from)->options);
 
         $this->postJson("/api/articles/{$second}/regroup", [])->assertUnprocessable()->assertJsonValidationErrors('article');
+    }
+
+    /** @return array{string, string, list<string>} two groups, the first with three sub-articles */
+    private function seriesToMove(): array
+    {
+        $from = $this->group('GRP-A');
+        $ids = [$this->loose('L-1'), $this->loose('L-2'), $this->loose('L-3')];
+        $this->postJson("/api/articles/{$from}/link-items", ['ids' => $ids, 'values' => [$ids[0] => '1 kW', $ids[1] => '2 kW', $ids[2] => '3 kW']])->assertOk();
+
+        return [$from, $this->group('GRP-B'), $ids];
+    }
+
+    public function test_several_sub_articles_move_to_another_group_in_one_go(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$from, $to, $ids] = $this->seriesToMove();
+        $there = $this->loose('B-9');
+        $this->postJson("/api/articles/{$to}/link-items", ['ids' => [$there], 'values' => [$there => '9 kW']])->assertOk();
+        Article::query()->whereKey($ids[0])->update(['archived_at' => now(), 'sale_price_cents' => 1234]);
+        $body = ['ids' => [$ids[2], $ids[0]], 'values' => [$ids[0] => '1,1 kW', $ids[2] => '3 kW']];
+
+        $this->postJson("/api/articles/{$to}/link-items", $body)->assertUnprocessable()->assertJsonValidationErrors('ids');
+        $this->postJson("/api/articles/{$to}/link-items", [...$body, 'move' => true])->assertOk();
+
+        $this->assertSame(['B-9', 'L-3', 'L-1'], $this->subCodes($to));
+        $this->assertSame(['L-2'], $this->subCodes($from));
+        $this->assertSame([['name' => 'Vermogen', 'values' => ['0,5 kW', '2 kW']]], Article::query()->findOrFail($from)->options);
+        $this->assertSame([['name' => 'Vermogen', 'values' => ['0,5 kW', '9 kW', '3 kW', '1,1 kW']]], Article::query()->findOrFail($to)->options);
+        $moved = Article::query()->findOrFail($ids[0]);
+        $this->assertSame(['L-1', 1234, ['Vermogen' => '1,1 kW']], [$moved->code, $moved->sale_price_cents, $moved->sub_values]);
+    }
+
+    public function test_sub_articles_move_to_a_new_group_also_one_of_them(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$from, , $ids] = $this->seriesToMove();
+        $body = ['ids' => [$ids[1], $ids[0]], 'code' => 'NEW', 'name' => 'Nieuwe motor', 'values' => [$ids[0] => '1 kW', $ids[1] => '2 kW']];
+
+        $this->postJson('/api/articles/merge', $body)->assertUnprocessable()->assertJsonValidationErrors('ids');
+        $new = $this->idOf($this->postJson('/api/articles/merge', [...$body, 'move' => true]));
+        $this->assertSame(['L-2', 'L-1'], $this->subCodes($new));
+        $this->assertSame(['L-3'], $this->subCodes($from));
+        $this->assertSame([['name' => 'Vermogen', 'values' => ['0,5 kW', '3 kW']]], Article::query()->findOrFail($from)->options);
+        $one = $this->idOf($this->postJson('/api/articles/merge', ['ids' => [$ids[2]], 'code' => 'ONE', 'name' => 'Losse serie', 'values' => [$ids[2] => '3 kW'], 'move' => true]));
+        $this->assertSame(['L-3'], $this->subCodes($one));
+        $this->assertSame([], $this->subCodes($from));
+    }
+
+    public function test_a_refused_move_moves_nothing(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$from, $to, $ids] = $this->seriesToMove();
+        $url = "/api/articles/{$to}/link-items";
+        $pair = [$ids[0], $ids[1]];
+        $this->postJson($url, ['ids' => $pair, 'values' => [$ids[0] => '1 kW', $ids[1] => '1 KW'], 'move' => true])->assertUnprocessable()->assertJsonValidationErrors('values');
+        $this->postJson('/api/articles/merge', ['ids' => $pair, 'code' => 'NEW', 'name' => 'Nieuw', 'values' => [$ids[0] => '1 kW', $ids[1] => '1 KW'], 'move' => true])->assertUnprocessable()->assertJsonValidationErrors('values');
+        $this->postJson("/api/articles/{$from}/link-items", ['ids' => [$ids[0]], 'values' => [$ids[0] => '7 kW'], 'move' => true])->assertUnprocessable()->assertJsonValidationErrors('ids');
+        $this->postJson($url, ['ids' => [$ids[0], $from], 'values' => [$ids[0] => '1 kW', $from => '2 kW'], 'move' => true])->assertUnprocessable()->assertJsonValidationErrors('ids');
+        $this->assertSame(['L-1', 'L-2', 'L-3'], $this->subCodes($from));
+        $this->assertSame([], $this->subCodes($to));
+    }
+
+    public function test_someone_else_changed_an_article_meanwhile_so_nothing_moves(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [, $to, $ids] = $this->seriesToMove();
+        $links = new SubItemLinks;
+        $group = Article::query()->findOrFail($to);
+        $first = Article::query()->findOrFail($ids[0]);
+        $links->lock([$first], $group, 'Vermogen', [$first->id => '1 kW']);
+        foreach ([['sub_values' => '{"Vermogen":"8 kW"}'], ['vat_rate' => 9], ['group_id' => $to]] as $change) {
+            $stale = Article::query()->findOrFail($ids[0]);
+            Article::query()->whereKey($ids[0])->toBase()->update($change);
+            $this->assertRefused(fn () => $links->lock([$stale], $group, 'Vermogen', [$stale->id => '77 kW']));
+        }
+        // The first one hangs there now, so its value is taken.
+        $second = Article::query()->findOrFail($ids[1]);
+        $this->assertRefused(fn () => $links->lock([$second], $group, 'Vermogen', [$second->id => '8 KW']));
+    }
+
+    private function assertRefused(\Closure $attempt): void
+    {
+        try {
+            $attempt();
+        } catch (ValidationException $refused) {
+            $this->assertArrayHasKey('ids', $refused->errors());
+
+            return;
+        }
+        $this->fail('Nothing was refused.');
+    }
+
+    public function test_a_value_that_another_sub_article_still_uses_stays_in_the_old_group(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$from, $to, $ids] = $this->seriesToMove();
+        Article::query()->findOrFail($from)->forceFill(['options' => [['name' => 'Maat', 'values' => ['16', '20', '25']], ['name' => 'Kleur', 'values' => ['rood']]]])->save();
+        foreach (['16', '20', '25'] as $index => $size) {
+            Article::query()->findOrFail($ids[$index])->forceFill(['sub_values' => ['Maat' => $size, 'Kleur' => 'rood']])->save();
+        }
+        $this->postJson("/api/articles/{$to}/link-items", ['ids' => [$ids[0]], 'values' => [$ids[0] => '16 rood'], 'move' => true])->assertOk();
+        $this->postJson("/api/articles/{$ids[1]}/regroup", [])->assertOk();
+        $this->assertSame([['name' => 'Maat', 'values' => ['25']], ['name' => 'Kleur', 'values' => ['rood']]], Article::query()->findOrFail($from)->options);
+    }
+
+    public function test_the_pictures_of_the_old_group_go_along(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$from, $to, $ids] = $this->seriesToMove();
+        (new ArticleImage)->forceFill(['article_id' => $from, 'name' => 'pomp', 'mime' => 'image/png', 'width' => 1, 'height' => 1, 'size_bytes' => 1, 'content_hash' => 'abc', 'data' => 'geheim'])->save();
+        $count = static fn (string $id): int => ArticleImage::query()->where('article_id', $id)->count();
+
+        $this->postJson("/api/articles/{$to}/link-items", ['ids' => [$ids[0]], 'values' => [$ids[0] => '1 kW'], 'move' => true])->assertOk();
+        $this->assertSame([1, 0], [$count($ids[0]), $count($to)]);
+        // A new group gets them once, for all its sub-articles.
+        $new = $this->idOf($this->postJson('/api/articles/merge', ['ids' => [$ids[1], $ids[2]], 'code' => 'NEW', 'name' => 'Nieuw', 'values' => [$ids[1] => '2 kW', $ids[2] => '3 kW'], 'move' => true]));
+        $this->assertSame([1, 0, 0], [$count($new), $count($ids[1]), $count($ids[2])]);
     }
 }

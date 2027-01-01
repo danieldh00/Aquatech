@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import type { Article, SubItemRowCheck } from '@/api/articles'
+import type { SeriesVariants } from '@/api/specifications'
 
 import ArticleSubItems from '../ArticleSubItems.vue'
 import { pastedColumn } from '../useSubItemSheet'
@@ -13,10 +14,17 @@ const group = () => article({ id: ids.group, code: 'S4', name: 'DAB S4', is_grou
 
 const answer = (extra: Partial<SubItemRowCheck> = {}): SubItemRowCheck => ({ action: 'save', message: '', linkable: false, article: null, ...extra })
 
+const madeId = '00000000-0000-4000-8000-000000000020'
+const noPdf: SeriesVariants = { pdf: false, missing: [], unstocked: [], numbers: [] }
+
 /** Answers the check with one judgement per row and the save with the group or an error. */
-function server(judge: (row: Record<string, unknown>) => SubItemRowCheck, save: () => Response = () => Response.json(group())) {
+function server(judge: (row: Record<string, unknown>) => SubItemRowCheck, save: () => Response = () => Response.json(group()), pdf: SeriesVariants = noPdf) {
   const requests: { method: string; rows: Record<string, unknown>[] }[] = []
-  vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+    if (url.endsWith('/documents/variants')) return Promise.resolve(Response.json(pdf))
+    if (url.endsWith('/series-variants')) return Promise.resolve(Response.json({ row: { id: madeId, code: 'NIEUW-4-20', name: 'DAB S4 4/20', label: '4/20', new: true, values: {} } }, { status: 201 }))
+    if (url.endsWith('/unstocked-variants')) return Promise.resolve(Response.json({ id: madeId, name: '4/25' }, { status: 201 }))
+    if (url.includes('/unstocked-variants/')) return Promise.resolve(new Response(null, { status: 204 }))
     const { rows } = JSON.parse(init.body as string) as { rows: Record<string, unknown>[] }
     requests.push({ method: init.method ?? 'GET', rows })
     return Promise.resolve(init.method === 'PUT' ? save() : Response.json({ rows: rows.map(judge) }))
@@ -24,10 +32,11 @@ function server(judge: (row: Record<string, unknown>) => SubItemRowCheck, save: 
   return requests
 }
 
-async function mountIt(): Promise<VueWrapper> {
+async function mountIt(variants: SeriesVariants | null = null): Promise<VueWrapper> {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/artikelen/artikel/:id', name: 'article', component: { template: '<div />' } }] })
   await router.push({ name: 'article', params: { id: ids.group } })
-  return mount(ArticleSubItems, { props: { group: group() }, attachTo: document.body, global: { plugins: [router] } })
+  const wrapper: VueWrapper = mount(ArticleSubItems, { props: { group: group(), variants, 'onUpdate:variants': (value: SeriesVariants | null) => wrapper.setProps({ variants: value }) }, attachTo: document.body, global: { plugins: [router] } })
+  return wrapper
 }
 
 async function paste(wrapper: VueWrapper, place: number, text: string): Promise<void> {
@@ -79,7 +88,10 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
     await wrapper.get('input[placeholder="Code"]').setValue('S4.20')
     await wrapper.get('input[aria-label="Optiewaarde in dropdown van nieuw nummer 60141236"]').setValue('4/20')
     await button(wrapper, 'Opslaan')?.trigger('click')
+    // What would be typed now is thrown away with the draft.
+    expect(wrapper.findAll<HTMLInputElement>('.ui-input').slice(0, 5).every((input) => input.element.disabled)).toBe(true)
     await flushPromises()
+    expect(wrapper.findAll<HTMLInputElement>('[data-number-input]').some((input) => input.element.disabled)).toBe(false)
 
     const saved = requests.find((request) => request.method === 'PUT')
     expect(saved?.rows).toMatchObject([{ id: ids.packaging, number: '60141235' }, { id: null, number: '60141236', code: 'S4.20', value: '4/20', confirmed: false }])
@@ -119,6 +131,66 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
     expect(wrapper.text()).toContain('Dit nummer hoort al bij S4.15')
     expect(numbers(wrapper)[0]).toBe('7')
     expect(wrapper.emitted('saved')).toBeUndefined()
+  })
+
+  it('says which number the PDF has at another variant, and asks for the specifications after saving', async () => {
+    const saved = { ...group(), sub_items: group().sub_items.map((row, index) => ({ ...row, manufacturer_code: ['60141235', '60141234'][index] ?? '' })) }
+    server(() => answer(), () => Response.json(saved), { ...noPdf, pdf: true, numbers: [{ number: '6014 1234', name: '4/9', article: ids.article }, { number: '60141235', name: '4/15', article: ids.packaging }, { number: '60141236', name: '4/20', article: null }] })
+    const wrapper = await mountIt()
+    await paste(wrapper, 0, '60141235\n60141234\n060141236')
+    const rows = wrapper.findAll('tbody tr').map((row) => row.text())
+    expect(rows[0]).toContain('Volgens PDF hoort dit bij 4/15.')
+    expect(rows[1]).toContain('Volgens PDF hoort dit bij 4/9.')
+    expect(rows[2]).toContain('Volgens PDF is dit 4/20.')
+    await paste(wrapper, 0, '60141234\n60141235')
+    expect(wrapper.text()).not.toContain('Volgens PDF hoort')
+    await button(wrapper, 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('numbered')).toEqual([[[ids.article, ids.packaging]]])
+  })
+
+  it('does not take 14/15 for 4/15, by article or by name', async () => {
+    const longer = { ...group(), sub_items: [sub(ids.article, 'S4.15', '4/15'), sub(ids.packaging, 'S14.15', '14/15')] }
+    server(() => answer())
+    const wrapper = await mountIt({ ...noPdf, pdf: true, numbers: [{ number: '1', name: '4/15', article: ids.article }, { number: '2', name: '4/15', article: null }] })
+    await wrapper.setProps({ group: longer })
+    for (const number of ['1', '2']) {
+      await wrapper.findAll('[data-number-input]')[1]?.setValue(number)
+      expect(wrapper.findAll('tbody tr')[1]?.text()).toContain('Volgens PDF hoort dit bij 4/15.')
+    }
+    await wrapper.findAll('[data-number-input]')[0]?.setValue('2')
+    expect(wrapper.findAll('tbody tr')[0]?.text()).not.toContain('Volgens PDF')
+  })
+
+  it('shows the variants that only the PDF has in the same list, to add or not to stock (TAK-0639)', async () => {
+    const requests = server((row) => answer(row.number === '888' ? { action: 'link', message: 'Bestaat al', article: { id: madeId, code: 'LOS', name: 'Losse pomp' } } : {}))
+    const wrapper = await mountIt({ pdf: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }, { number: '888', name: '4/25', article: null }] })
+    expect(wrapper.findAll('tbody tr')).toHaveLength(4)
+    expect(wrapper.text()).toContain('Controleer: Lijkt op "4/15".')
+    expect(numbers(wrapper)).toHaveLength(2)
+
+    await wrapper.get('button[aria-label="4/20 toevoegen"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('added')).toHaveLength(1)
+    const made = { ...sub(madeId, 'NIEUW-4-20', '4/20') }
+    await wrapper.setProps({ group: { ...group(), sub_items: [...group().sub_items, made] } })
+    // The number of the PDF is a proposal until Opslaan.
+    expect(numbers(wrapper)).toEqual(['', '', '777'])
+    await vi.advanceTimersByTimeAsync(500)
+    expect(requests[requests.length - 1]).toMatchObject({ method: 'POST', rows: [{ id: madeId, number: '777' }] })
+
+    await wrapper.get('button[aria-label="4/25 niet voeren"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('1 variant wordt niet gevoerd')
+    await wrapper.get('button[aria-label="4/25 toch voeren"]').trigger('click')
+    await flushPromises()
+
+    // Its number exists: no second article, but a row that links the existing one.
+    await wrapper.get('button[aria-label="4/25 toevoegen"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('added')).toHaveLength(1)
+    expect(numbers(wrapper)).toEqual(['', '', '777', '888'])
+    expect(wrapper.find('button[aria-label="4/25 toevoegen"]').exists()).toBe(false)
   })
 
   it('refuses a pasted column that is too long', async () => {

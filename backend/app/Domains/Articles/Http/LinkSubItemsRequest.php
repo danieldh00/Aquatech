@@ -11,7 +11,8 @@ use Illuminate\Validation\Validator;
 
 /**
  * Loose articles that become sub-articles of an existing article group (Melding: TAK-0081): the name of the option
- * (Maat, Kleur) and a value of that option per article, in the order the articles are given.
+ * (Maat, Kleur) and a value of that option per article, in the order the articles are given. With `move` they may come from
+ * other main products (Melding: TAK-0647).
  */
 final class LinkSubItemsRequest extends FormRequest
 {
@@ -24,7 +25,8 @@ final class LinkSubItemsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'ids' => ['required', 'array', 'min:1', 'max:'.MergeSuggestions::MAX_GROUP_SIZE],
+            'ids' => ['required', 'array', 'min:1', 'max:'.($this->moves() ? SubItemRowsRequest::MAX_ROWS : MergeSuggestions::MAX_GROUP_SIZE)],
+            'move' => ['boolean'],
             'ids.*' => ['uuid', 'distinct'],
             'attribute_name' => ['nullable', 'string', 'max:40'],
             'values' => ['required', 'array'],
@@ -58,7 +60,7 @@ final class LinkSubItemsRequest extends FormRequest
 
                     return;
                 }
-                $links = new SubItemLinks;
+                $taken = (new SubItemLinks)->takenValues($group, $this->attributeName());
                 $seen = [];
                 foreach ($ids as $id) {
                     $value = $this->valueOf($id);
@@ -66,9 +68,11 @@ final class LinkSubItemsRequest extends FormRequest
                     $problem = match (true) {
                         mb_strlen($value) > ArticleFields::VALUE_MAX => ['value_too_long', ['code' => $article->code, 'max' => ArticleFields::VALUE_MAX]],
                         $value === '' => ['merge_value_missing', []],
-                        isset($seen[mb_strtolower($value)]) || $links->valueTaken($group, $this->attributeName(), $value) => ['merge_value_twice', ['value' => $value]],
-                        $article->archived_at !== null => ['merge_archived', ['code' => $article->code]],
-                        $article->group_id !== null => ['merge_in_group', ['code' => $article->code]],
+                        isset($seen[mb_strtolower($value)]) || isset($taken[mb_strtolower($value)]) => ['merge_value_twice', ['value' => $value]],
+                        $article->group_id === $group->id => ['move_same_group', ['code' => $article->code]],
+                        // An archived sub-article goes along with the others.
+                        $article->archived_at !== null && ! ($this->moves() && $article->group_id !== null) => ['merge_archived', ['code' => $article->code]],
+                        $article->group_id !== null && ! $this->moves() => ['merge_in_group', ['code' => $article->code]],
                         $article->is_group => ['merge_is_group', ['code' => $article->code]],
                         $article->unit !== $group->unit || $article->vat_rate !== $group->vat_rate || $article->revenue_group !== $group->revenue_group => ['merge_unlike', []],
                         default => null,
@@ -82,6 +86,12 @@ final class LinkSubItemsRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /** Whether sub-articles may leave their main product for this one (Melding: TAK-0647); the screen says so first. */
+    public function moves(): bool
+    {
+        return $this->boolean('move');
     }
 
     /**

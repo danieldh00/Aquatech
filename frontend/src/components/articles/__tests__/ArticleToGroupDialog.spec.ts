@@ -64,6 +64,21 @@ describe('ArticleToGroupDialog', () => {
     expect(wrapper.emitted('done')?.[0]?.[1]).toBe(ids.group)
   })
 
+  it('says that a chosen sub-article leaves its main product, and asks the server to move it (TAK-0647)', async () => {
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((_path: string, init: RequestInit) => {
+      bodies.push(JSON.parse(init.body as string))
+      return Promise.resolve(Response.json({ id: ids.group, code: 'KOP' }, { status: 201 }))
+    }))
+    const wrapper = mount(ArticleToGroupDialog, { props: { articles: articles.map((row, index) => ({ ...row, group_id: index === 0 ? ids.group : null })), open: false }, attachTo: document.body })
+    await wrapper.setProps({ open: true })
+    expect(wrapper.text()).toContain('1 artikel is nu subartikel van een ander hoofdproduct en gaat daar weg.')
+    await wrapper.findAll('input').find((input) => input.element.value === '' && !input.attributes('aria-label'))?.setValue('Koppelingen')
+    await wrapper.findAll('button').filter((button) => button.text() === 'Onder hoofdproduct zetten').pop()?.trigger('click')
+    await flushPromises()
+    expect(bodies).toMatchObject([{ move: true }])
+  })
+
   it('moves, sorts by name and removes rows', async () => {
     const wrapper = mountDialog()
     await wrapper.setProps({ open: true })

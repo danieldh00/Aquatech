@@ -24,6 +24,8 @@ export interface MergeInput {
   name: string
   attribute_name: string
   values: Record<string, string>
+  /** Sub-articles may leave their main product for the new one (TAK-0647). */
+  move?: boolean
 }
 
 export function fetchMergeSuggestions(client: ApiClient = api): Promise<MergeSuggestion[]> {

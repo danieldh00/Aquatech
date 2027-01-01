@@ -93,7 +93,7 @@ describe('ArticleSpecifications', () => {
     }
   }
 
-  async function readWith(data: unknown, proposals: unknown[], variants: unknown = { missing: [], unstocked: [] }) {
+  async function readWith(data: unknown, proposals: unknown[], variants: unknown = { pdf: true, missing: [], unstocked: [], numbers: [] }) {
     const calls = stubFetch({
       [`GET /api/articles/${groupId}/specs`]: [200, data],
       [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals, model: 'x' }],
@@ -202,7 +202,7 @@ describe('ArticleSpecifications', () => {
     const last = rows[44]?.id ?? ''
     const bodies: { articles: string[]; known: unknown[] }[] = []
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ missing: [], unstocked: [] }), { status: 200 }))
+      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ pdf: true, missing: [], unstocked: [], numbers: [] }), { status: 200 }))
       if (typeof init?.body !== 'string') return Promise.resolve(new Response(JSON.stringify({ ...data, attributes: [material], rows }), { status: 200 }))
       const body = JSON.parse(init.body) as { articles: string[]; known: unknown[] }
       bodies.push(body)
@@ -228,7 +228,7 @@ describe('ArticleSpecifications', () => {
 
   it('hands over which variants of the PDF are missing, and reads the values of an added one (TAK-0639)', async () => {
     const newId = '0193a1c2-7d4e-7f00-8a00-0000000a0009'
-    const found = { missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '' }], unstocked: [] }
+    const found = { missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '' }], unstocked: [], numbers: [], pdf: true }
     const { wrapper } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [], found)
     expect(wrapper.emitted('update:variants')).toEqual([[found]])
     await wrapper.setProps({ variants: found })
@@ -248,6 +248,24 @@ describe('ArticleSpecifications', () => {
     expect(calls).toEqual([`POST /api/articles/${groupId}/documents/specs`])
   })
 
+  it('reads the files for sub-articles that got a manufacturer number, also new ones, and keeps what is typed (TAK-0643)', async () => {
+    const data = grid({}, {})
+    const newId = '0193a1c2-7d4e-7f00-8a00-0000000a0009'
+    stubFetch({ [`GET /api/articles/${groupId}/specs`]: [200, data] })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    await wrapper.get(`#spec-${subId}-${kwId}`).setValue('0,4')
+    const calls = stubFetch({
+      [`GET /api/articles/${groupId}/specs`]: [200, { ...data, rows: [...data.rows, { ...data.rows[0], id: newId, code: 'EB.DW.9' }] }],
+      [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals: [proposal(kwId, { article: newId, values: ['0.55'], text: '0,55 kW' })], model: 'x' }],
+    })
+    await wrapper.vm.readFor([subId, newId])
+    await flushPromises()
+    expect(calls).toEqual([`GET /api/articles/${groupId}/specs`, `POST /api/articles/${groupId}/documents/specs`])
+    expect(valueOf(wrapper, kwId)).toBe('0,4')
+    expect((wrapper.get(`#spec-${newId}-${kwId}`).element as HTMLInputElement).value).toBe('0,55')
+  })
+
   it('reads variants that are added during a reading together afterwards (TAK-0639)', async () => {
     const ids = ['0193a1c2-7d4e-7f00-8a00-0000000a0011', '0193a1c2-7d4e-7f00-8a00-0000000a0012']
     stubFetch({ [`GET /api/articles/${groupId}/specs`]: [200, grid({}, {})] })
@@ -255,7 +273,7 @@ describe('ArticleSpecifications', () => {
     await flushPromises()
     const asked: string[][] = []
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ missing: [], unstocked: [] }), { status: 200 }))
+      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ pdf: true, missing: [], unstocked: [], numbers: [] }), { status: 200 }))
       asked.push((JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { articles: string[] }).articles)
       return Promise.resolve(new Response(JSON.stringify({ proposals: [], model: 'x' }), { status: 200 }))
     })

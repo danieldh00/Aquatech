@@ -229,7 +229,7 @@ describe('ArtikelenView', () => {
   })
 
   it('selects everything within the filter, not only the page, for a bulk action', async () => {
-    const ids = Array.from({ length: 40 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-00000000${String(1000 + index)}`, code: `C${String(index)}`, name: `Artikel ${String(index)}`, sale_price_cents: 1000, is_group: false }))
+    const ids = Array.from({ length: 40 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-00000000${String(1000 + index)}`, code: `C${String(index)}`, name: `Artikel ${String(index)}`, sale_price_cents: 1000, is_group: false, group_id: null }))
     const { wrapper, calls } = await mountWith({
       [firstPage]: [200, { ...page([summary()]), total: 40 }],
       'GET /api/articles/ids': [200, { data: ids, total: 40, max: 500 }],
@@ -288,7 +288,7 @@ describe('ArtikelenView', () => {
   it('selects the found sub-articles themselves within a search, not only their group (TAK-0143)', async () => {
     vi.useFakeTimers()
     const group = summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a7', code: 'UD.KBI', name: 'Koppeling', is_group: true, sub_items_count: 2 })
-    const ids = Array.from({ length: 40 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-00000000${String(1000 + index)}`, code: `UD.KBI.20.${String(index)}`, name: `Koppeling ${String(index)}`, sale_price_cents: 1000, is_group: false }))
+    const ids = Array.from({ length: 40 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-00000000${String(1000 + index)}`, code: `UD.KBI.20.${String(index)}`, name: `Koppeling ${String(index)}`, sale_price_cents: 1000, is_group: false, group_id: null }))
     const { wrapper, calls } = await mountWith({
       'GET /api/articles?q=20&grouped=1&page=1&per_page=25': [200, { ...page([group]), total: 40 }],
       'GET /api/articles/ids?q=20': [200, { data: ids, total: 40, max: 500 }],
