@@ -24,7 +24,11 @@ function isNamed(name: string, type: string): boolean {
  * TAK-0639) and the manufacturer numbers (Melding: TAK-0643). "Toevoegen" makes the variant, "Niet voeren" keeps it from being
  * reported again and "Toch voeren" takes that back. `variants` is null until something read the PDFs.
  */
-export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVariants | null>, onAdded: (row: SpecGridRow, number: string) => void) {
+export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVariants | null>, hooks: {
+  /** Whether an article with this number is there already and now waits in the list to be linked, so none has to be made. */
+  exists: (name: string, number: string) => Promise<boolean>
+  added: (row: SpecGridRow, number: string) => void
+}) {
   const acting = useSubmit()
   /** The name whose button is busy. */
   const busyWith = ref('')
@@ -50,10 +54,14 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
 
   async function add(variant: MissingVariant): Promise<void> {
     await act(variant.name, async (found) => {
-      const row = await addSeriesVariant(groupId(), variant.name)
       const own = found.numbers.find((item) => item.article === null && nameKey(item.name) === nameKey(variant.name))
+      if (own !== undefined && await hooks.exists(variant.name, own.number)) {
+        notice.value = `Het nummer van ${variant.name} bestaat al. Er is geen nieuw artikel gemaakt; kijk bij de melding in de lijst.`
+        return found
+      }
+      const row = await addSeriesVariant(groupId(), variant.name)
       notice.value = `${variant.name} is toegevoegd. De kenmerken uit de PDF komen bij "Specificaties"; controleer ze daar en klik op "Opslaan".`
-      onAdded(row, own?.number ?? '')
+      hooks.added(row, own?.number ?? '')
       return { ...found, missing: without(found.missing, variant.name), numbers: found.numbers.map((item) => (item === own ? { ...item, article: row.id } : item)) }
     })
   }

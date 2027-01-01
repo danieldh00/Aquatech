@@ -162,6 +162,13 @@ final class SubItemRowsTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['rows.1', 'rows.2']);
     }
 
+    public function test_a_field_that_is_too_long_is_told_at_its_own_row(): void
+    {
+        $rows = [self::newRow('8001', str_repeat('A', 60), '5/1'), self::newRow('8002', 'N2', '5/2', ['diameter' => '20 mm wijd', 'thread' => str_repeat('1', 30)])];
+        $answers = $this->postJson("/api/articles/{$this->group->id}/sub-items/check", ['rows' => $rows])->assertOk()->json('rows');
+        $this->assertSame(['refuse', 'create'], array_column($answers, 'action'));
+    }
+
     public function test_a_copy_of_a_sub_article_starts_without_the_number(): void
     {
         $first = $this->sub('S4.9', '4/9', '60141234');

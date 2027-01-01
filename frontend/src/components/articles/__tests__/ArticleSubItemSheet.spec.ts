@@ -88,7 +88,10 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
     await wrapper.get('input[placeholder="Code"]').setValue('S4.20')
     await wrapper.get('input[aria-label="Optiewaarde in dropdown van nieuw nummer 60141236"]').setValue('4/20')
     await button(wrapper, 'Opslaan')?.trigger('click')
+    // What would be typed now is thrown away with the draft.
+    expect(wrapper.findAll<HTMLInputElement>('.ui-input').slice(0, 5).every((input) => input.element.disabled)).toBe(true)
     await flushPromises()
+    expect(wrapper.findAll<HTMLInputElement>('[data-number-input]').some((input) => input.element.disabled)).toBe(false)
 
     const saved = requests.find((request) => request.method === 'PUT')
     expect(saved?.rows).toMatchObject([{ id: ids.packaging, number: '60141235' }, { id: null, number: '60141236', code: 'S4.20', value: '4/20', confirmed: false }])
@@ -147,8 +150,8 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
   })
 
   it('shows the variants that only the PDF has in the same list, to add or not to stock (TAK-0639)', async () => {
-    const requests = server(() => answer())
-    const wrapper = await mountIt({ pdf: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }] })
+    const requests = server((row) => answer(row.number === '888' ? { action: 'link', message: 'Bestaat al', article: { id: madeId, code: 'LOS', name: 'Losse pomp' } } : {}))
+    const wrapper = await mountIt({ pdf: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }, { number: '888', name: '4/25', article: null }] })
     expect(wrapper.findAll('tbody tr')).toHaveLength(4)
     expect(wrapper.text()).toContain('Controleer: Lijkt op "4/15".')
     expect(numbers(wrapper)).toHaveLength(2)
@@ -168,7 +171,13 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
     expect(wrapper.text()).toContain('1 variant wordt niet gevoerd')
     await wrapper.get('button[aria-label="4/25 toch voeren"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('button[aria-label="4/25 toevoegen"]').exists()).toBe(true)
+
+    // Its number exists: no second article, but a row that links the existing one.
+    await wrapper.get('button[aria-label="4/25 toevoegen"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('added')).toHaveLength(1)
+    expect(numbers(wrapper)).toEqual(['', '', '777', '888'])
+    expect(wrapper.find('button[aria-label="4/25 toevoegen"]').exists()).toBe(false)
   })
 
   it('refuses a pasted column that is too long', async () => {

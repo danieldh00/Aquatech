@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { fetchArticle, regroupSubItem, renameArticle, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
+import { checkSubItemRows, fetchArticle, regroupSubItem, renameArticle, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import type { MissingVariant, SeriesVariants, SpecGridRow } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -75,10 +75,18 @@ const sheet = useSubItemSheet(() => props.group, rows, (article) => {
   emit('saved', article)
   void afterNumbers(article.id, numbered)
 })
-const series = useSeriesVariants(() => props.group.id, variants, (row, number) => {
-  emit('added', row)
-  // Its number from the PDF is a proposal too: it waits for Opslaan.
-  if (number !== '') sheet.setNumber(row.id, number)
+const series = useSeriesVariants(() => props.group.id, variants, {
+  async exists(name, number) {
+    const [answer] = await checkSubItemRows(props.group.id, [{ id: null, number, value: name, code: 'NIEUW' }])
+    if (!answer?.article) return false
+    sheet.addRow(number, name)
+    return true
+  },
+  added(row, number) {
+    emit('added', row)
+    // Its number from the PDF is a proposal too: it waits for Opslaan.
+    if (number !== '') sheet.setNumber(row.id, number)
+  },
 })
 watch(() => props.group.id, series.reset)
 
@@ -94,11 +102,16 @@ function paste(row: ListRow, event: ClipboardEvent): void {
 
 /** The sub-articles, below them the new rows that are not saved yet, and then the variants that only the PDF has. */
 type ListRow = SubRow & { added?: AddedRow; missing?: MissingVariant }
+/** Without the ones that stand in the list by now, as a new row or as a sub-article that was linked. */
+const missingHere = computed(() => {
+  const here = new Set([...sheet.added.value.map((row) => row.value), ...rows.value.map((row) => valuesText(row.sub_values))].map((text) => text.trim().toLowerCase()))
+  return series.missing.value.filter((variant) => !here.has(variant.name.toLowerCase()))
+})
 const emptyRow = { code: '', name: '', manufacturer_code: '', sub_values: {}, sale_price_cents: null, archived: false }
 const listRows = computed<ListRow[]>(() => [
   ...rows.value,
   ...sheet.added.value.map((added): ListRow => ({ ...emptyRow, id: added.key, added })),
-  ...series.missing.value.map((missing): ListRow => ({ ...emptyRow, id: `pdf-${missing.name}`, missing })),
+  ...missingHere.value.map((missing): ListRow => ({ ...emptyRow, id: `pdf-${missing.name}`, missing })),
 ])
 function remarkOf(row: ListRow): string {
   if (row.missing !== undefined) return row.missing.doubt !== '' ? `Controleer: ${row.missing.doubt}` : row.missing.source === '' ? '' : `Staat in PDF ${row.missing.source}.`
@@ -281,7 +294,7 @@ onBeforeUnmount(() => {
 })
 
 /** The columns of the shared app table; the order is set by dragging, so no column sorts. */
-const showMessages = computed(() => sheet.dirty.value || series.missing.value.length > 0)
+const showMessages = computed(() => sheet.dirty.value || missingHere.value.length > 0)
 const columns = computed(() => [
   { key: 'handle', label: '', sortable: false },
   { key: 'code', label: 'Code', sortable: false },
@@ -303,7 +316,7 @@ const indexOf = (row: SubRow): number => rows.value.findIndex((item) => item.id 
 /** Each row is a drop target while a row is dragged; the placeholder line shows where it lands. */
 function dragAttrs(row: ListRow, index: number): Record<string, unknown> {
   // "Specificaties" links to the first variant that is missing.
-  if (row.missing !== undefined) return row.missing === series.missing.value[0] ? { id: 'ontbrekende-varianten' } : {}
+  if (row.missing !== undefined) return row.missing === missingHere.value[0] ? { id: 'ontbrekende-varianten' } : {}
   if (row.added !== undefined) return {}
   return {
     class: order.markOf(index),
@@ -430,6 +443,7 @@ watch(previewOptions, (options) => {
               autocomplete="off"
               placeholder="Diameter"
               :aria-label="`Diameter van nieuw nummer ${row.added.number}`"
+              :disabled="sheet.saving.value"
               @update:model-value="sheet.change(row.added, { diameter: $event })"
             />
             <UiInput
@@ -437,6 +451,7 @@ watch(previewOptions, (options) => {
               autocomplete="off"
               placeholder="Draad"
               :aria-label="`Draad van nieuw nummer ${row.added.number}`"
+              :disabled="sheet.saving.value"
               @update:model-value="sheet.change(row.added, { thread: $event })"
             />
           </div>
@@ -449,6 +464,7 @@ watch(previewOptions, (options) => {
               autocomplete="off"
               placeholder="Code"
               :aria-label="`Code van nieuw nummer ${row.added.number}`"
+              :disabled="sheet.saving.value"
               @update:model-value="sheet.change(row.added, { code: $event })"
             />
           </div>
@@ -473,6 +489,7 @@ watch(previewOptions, (options) => {
             autocomplete="off"
             :placeholder="`${group.name} ${row.added.value}`.trim()"
             :aria-label="`Naam van nieuw nummer ${row.added.number}`"
+            :disabled="sheet.saving.value"
             @update:model-value="sheet.change(row.added, { name: $event })"
           />
           <UiInput
@@ -515,6 +532,7 @@ watch(previewOptions, (options) => {
             autocomplete="off"
             :placeholder="OPTION_VALUE_PLACEHOLDER"
             :aria-label="`${OPTION_VALUE_LABEL} van nieuw nummer ${row.added.number}`"
+            :disabled="sheet.saving.value"
             @update:model-value="sheet.change(row.added, { value: $event })"
           />
           <UiInput
@@ -560,6 +578,7 @@ watch(previewOptions, (options) => {
             :aria-label="row.added ? 'Fabrikantnummer van nieuwe rij' : `Fabrikantnummer van ${row.code}`"
             :invalid="sheet.checks.value[row.id]?.action === 'refuse'"
             :described-by="sheet.dirty.value ? `melding-${row.id}` : undefined"
+            :disabled="sheet.saving.value"
             @paste="paste(row, $event)"
             @update:model-value="row.added ? sheet.change(row.added, { number: $event }) : sheet.setNumber(row.id, $event)"
           />
@@ -589,6 +608,7 @@ watch(previewOptions, (options) => {
           <UiButton
             v-if="row.added"
             :aria-label="`Nieuwe rij ${row.added.number} verwijderen`"
+            :disabled="sheet.saving.value"
             @click="sheet.remove(row.added)"
           >
             Verwijderen
@@ -600,7 +620,7 @@ watch(previewOptions, (options) => {
             <UiButton
               :aria-label="`${row.missing.name} toevoegen`"
               :busy="series.busy.value && series.busyWith.value === row.missing.name"
-              :disabled="series.busy.value"
+              :disabled="series.busy.value || sheet.saving.value"
               @click="series.add(row.missing)"
             >
               Toevoegen

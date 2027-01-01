@@ -23,13 +23,13 @@ final class SubItemRowsRequest extends FormRequest
             'rows' => ['required', 'array', 'list', 'min:1', 'max:'.self::MAX_ROWS],
             'rows.*' => ['required', 'array:id,number,code,name,value,diameter,thread,link_id,confirmed'],
             'rows.*.id' => ['nullable', 'uuid', 'distinct'],
-            // Longer than a number may be, so the row itself can say what is wrong.
+            // Wider than the fields may be, so the row itself can say what is wrong.
             'rows.*.number' => ['present', 'nullable', 'string', 'max:255'],
-            'rows.*.code' => ['nullable', 'string', 'max:40'],
+            'rows.*.code' => ['nullable', 'string', 'max:255'],
             'rows.*.name' => ['nullable', 'string', 'max:255'],
             'rows.*.value' => ['nullable', 'string', 'max:255'],
-            'rows.*.diameter' => ['nullable', 'string', 'max:4'],
-            'rows.*.thread' => ['nullable', 'string', 'max:20'],
+            'rows.*.diameter' => ['nullable', 'string', 'max:255'],
+            'rows.*.thread' => ['nullable', 'string', 'max:255'],
             'rows.*.link_id' => ['nullable', 'uuid'],
             'rows.*.confirmed' => ['nullable', 'boolean'],
         ];
