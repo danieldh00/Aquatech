@@ -71,6 +71,12 @@ describe('the drawing', () => {
     expect(names('3/9')).toEqual(['3/9'])
   })
 
+  it('keeps the shown pump when its line is flat at the top of the chart', () => {
+    const flat: PumpCurveSeries = { label: 'vlak', current: true, points: [[0, 50], [5, 50]] }
+    expect(flowGroup([flat])).toEqual([flat])
+    expect(flowGroup([{ label: 'lager', current: false, points: [[0, 40], [5, 20]] }, flat])).toHaveLength(2)
+  })
+
   it('keeps the shown pump readable and names a higher line where it runs off the top', () => {
     const { yTicks, curves, plot } = drawPumpCurves(flowGroup(s4('4/9')), 720, 380)
     expect(yTicks.slice(-1)[0]?.text).toBe('160')

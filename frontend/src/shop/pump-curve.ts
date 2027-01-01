@@ -90,7 +90,7 @@ export function flowGroup(series: PumpCurveSeries[]): PumpCurveSeries[] {
   const shown = highestFlow(series.find(({ current }) => current))
   const group = uniqueCurves(series.filter((curve) => highestFlow(curve) === shown))
   const top = last(headTicks(group)) ?? 0
-  return group.filter(({ points }) => points.some(([, head]) => head < top))
+  return group.filter(({ points, current }) => current || points.some(([, head]) => head < top))
 }
 
 /** The part of a line under the top of the chart; `exit` is the flow where it runs off. */
