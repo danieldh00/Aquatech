@@ -128,7 +128,7 @@ size() { # <MB in the server> <memory/with swap/workers> <database: tables in me
   # Every worker at the memory_limit of PHP plus a full OPcache has to fit, otherwise the kernel stops workers: error 502 for a visitor.
   [[ $(ini memory_limit) && $(ini opcache.memory_consumption) ]] || fail "memory_limit or the OPcache size in php.ini is no number of MB"
   [ $((${2##*/} * $(ini memory_limit) + $(ini opcache.memory_consumption))) -le "${2%%/*}" ] || fail "the workers of $2 do not fit in the memory"
-  # MariaDB itself, 30 connections and their temporary tables took up to 260 MB next to the tables (measured, docs/vps-wordpress-shop.md).
+  # MariaDB itself, 30 connections and their temporary tables took about 155 MB next to the tables (measured, docs/vps-wordpress-shop.md).
   local pool limit; IFS=/ read -r pool limit _ <<<"$3"
   [ $((pool + 300)) -le "$limit" ] || fail "the database of $3 does not fit in its memory"
 }
@@ -194,6 +194,11 @@ echo "ok - the tunnel is only replaced when its settings changed or it does not 
   rm "$page"
 ) || exit 1
 grep -q "^trap '.*; open_after_db; .*' EXIT$" "$TASK" || fail "a run that was cut off opens the shop again"
+# A restore meets a shop with visitors: it may not replace the database on the way.
+for part in activate undo_restore restore_backup restore_archive; do
+  lines="$(sed -n "/^$part() {/,/^}/p" "$TASK" | grep 'dc up ')" || fail "$part starts the shop"
+  if grep -vE -- '--no-deps|--no-recreate' <<<"$lines"; then fail "$part can replace the running database"; fi
+done
 echo "ok - the database gets new settings behind the maintenance page, and goes back when it does not start"
 # WordPress that does not work with the new settings never gets a visitor.
 mkdir -p "$SHOP_DIR/site"

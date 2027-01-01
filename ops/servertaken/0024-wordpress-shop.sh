@@ -402,7 +402,8 @@ activate() { # <database> <image> <mode> <url>
   mv "$SHOP_DIR/nieuw" "$SHOP_DIR/site"
   page_cache
   set_env DB_NAME "$1"; set_env WP_IMAGE "$2"; set_env MODE "$3"; set_env SITE_URL "$4"
-  if ! { dc up -d --force-recreate wordpress wpshop-edge && dc up -d && shop_answers; }; then
+  # Never the database: only replace_db gives it other settings, with the shop closed and a way back.
+  if ! { dc up -d --no-deps --force-recreate wordpress wpshop-edge && dc up -d --no-recreate && shop_answers; }; then
     # The PHP and Apache errors, not the visits.
     dc logs --no-log-prefix --tail 200 wordpress 2>&1 | grep -v '" [1-5][0-9][0-9] ' | tail -n 20 | cut -c1-300 || true
     if [ "$old_site" = 0 ]; then die "de nieuwe shop start niet goed; hij blijft staan om te onderzoeken (zie de regels hierboven)"; fi
@@ -411,7 +412,7 @@ activate() { # <database> <image> <mode> <url>
     mv -f "$SHOP_DIR/.env.vorig" "$ENV_FILE"
     rm -rf "$SHOP_DIR/cache"; page_cache
     restore_files
-    dc up -d --force-recreate wordpress wpshop-edge
+    dc up -d --no-deps --force-recreate wordpress wpshop-edge
     fill_page_cache
     db_sql -e "DROP DATABASE IF EXISTS \`$1\`"
     die "de nieuwe shop start niet goed; de vorige shop draait weer"
@@ -431,7 +432,7 @@ undo_restore() {
   : >"$SHOP_DIR/secrets/installer.json"
   rm -rf "$SHOP_DIR/nieuw" "$SHOP_DIR/uitpakken"
   if [ -n "$NEW_DB" ]; then db_sql -e "DROP DATABASE IF EXISTS \`$NEW_DB\`" || true; fi
-  if [ -d "$SHOP_DIR/site" ]; then dc up -d wordpress || true; fi
+  if [ -d "$SHOP_DIR/site" ]; then dc up -d --no-recreate db wordpress || true; fi
 }
 
 new_database() { # sets NEW_DB
@@ -564,7 +565,7 @@ restore_backup() { # <stamp>
     confirm "De shop wordt vervangen door de testkopie van $1; wijzigingen en bestellingen van daarna verdwijnen uit de shop." ja
   fi
   require_disk "$SHOP_DIR"
-  dc up -d db; wait_db
+  dc up -d --no-recreate db; wait_db
   make_backup
   RESTORING=1; rm -rf "$SHOP_DIR/nieuw" "$SHOP_DIR/uitpakken"; install -d -m 0755 "$SHOP_DIR/uitpakken"
   tar -xzf "$dir/site.tar.gz" -C "$SHOP_DIR/uitpakken"
@@ -624,7 +625,7 @@ restore_archive() { # [--live]
   RESTORING=1; work="$SHOP_DIR/nieuw"; rm -rf "$work"; install -d -m 0755 -o 33 -g 33 "$work"
   install -m 0644 -o 33 -g 33 "$installer" "$work/installer.php"
   repair_installer "$work/installer.php"
-  dc up -d db; wait_db
+  dc up -d --no-recreate db; wait_db
   # The installer in a container that only reaches the database. The archive is read as www-data, so the folder is opened by the mount.
   chmod a+r "$archive"
   run_installer() { # <image> [installer options]
