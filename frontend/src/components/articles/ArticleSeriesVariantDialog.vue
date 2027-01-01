@@ -10,14 +10,17 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL } from './optionValue'
+import { hasMark } from './useSeriesVariants'
 
 /**
- * "Toevoegen" of a variant that only the PDF has (Melding: TAK-0639): the proposed name and option value, like those of the
+ * "Toevoegen" of a variant that only the PDF has, when something about it is not certain (Melding: TAK-0639): the proposed name and option value, like those of the
  * existing sub-articles, to check and change before anything is saved.
  */
 const props = defineProps<{
   /** The variant as the PDF names it. */
   name: string
+  /** Why it may be there already; empty when it does not look like any. */
+  doubt: string
   /** An existing sub-article, to compare with. */
   example: Article['sub_items'][number] | undefined
   /** The option that the value goes in. */
@@ -30,8 +33,6 @@ const emit = defineEmits<{ save: []; close: [] }>()
 const title = defineModel<string>('title', { required: true })
 const value = defineModel<string>('value', { required: true })
 
-/** A part that the PDF does not tell, such as "[230V of 400V?]"; the server refuses it too. */
-const hasMark = (text: string): boolean => /\[[^[\]]*\?\]/.test(text)
 const unfinished = computed(() => hasMark(title.value) || hasMark(value.value))
 const exampleValue = computed(() => {
   const values = props.example?.sub_values ?? {}
@@ -63,6 +64,12 @@ const status = (example: string): string | undefined => (example === '' ? undefi
       tone="warning"
     >
       Er is geen voorstel. Vul de velden zelf in, of laat de PDF opnieuw lezen.
+    </UiAlert>
+    <UiAlert
+      v-else-if="doubt"
+      tone="warning"
+    >
+      Controleer: {{ doubt }}
     </UiAlert>
     <form
       novalidate
