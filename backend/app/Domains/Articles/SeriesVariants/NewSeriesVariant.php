@@ -30,7 +30,9 @@ final class NewSeriesVariant
             $siblings = Article::query()->select(['id', 'name', 'sub_values'])->where('group_id', $locked->id)->orderBy('sub_sort')->get();
             // The name goes in the first option; what the others are is not guessed. An older group has its options only at the variants.
             $option = $locked->options[0]['name'] ?? array_key_first($siblings->first(static fn (Article $sibling): bool => $sibling->sub_values !== [])->sub_values ?? []);
-            $values = $option === null ? [] : [$option => $name];
+            // A value that the main product knows with other capitals keeps that spelling: twice the same value blocks saving it.
+            $known = array_find($locked->options[0]['values'] ?? [], static fn (string $value): bool => mb_strtolower($value) === mb_strtolower($name));
+            $values = $option === null ? [] : [$option => $known ?? $name];
             // "Bronpomp S4" with "S4 8/9" becomes "Bronpomp S4 8/9".
             $rest = array_udiff(explode(' ', $name), explode(' ', $locked->name), static fn (string $a, string $b): int => mb_strtolower($a) <=> mb_strtolower($b));
             $full = trim($locked->name.' '.($rest === [] ? $name : implode(' ', $rest)));
@@ -40,7 +42,7 @@ final class NewSeriesVariant
                 }
             }
             $options = $locked->options;
-            if (isset($options[0]) && ! in_array($name, $options[0]['values'], true)) {
+            if (isset($options[0]) && $known === null) {
                 $options[0]['values'][] = $name;
             }
             $article = $this->items->create($locked, ['code' => self::freeCode($name), 'name' => mb_substr($full, 0, ArticleFields::NAME_MAX), 'sub_values' => $values], $options, $actorId);

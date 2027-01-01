@@ -290,6 +290,18 @@ describe('ArticleSpecifications', () => {
     await second.wrapper.findAll('.spec-read__choices button').find((button) => button.text() === '4GG (hars)')?.trigger('click')
     const after = [subId, otherId].map((id) => (second.wrapper.get(`#spec-${id}-${voltId}`).element as HTMLInputElement).value)
     expect(after).toEqual(['5', '9'])
+    expect(second.wrapper.text()).toContain('2 velden ingevuld. Controleer ze en klik op "Opslaan"')
+    second.wrapper.unmount()
+
+    // Adding a missing variant reads only that one: the choices at the others stay.
+    const newId = '0193a1c2-7d4e-7f00-8a00-0000000a0009'
+    const third = await readWith({ ...data, rows }, [waiting(subId, '4', '5'), waiting(otherId, '8', '9')])
+    stubFetch({ [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals: [proposal(voltId, { article: newId, values: ['7'], text: '7 V' })], model: 'x' }] })
+    await third.wrapper.vm.addRow({ id: newId, code: 'NIEUW-1', name: 'Ebara', label: 'DW 0,55', new: true, values: {} })
+    await flushPromises()
+    expect((third.wrapper.get(`#spec-${newId}-${voltId}`).element as HTMLInputElement).value).toBe('7')
+    expect(third.wrapper.findAll('.spec-source__option')).toHaveLength(4)
+    expect(third.wrapper.text()).toContain('voor alle 2 velden')
   })
 
   it('splits the attributes when a category has very many', async () => {

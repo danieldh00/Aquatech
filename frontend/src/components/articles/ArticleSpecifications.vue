@@ -206,10 +206,13 @@ function filledIn(articleIds: string[]): FilledValues {
 /** Searches the PDFs and photos, or the internet, for the empty cells, a few variants (or attributes of one) at a time; what is filled in stays. With `only` just for those variants. */
 async function readSources(from: 'files' | 'web', only?: string[]): Promise<void> {
   notice.value = null
-  readResult.value = null
+  // Reading only an added variant leaves the choices and remarks at the other variants alone.
+  const before = only === undefined ? null : readResult.value
+  readResult.value = before
   readingFrom.value = from
-  // A value of an earlier reading that is still in its field keeps its source; a remark at an empty field goes.
-  proposals.value = Object.fromEntries(Object.entries(proposals.value).filter(([cell, { status }]) => status === 'found' && (texts.value[cell] ?? '').trim() !== ''))
+  // A value of an earlier reading that is still in its field keeps its source; a remark at an empty field that is read again goes.
+  proposals.value = Object.fromEntries(Object.entries(proposals.value).filter(([cell, { status }]) =>
+    (only !== undefined && !only.includes(cell.split('.')[0] ?? '')) || (status === 'found' && (texts.value[cell] ?? '').trim() !== '')))
   const rows = (grid.value?.rows ?? []).filter((row) => (only === undefined || only.includes(row.id)) && emptyAttributes(row).length > 0)
   const wanted = attributes.value.filter((attribute) => rows.some((row) => emptyAttributes(row).includes(attribute)))
   if (rows.length === 0) {
@@ -224,7 +227,7 @@ async function readSources(from: 'files' | 'web', only?: string[]): Promise<void
       parts.push({ articles: rows.slice(row, row + size).map(({ id }) => id), attributes: wanted.slice(column, column + CELLS_PER_READ).map(({ id }) => id) })
     }
   }
-  const result = { filled: 0, asked: [] as string[], seen: [] as string[], rows: rows.map(({ id }) => id) }
+  const result = { filled: before?.filled ?? 0, asked: [...before?.asked ?? []], seen: [...before?.seen ?? []], rows: [...before?.rows ?? [], ...rows.map(({ id }) => id)] }
   const [ask, busy] = from === 'files' ? [readArticleSpecs, 'Bezig met lezen'] : [lookUpArticleSpecs, 'Bezig met zoeken op internet']
   const ofSeries: SpecProposal[] = []
   await reading.run(async () => {
@@ -327,12 +330,14 @@ const choiceLabels = computed(() => (choices.value.length < 2 ? [] : [...new Set
 
 /** Fills one field, or every field that has this row, with the value of the chosen row. */
 function choose(label: string, only?: SpecProposal): void {
+  let filled = 0
   for (const proposal of only === undefined ? choices.value : [only]) {
     const option = proposal?.options.find((candidate) => candidate.label === label)
     if (proposal === undefined || option === undefined) continue
     const { values, text, quote, converted, doubt } = option
-    propose([{ ...proposal, status: 'found', values, text, quote, converted, doubt, row: label, options: [] }])
+    filled += propose([{ ...proposal, status: 'found', values, text, quote, converted, doubt, row: label, options: [] }])
   }
+  if (readResult.value !== null) readResult.value.filled += filled
 }
 
 /** Says why a field stayed empty when the source did have this attribute for another variant. */

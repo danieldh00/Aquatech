@@ -134,21 +134,14 @@ final class ArticleSpecReading
      */
     public function missingVariants(Article $article): array
     {
-        $unstocked = array_values(SeriesVariant::query()->select(['id', 'name'])->where('group_id', $article->id)->whereNull('article_id')->orderBy('name')->get()
-            ->map(static fn (SeriesVariant $variant): array => ['id' => $variant->id, 'name' => $variant->name])->all());
         if (! $article->is_group || ! ArticleDocument::query()->where('article_id', $article->id)->exists()) {
-            return ['missing' => [], 'unstocked' => $unstocked];
+            return ['missing' => [], 'unstocked' => self::unstocked($article)];
         }
+        $keys = [];
         $targets = [];
-        $existing = [];
-        // An archived variant is in the system too: it is not missing.
-        $rows = array_values(Article::query()->select(['id', 'code', 'name', 'sub_values'])->where('group_id', $article->id)->orderBy('sub_sort')->orderBy('code')->get()
-            ->map(static fn (Article $variant): array => ['id' => $variant->id, 'code' => $variant->code, 'name' => $variant->name, 'label' => implode(' ', array_map('strval', array_values($variant->sub_values)))])->all());
-        foreach ($rows === [] ? [] : $this->targets($article, $rows) as $index => $text) {
-            $key = 'a'.($index + 1);
-            $targets[] = ['key' => $key, 'text' => $text];
-            $fields = json_decode($text, true);
-            $existing[$key] = ['label' => $rows[$index]['label'] ?: $rows[$index]['name'], 'text' => is_array($fields) ? implode(' ', array_filter(Arr::flatten(Arr::except($fields, ['artikelgroep', 'merk'])), 'is_string')) : ''];
+        foreach ($this->existingVariants($article) as $id => $variant) {
+            $keys[$id] = 'a'.(count($keys) + 1);
+            $targets[] = ['key' => $keys[$id], 'text' => $variant['target']];
         }
         $apiKey = $this->apiKey('Lezen');
         $model = $this->settings->string('aiModel');
@@ -157,8 +150,43 @@ final class ArticleSpecReading
         $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets));
         $this->usage->record('varianten_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
         $brand = $article->main_group_id === null ? null : Brand::query()->whereKey($article->main_group_id)->value('name');
+        // Again after the answer, which can take a minute: a variant that was added or marked "Niet voeren" meanwhile is not missing.
+        $unstocked = self::unstocked($article);
+        $existing = [];
+        foreach ($this->existingVariants($article) as $id => $variant) {
+            $existing[$keys[$id] ?? 'n'.count($existing)] = ['label' => $variant['label'], 'text' => $variant['text']];
+        }
 
         return ['missing' => MissingVariants::from($read['answer'], array_column($files, 'name', 'key'), $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : '')), 'unstocked' => $unstocked];
+    }
+
+    /**
+     * @return list<array{id: string, name: string}>
+     */
+    private static function unstocked(Article $article): array
+    {
+        return array_values(SeriesVariant::query()->select(['id', 'name'])->where('group_id', $article->id)->whereNull('article_id')->orderBy('name')->get()
+            ->map(static fn (SeriesVariant $variant): array => ['id' => $variant->id, 'name' => $variant->name])->all());
+    }
+
+    /**
+     * The variants under a main product by id: how the AI sees one (`target`), its name for the user and everything that names it. An
+     * archived one counts too: it is not missing.
+     *
+     * @return array<string, array{target: string, label: string, text: string}>
+     */
+    private function existingVariants(Article $article): array
+    {
+        $rows = array_values(Article::query()->select(['id', 'code', 'name', 'sub_values'])->where('group_id', $article->id)->orderBy('sub_sort')->orderBy('code')->get()
+            ->map(static fn (Article $variant): array => ['id' => $variant->id, 'code' => $variant->code, 'name' => $variant->name, 'label' => implode(' ', array_map('strval', array_values($variant->sub_values)))])->all());
+        $variants = [];
+        foreach ($rows === [] ? [] : $this->targets($article, $rows) as $index => $target) {
+            $fields = json_decode($target, true);
+            $variants[$rows[$index]['id']] = ['target' => $target, 'label' => $rows[$index]['label'] ?: $rows[$index]['name'],
+                'text' => is_array($fields) ? implode(' ', array_filter(Arr::flatten(Arr::except($fields, ['artikelgroep', 'merk'])), 'is_string')) : ''];
+        }
+
+        return $variants;
     }
 
     /**

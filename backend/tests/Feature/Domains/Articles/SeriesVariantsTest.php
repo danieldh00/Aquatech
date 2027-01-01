@@ -37,6 +37,9 @@ final class SeriesVariantsTest extends TestCase
     /** @var array{files: list<array<string, string>>, articles: list<array<string, string>>}|null */
     public ?array $asked = null;
 
+    /** What happens while the AI is busy. */
+    public ?\Closure $meanwhile = null;
+
     /** @param array<string, mixed> $extra */
     private function article(string $code, array $extra = []): Article
     {
@@ -74,6 +77,7 @@ final class SeriesVariantsTest extends TestCase
             public function readVariants(string $apiKey, string $model, array $files, array $articles): array
             {
                 $this->test->asked = ['files' => $files, 'articles' => $articles];
+                ($this->test->meanwhile ?? static fn () => null)();
 
                 return ['answer' => ['variants' => $this->test->answer], 'model' => $model];
             }
@@ -242,6 +246,34 @@ final class SeriesVariantsTest extends TestCase
 
         // @phpstan-ignore argument.type (only the id and the code count here)
         return array_map(static fn (array $row): string => $row['article']['id'], app(ShopPricer::class)->published($rows));
+    }
+
+    public function test_what_is_added_or_not_stocked_during_the_comparison_is_not_missing(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->fakeReader();
+        $group = $this->series();
+        $this->addPdf($group);
+        $this->answer = [self::named('S4 8/9'), self::named('S4 4/14'), self::named('S4 1/22')];
+        $this->meanwhile = function () use ($group): void {
+            $this->postJson("/api/articles/{$group->id}/series-variants", ['name' => 'S4 8/9'])->assertSuccessful();
+            $this->postJson("/api/articles/{$group->id}/unstocked-variants", ['name' => 'S4 4/14'])->assertSuccessful();
+        };
+
+        $this->postJson("/api/articles/{$group->id}/documents/variants")->assertOk()
+            ->assertJsonPath('missing.*.name', ['S4 1/22'])->assertJsonPath('unstocked.*.name', ['S4 4/14']);
+    }
+
+    public function test_a_value_with_other_capitals_is_not_added_to_the_options_twice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $group = $this->series();
+        $group->forceFill(['options' => [['name' => 'Type', 'values' => ['4/9', '8/9 kit']]]])->save();
+
+        $this->postJson("/api/articles/{$group->id}/series-variants", ['name' => '8/9 KIT'])->assertSuccessful();
+
+        $this->assertSame(['4/9', '8/9 kit'], $group->refresh()->options[0]['values'] ?? null);
+        $this->assertSame(['Type' => '8/9 kit'], Article::query()->where('code', 'NIEUW-8-9-KIT')->sole()->sub_values);
     }
 
     public function test_the_request_names_the_variants_that_exist(): void
