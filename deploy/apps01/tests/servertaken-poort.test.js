@@ -241,6 +241,31 @@ test('one run at a time, and a failed run says so', async (t) => {
   assert.deepStrictEqual([run.state, run.exit_code], ['failed', 3]);
 });
 
+test('a run that is prepared but not going yet keeps others out; half a preparation does not', async (t) => {
+  const { ask, ended, inside } = await setUp(t);
+  const runs = inside('var/log/servertaken-poort/runs');
+  const prepared = path.join(runs, '20270101-000000-00000000');
+  fs.mkdirSync(prepared, { recursive: true });
+  const write = (age) => fs.writeFileSync(path.join(prepared, 'run.json'), JSON.stringify({ run: '20270101-000000-00000000', epoch: Date.now() / 1000 - age }));
+  write(0);
+  assert.match((await ask(start)).error, /still going/);
+  write(60); // its process never came
+  fs.mkdirSync(path.join(runs, '20990101-000000-00000000'));
+  const started = await ask(start);
+  assert.strictEqual(started.ok, true, started.error);
+  assert.strictEqual((await ended(started.run)).state, 'done');
+});
+
+test('two starts at the same moment give one run', async (t) => {
+  const { ask, ended, inside } = await setUp(t);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    fs.rmSync(inside('server/done'), { force: true });
+    const runs = (await Promise.all([ask(start), ask(start), ask(start)])).filter((answer) => answer.run);
+    assert.strictEqual(runs.length, 1);
+    assert.strictEqual((await ended(runs[0].run)).state, 'done');
+  }
+});
+
 test('the owner can close the gate on the host', async (t) => {
   const { ask, gate } = await setUp(t);
   await gate(['uit']);

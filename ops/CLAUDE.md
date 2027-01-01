@@ -8,7 +8,8 @@ The old app is gone (Melding: TAK-0201); its compose project on apps01 (`/opt/ap
 
 - **No hostnames, IP addresses, tokens or secrets** in this folder: the repo is public (private per ADR 0159 is accepted but on hold; the rule stays either way). Use placeholders
   (`<host>`). Everything that differs per server lives in `<stackmap>/.env` and `<stackmap>/secrets/` on the server.
-- Claude never runs commands on the server. Server work = a numbered, idempotent server task
+- Claude never runs commands on the server itself; open server tasks of apps01 only through the connector `servertaken`, once it is installed
+  (ADR 0197). Server work = a numbered, idempotent server task
   `servertaken/NNNN-name.sh` (four digits, header with Doel/Gebruik/Vereist/Idempotent/Terugdraaien), a line in the
   table of `README.md`, a test in `servertaken/tests/` (mocked `docker`) and a numbered task in the fixed command that the
   admin runs (skill `/servertaak-toevoegen`).

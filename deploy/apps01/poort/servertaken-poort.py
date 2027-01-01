@@ -277,7 +277,7 @@ def run_state(run_id):
 
 def all_runs():
     try:
-        return sorted((name for name in os.listdir(RUNS_DIR) if RUN_ID.match(name)), reverse=True)
+        return sorted((name for name in os.listdir(RUNS_DIR) if RUN_ID.match(name) and os.path.exists(f"{RUNS_DIR}/{name}/run.json")), reverse=True)
     except FileNotFoundError:
         return []
 
@@ -389,11 +389,16 @@ def do_start(request):
         raise Refused("approved_tasks must be a list of task ids")
     owner_said = text_field(request, "owner_said", required=bool(approved))
     wanted = chosen_commit(request)
-    newest_run = next(iter(all_runs()), None)  # may be between its preparation and its own lock
-    held = None if newest_run and run_state(newest_run)["state"] == "running" else lock(2)
+    still_going = "a run is still going; read it with list_runs and wait until it has ended"
+    held = lock(0.5)  # somebody who reads the state holds it for a moment
     if held is None:
-        raise Refused("a run is still going; read it with list_runs and wait until it has ended")
+        raise Refused(still_going)
     try:
+        # A run that was just prepared and whose own process does not hold the lock yet. Not run_state(): that tries the lock itself.
+        for newest_run in all_runs()[:1]:
+            prepared = read_json(f"{RUNS_DIR}/{newest_run}/run.json", {}).get("epoch", 0)
+            if not os.path.exists(f"{RUNS_DIR}/{newest_run}/result.json") and time.time() - prepared < 30:
+                raise Refused(still_going)
         commits = Commits(name, project)  # under the lock, so no other start can change the last commit in between
         sha = commits.choose(wanted)
         tasks, need_yes = pending_tasks(project, sha)
