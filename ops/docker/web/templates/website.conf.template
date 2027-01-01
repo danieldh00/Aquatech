@@ -31,9 +31,9 @@ server {
     root /srv/website;
     limit_conn_status 429;
     absolute_redirect off;
-    # On a volume: /tmp is memory of this container.
-    client_body_temp_path /srv/kept/upload;
-    fastcgi_temp_path /srv/kept/answer;
+    # On a volume (website-kept.envsh): /tmp is memory of this container.
+    client_body_temp_path ${WEBSITE_KEPT}/upload;
+    fastcgi_temp_path ${WEBSITE_KEPT}/answer;
     fastcgi_max_temp_file_size 16m;
     client_body_timeout 30s;
     # Pages carry all their data in the HTML, more than the default buffers hold.
@@ -56,7 +56,7 @@ server {
 
     # The built files of earlier releases (website-files.sh).
     location @earlier {
-        root /srv/kept;
+        root ${WEBSITE_KEPT};
         try_files $uri =404;
         add_header Cache-Control 'public, max-age=31536000, immutable';
         add_header X-Robots-Tag $website_robots always;

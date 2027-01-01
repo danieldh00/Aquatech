@@ -3,8 +3,9 @@
 # that version, so those stay for 30 days on the volume /srv/kept (ADR 0196).
 set -eu
 
+# Without the volume there is only memory to keep them in (website-kept.envsh).
+[ "$WEBSITE_KEPT" = /srv/kept ] || exit 0
 kept=/srv/kept/build
-mkdir -p "$kept" /srv/kept/upload /srv/kept/answer
 cd /srv/website/build
 find . -type f | while read -r file; do
   mkdir -p "$kept/$(dirname "$file")"
