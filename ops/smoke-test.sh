@@ -15,7 +15,7 @@ set -euo pipefail
 [ $# -eq 2 ] || { echo "gebruik: ops/smoke-test.sh <app-image> <web-image>" >&2; exit 2; }
 APP_IMAGE="$1" WEB_IMAGE="$2"
 OPS="$(cd "$(dirname "$0")" && pwd)"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" OLD_WEB="hub-smoke-$$-old-web"
 export STACK_NAME="hub-smoke-$$" APP_IMAGE WEB_IMAGE SECRETS_DIR="$WORK/secrets"
 export APP_URL=http://localhost APP_DOMAIN=localhost DB_DATABASE=aquatech DB_SCHEMA=hub WEBSITE_HOSTS='website.test www.website.test'
 
@@ -32,6 +32,7 @@ cleanup() {
   status=$?
   if [ $status -ne 0 ]; then compose logs --no-color --tail=80 || true; fi
   if [ -n "${SWITCH_PID:-}" ]; then kill "$SWITCH_PID" 2>/dev/null || true; wait "$SWITCH_PID" 2>/dev/null || true; fi
+  docker rm -f "$OLD_WEB" >/dev/null 2>&1 || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$WORK"
   exit $status
@@ -67,6 +68,14 @@ ok "allowlist: egress.conf and the aliases of uitgang match, and cover every hos
 # Next to the checks below, because both take minutes and hardly any CPU.
 ( env -u STACK_NAME -u SECRETS_DIR -u APP_URL -u APP_DOMAIN -u DB_DATABASE -u DB_SCHEMA -u APP_IMAGE -u WEB_IMAGE \
     bash "$OPS/switch-test.sh" "$1" "$2" >"$WORK/switch.log" 2>&1 ) & SWITCH_PID=$!
+
+# A server gets a new image before its server files (compose.yaml), which only follow with a server task. So web must also start with just
+# the settings it always had: without the volume and the names of the website (Melding: TAK-0637).
+docker run -d --name "$OLD_WEB" --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp \
+  --tmpfs /etc/nginx/conf.d:uid=101,gid=101 -e APP_UPSTREAM=hub-php-a:9000 "$WEB_IMAGE" >/dev/null
+for _ in $(seq 1 20); do old_web="$(docker exec "$OLD_WEB" wget -qO- http://127.0.0.1:8080/app/ 2>/dev/null || true)"; [ -z "$old_web" ] || break; sleep 1; done
+grep -q '<div id="app"' <<<"$old_web" || { docker logs "$OLD_WEB" >&2; fail "web does not start with the server files of before the website"; }
+ok "web also starts with older server files (no volume for the website)"
 
 compose up -d --wait --wait-timeout 180
 ok "stack is up and healthy (migrate done, app, queue, scheduler, ssr, web, hub-edge)"
