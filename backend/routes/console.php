@@ -2,6 +2,7 @@
 
 use App\Domains\AiConnector\OAuthGrant;
 use App\Domains\Articles\Bulk\ArticleCostChanges;
+use App\Domains\Articles\Media\PendingDocuments;
 use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\Jobs\CheckDriveJob;
@@ -220,6 +221,12 @@ Schedule::call(fn () => app(Modules::class)->isOn('bestelvoorstellen-automatisch
 // catches what that missed, such as an order that was cancelled in another way.
 Schedule::call(fn () => app(PhaseOut::class)->settle())
     ->everyFifteenMinutes()->name('artikelen-uitlopend')->withoutOverlapping(10);
+
+// PDFs from before they were visible by default, once (Melding: TAK-0644); with an empty list this is one short query.
+Schedule::call(function (): void {
+    app(PendingDocuments::class)->publish();
+})
+    ->everyMinute()->name('artikel-pdfs-zichtbaar')->withoutOverlapping(10);
 
 // Push notifications (Melding: TAK-0146): new items of "Aandacht nodig" (purchasing) go to the phones every 5 minutes.
 Schedule::call(fn () => app(AttentionPush::class)->run())
