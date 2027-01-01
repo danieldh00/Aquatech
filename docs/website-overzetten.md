@@ -13,6 +13,8 @@ Host task 047 in the fixed command takes over the test site. Then switch its add
 ## Live (VPS)
 1. `sudo STACK=hub-prod aquatech-servertaken taak 0031`. Takes over content, images, settings, keys and all figures, shows the website from
    the Hub as well, and compares every page of the sitemap. Visitors stay at the old containers. Any difference: not switching.
+   Then once `sudo STACK=hub-prod aquatech-servertaken taak 0031 --aanvragen`: with the whole history in, the round of step 4 is short. A long
+   round after the switch would keep a visitor who sends the contact form waiting.
 2. Cloudflare, within minutes of step 1 (what visitors do in between only counts at the old site): note the old values, add
    `aquatechservice.nl` and `www.aquatechservice.nl` with `http://hub-web:8080` to the tunnel of hub-prod, and point both DNS records to that tunnel.
    Way back: the old DNS records; the old containers still run.

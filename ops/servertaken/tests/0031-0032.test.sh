@@ -35,7 +35,7 @@ case "$all" in
   "exec edge "*) cat "$FAKE_STATE/new" ;;
   *exporteren*) printf 'kop\ngeheime rij\nstaart\n'; [ ! -e "$FAKE_STATE/export-fails" ] || exit 1 ;;
   *inlezen*) lines="$(cat)"; wc -l <<<"$lines" >"$FAKE_STATE/received"; [ ! -e "$FAKE_STATE/import-fails" ] || exit 1 ;;
-  "compose -p aquatechservice-site down"*) touch "$FAKE_STATE/stopped" ;;
+  "compose -p aquatechservice-site down"*) touch "$FAKE_STATE/stopped"; [ ! -e "$FAKE_STATE/down-fails" ] || exit 1 ;;
   "volume ls"*) echo site_db ;; "network ls"*) echo site_edge ;; "image ls"*) echo "${@: -1}:1" ;;
 esac
 SH
@@ -107,6 +107,11 @@ YES=1 clean --stoppen || fail "stop"
 grep 'site down' "$FAKE_STATE/calls" | grep -qE -- '-v|--volumes' && fail "the data stays"
 [ -d "$SITE_DIR" ] || fail "the folder stays"
 YES=1 clean --stoppen || fail "again"; called 0008 && fail "a second time does nothing"
+# Broken off after the containers went: the next run only finishes the stopping. Started again: everything from the start.
+rm "$FAKE_STATE/stopped"; echo 2026-01-01 >"$SITE_DIR/.gestopt"; touch "$FAKE_STATE/down-fails"; if YES=1 clean --stoppen; then fail "down fails"; fi
+called 0008 || fail "a website that runs again gives its last requests again"; [ ! -e "$SITE_DIR/.gestopt" ] || fail "the 30 days start again"
+rm "$FAKE_STATE/down-fails"; YES=1 clean --stoppen || fail "finishes what broke off"; called 0008 && fail "the back-up was made already"
+called 'site down' && [ "$(cat "$SITE_DIR/.gestopt")" = "$(date -u +%F)" ] && [ ! -e "$SITE_DIR/.stoppen-bezig" ] || fail "stopped after all"
 pass "stops the old containers only after the switch, the last requests and a back-up"
 
 if YES=1 clean --verwijderen; then fail "too early"; fi; grep -q 'kan vanaf' "$WORK/out" || fail "says when"

@@ -83,6 +83,18 @@ final class WebsiteInquiriesImportTest extends TestCase
         $this->assertSame([0, 0], [Inquiry::query()->count(), DB::table('inquiry_numbers')->count()]);
     }
 
+    public function test_an_error_of_the_database_does_not_show_what_a_visitor_typed(): void
+    {
+        try {
+            $this->import(self::lines([self::row('a-1', ['campaign' => str_repeat('x', 101)])]));
+            $this->fail('Not refused');
+        } catch (WebsiteRefused $refused) {
+            $this->assertSame('De database weigert een aanvraag (fout 22001). Er is niets overgenomen.', $refused->getMessage());
+            $this->assertNull($refused->getPrevious());
+        }
+        $this->assertSame(0, Inquiry::query()->count());
+    }
+
     /**
      * @param  array<string, mixed>  $changes
      * @return array<string, mixed>

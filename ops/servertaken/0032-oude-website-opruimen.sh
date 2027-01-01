@@ -32,6 +32,8 @@ if [ ! -d "$SITE_DIR" ]; then log "de oude website staat niet (meer) op deze ser
 
 KEEP_DAYS=30
 STOPPED="$SITE_DIR/.gestopt"
+# The last requests and the back-up are done; from here on only stopping is left, also when that breaks off halfway.
+SAVED="$SITE_DIR/.stoppen-bezig"
 UNITS=(aquatechservice-site.timer aquatechservice-site-backup.timer aquatechservice-site-request.path)
 
 confirm() { # <question> <word>
@@ -54,14 +56,19 @@ done
 if [ "$MODE" = --stoppen ]; then
   if [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$SITE_PROJECT")" ] && [ -f "$STOPPED" ]; then log "de oude containers zijn al weg sinds $(cat "$STOPPED")"; exit 0; fi
   confirm "De oude containers van de website stoppen? De gegevens blijven nog $KEEP_DAYS dagen staan." stoppen
-  log "laatste aanvragen van de oude website overnemen"
-  bash "$(dirname "$0")/0031-website-overnemen.sh" "$STACK" --aanvragen
-  log "laatste back-up van de oude website"
-  bash "$SITE_DIR/repo/vps/scripts/0008-nieuwe-site-bijwerken.sh" --backup || die "de laatste back-up is mislukt; er is niets gestopt"
+  # A website that runs (again) can have new requests, and its 30 days start again.
+  if [ -n "$(site_container app)" ] && [ -n "$(site_container web)" ]; then rm -f "$SAVED" "$STOPPED"; fi
+  if [ ! -f "$SAVED" ]; then
+    log "laatste aanvragen van de oude website overnemen"
+    bash "$(dirname "$0")/0031-website-overnemen.sh" "$STACK" --aanvragen
+    log "laatste back-up van de oude website"
+    bash "$SITE_DIR/repo/vps/scripts/0008-nieuwe-site-bijwerken.sh" --backup || die "de laatste back-up is mislukt; er is niets gestopt"
+    : >"$SAVED"
+  fi
   # First the timers, or the next round starts everything again.
   systemctl disable --now "${UNITS[@]}" >/dev/null 2>&1 || die "de timers van de oude website konden niet uit; er is niets gestopt"
   docker compose -p "$SITE_PROJECT" down --remove-orphans || die "niet alle oude containers zijn gestopt; draai deze taak opnieuw"
-  date -u +%F >"$STOPPED"
+  date -u +%F >"$STOPPED"; rm -f "$SAVED"
   log "klaar: de oude containers zijn weg. De gegevens staan nog in $SITE_DIR en in de volumes; opruimen kan vanaf $(date -u -d "+$KEEP_DAYS days" +%F) met --verwijderen"
   exit 0
 fi

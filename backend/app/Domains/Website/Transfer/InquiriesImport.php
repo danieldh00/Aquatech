@@ -8,6 +8,7 @@ use App\Domains\Inquiries\Inquiry;
 use App\Domains\Inquiries\InquiryPhoto;
 use App\Domains\Inquiries\VisitorText;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use JsonException;
 
@@ -42,43 +43,55 @@ final class InquiriesImport
      */
     public function read(iterable $lines): array
     {
-        return DB::transaction(function () use ($lines): array {
-            $result = ['added' => 0, 'known' => 0, 'photos' => 0, 'lost' => 0];
-            $sums = [];
-            $started = false;
-            $tail = null;
-            foreach ($lines as $line) {
-                if (trim($line) === '') {
-                    continue;
-                }
-                $entry = self::decode($line);
-                if ($tail !== null) {
-                    throw self::damaged();
-                }
-                if (! $started) {
-                    if (($entry['format'] ?? null) !== self::FORMAT || ($entry['site'] ?? null) !== Inquiry::SERVICE || ($entry['kind'] ?? null) !== 'aanvragen') {
-                        throw new WebsiteRefused('Dit zijn geen aanvragen van de website, of de website heeft een andere versie. Er is niets overgenomen.');
-                    }
-                    $started = true;
-                } elseif (isset($entry['count'], $entry['sum'])) {
-                    $tail = $entry;
-                } else {
-                    $row = $entry['request'] ?? null;
-                    if (! is_array($row) || array_keys($row) !== self::FIELDS) {
-                        throw new WebsiteRefused('De website stuurt iets wat deze Hub niet kent. Werk allebei bij en probeer het opnieuw. Er is niets overgenomen.');
-                    }
-                    $sums[] = hash('sha256', json_encode($row, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-                    $this->keep($row, $entry['content'] ?? null, $result);
-                }
-            }
-            // The tail is missing when the other side stopped halfway.
-            if ($tail === null || $tail['count'] !== count($sums) || $tail['sum'] !== WebsiteImport::sum($sums)) {
-                throw new WebsiteRefused('De aanvragen van de website zijn niet compleet. Er is niets overgenomen.');
-            }
-            $this->audit->record('website.inquiries_imported', null, $result);
+        try {
+            return DB::transaction(fn (): array => $this->readAll($lines));
+        } catch (QueryException $error) {
+            // Its message holds what the visitor typed, so that does not go on.
+            throw new WebsiteRefused("De database weigert een aanvraag (fout {$error->getCode()}). Er is niets overgenomen.");
+        }
+    }
 
-            return $result;
-        });
+    /**
+     * @param  iterable<string>  $lines
+     * @return array{added: int, known: int, photos: int, lost: int}
+     */
+    private function readAll(iterable $lines): array
+    {
+        $result = ['added' => 0, 'known' => 0, 'photos' => 0, 'lost' => 0];
+        $sums = [];
+        $started = false;
+        $tail = null;
+        foreach ($lines as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+            $entry = self::decode($line);
+            if ($tail !== null) {
+                throw self::damaged();
+            }
+            if (! $started) {
+                if (($entry['format'] ?? null) !== self::FORMAT || ($entry['site'] ?? null) !== Inquiry::SERVICE || ($entry['kind'] ?? null) !== 'aanvragen') {
+                    throw new WebsiteRefused('Dit zijn geen aanvragen van de website, of de website heeft een andere versie. Er is niets overgenomen.');
+                }
+                $started = true;
+            } elseif (isset($entry['count'], $entry['sum'])) {
+                $tail = $entry;
+            } else {
+                $row = $entry['request'] ?? null;
+                if (! is_array($row) || array_keys($row) !== self::FIELDS) {
+                    throw new WebsiteRefused('De website stuurt iets wat deze Hub niet kent. Werk allebei bij en probeer het opnieuw. Er is niets overgenomen.');
+                }
+                $sums[] = hash('sha256', json_encode($row, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+                $this->keep($row, $entry['content'] ?? null, $result);
+            }
+        }
+        // The tail is missing when the other side stopped halfway.
+        if ($tail === null || $tail['count'] !== count($sums) || $tail['sum'] !== WebsiteImport::sum($sums)) {
+            throw new WebsiteRefused('De aanvragen van de website zijn niet compleet. Er is niets overgenomen.');
+        }
+        $this->audit->record('website.inquiries_imported', null, $result);
+
+        return $result;
     }
 
     /**
