@@ -74,13 +74,14 @@ class WebsitePagesTest extends TestCase
         $addresses = array_map(html_entity_decode(...), $matches[1]);
         $this->assertGreaterThan(100, count($addresses));
         foreach ($matches[0] as $location) {
-            // OldAddressTest has the others.
-            if (! str_contains($location, '/hvtberegening/')) {
+            // OldAddressTest has the others, and /login goes to the Hub, which is not for search engines.
+            if (! str_contains($location, '/hvtberegening/') && ! str_contains($location, '/login<')) {
                 $this->assertStringContainsStringIgnoringCase($location, $new);
             }
         }
         $this->assertStringNotContainsString('hvtberegening', $new);
-        $this->assertGreaterThanOrEqual(count($matches[0]), substr_count($new, '<loc>'));
+        $this->assertStringNotContainsString('/login<', $new);
+        $this->assertGreaterThanOrEqual(count($matches[0]) - 1, substr_count($new, '<loc>'));
 
         $broken = [];
         foreach ($addresses as $address) {

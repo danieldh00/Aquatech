@@ -24,7 +24,7 @@ retyping something, and the old containers gone. The website uses the same stack
    takes the hash of every image. The checksum per table must be the one of the website, otherwise nothing changes. It can be run again and
    then replaces everything, so it can be tried as often as needed before the switch.
 5. **What does not come along:** the accounts of the website's admin (people sign in to the Hub), its link to the Hub and its own update
-   settings. What visitors asked goes to Aanvragen, in a step of its own.
+   settings. What visitors asked goes to Aanvragen, in a step of its own: each request once, by its key, so it can run again after the switch.
 6. **One page builder** for shop and website, not tied to the module Webshop, with the blocks each part may use.
 7. **The old containers go last**: after a checked take-over, a back-up and the owner's approval, because it cannot be undone.
 
