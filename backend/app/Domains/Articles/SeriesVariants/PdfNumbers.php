@@ -5,8 +5,8 @@ namespace App\Domains\Articles\SeriesVariants;
 use App\Domains\Articles\SubItems\ManufacturerNumber;
 
 /**
- * The manufacturer numbers that the AI found in the PDFs of a main product (Melding: TAK-0643). They are only used to warn
- * at a number that stands at the wrong variant; nothing is filled in or stored by itself.
+ * The manufacturer numbers that the AI found in the PDFs of a main product (Melding: TAK-0643). They warn at a
+ * number that stands at the wrong variant, and "Toevoegen" at a missing variant proposes its number; nothing is stored by itself.
  *
  * @phpstan-type PdfNumber array{number: string, name: string, article: string|null}
  */
@@ -27,19 +27,43 @@ final class PdfNumbers
             $field = static fn (string $name): string => is_array($row) && is_scalar($row[$name] ?? null) ? trim((string) $row[$name]) : '';
             $key = ManufacturerNumber::key($field('number'));
             // The number has to stand in the quoted line, so an invented one does not count.
-            if ($key === '' || $field('name') === '' || ! isset($files[$field('source')]) || ! str_contains(self::plain($field('quote')), self::plain($field('number')))) {
+            if ($key === '' || $field('name') === '' || ! isset($files[$field('source')]) || mb_strlen($field('number')) > ManufacturerNumber::MAX || ! self::stands($field('number'), $field('quote'))) {
                 continue;
             }
             $number = ['number' => ManufacturerNumber::clean($field('number')), 'name' => mb_substr($field('name'), 0, SeriesVariant::MAX_NAME), 'article' => $articles[$field('article')] ?? null];
             // The same number at two variants proves nothing about either of them.
-            $found[$key] = ! array_key_exists($key, $found) || $found[$key] === $number ? $number : null;
+            if (! array_key_exists($key, $found)) {
+                $found[$key] = $number;
+            } elseif ($found[$key] !== null && ! self::sameVariant($found[$key], $number)) {
+                $found[$key] = null;
+            }
         }
 
         return array_slice(array_values(array_filter($found)), 0, self::MAX);
     }
 
-    private static function plain(string $text): string
+    /** Whether the whole number stands in the line, with or without spaces in it: "6014" does not stand in "60141234". */
+    private static function stands(string $number, string $line): bool
     {
-        return mb_strtoupper((string) preg_replace('/\s/u', '', $text));
+        $characters = mb_str_split((string) preg_replace('/\s/u', '', $number));
+        $pattern = implode('\s*', array_map(static fn (string $character): string => preg_quote($character, '/'), $characters));
+
+        return preg_match('/(?<![\p{L}\p{N}])'.$pattern.'(?![\p{L}\p{N}])/iu', $line) === 1;
+    }
+
+    /**
+     * Two PDFs may write one type in two ways, so the article decides when both have one.
+     *
+     * @param  PdfNumber  $one
+     * @param  PdfNumber  $other
+     */
+    private static function sameVariant(array $one, array $other): bool
+    {
+        if ($one['article'] !== null && $other['article'] !== null) {
+            return $one['article'] === $other['article'];
+        }
+        $plain = static fn (string $name): string => (string) preg_replace('/[^a-z0-9\/]+/', '', mb_strtolower($name));
+
+        return $plain($one['name']) === $plain($other['name']);
     }
 }

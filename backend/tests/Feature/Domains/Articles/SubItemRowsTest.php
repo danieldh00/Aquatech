@@ -166,6 +166,7 @@ final class SubItemRowsTest extends TestCase
     {
         $rows = [self::newRow('8001', str_repeat('A', 60), '5/1'), self::newRow('8002', 'N2', '5/2', ['diameter' => '20 mm wijd', 'thread' => str_repeat('1', 30)])];
         $answers = $this->postJson("/api/articles/{$this->group->id}/sub-items/check", ['rows' => $rows])->assertOk()->json('rows');
+        // This main product has no kind, so diameter and thread do not count.
         $this->assertSame(['refuse', 'create'], array_column($answers, 'action'));
     }
 

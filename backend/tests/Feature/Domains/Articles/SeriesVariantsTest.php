@@ -125,6 +125,8 @@ final class SeriesVariantsTest extends TestCase
             $number('6014 1234', '4/9', 'a1'), $number('60141235', '8/15', 'a2'), $number('60141236', '8/9'),
             // Invented, and one number at two variants.
             $number('999', '8/20'), $number('77', '4/9', 'a1', '77'), $number('077', '8/15', 'a2', '077'),
+            // Written in another way for the same article, cut off, and too long to be stored.
+            $number('60141234', 'S4 4/9', 'a1', '60141234'), $number('6014', '8/9', '', '8/9 60149999'), $number(str_repeat('1', 61), '8/9', '', str_repeat('1', 61)),
         ];
         $first = Article::query()->where('code', 'QS4-9')->value('id');
         $second = Article::query()->where('code', 'QS4-15')->value('id');

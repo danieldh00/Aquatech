@@ -92,7 +92,7 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader, PumpCurveRe
         .'like (de sleutel van de variant uit de lijst waar hij veel op lijkt en die misschien dezelfde is, anders leeg), '
         .'certainty ("zeker" of "twijfel") en reason (bij twijfel kort waarom, in het Nederlands, anders leeg). '
         .'Geef daarnaast in numbers het artikelnummer of bestelnummer van de fabrikant per uitvoering van deze serie, ook van de uitvoeringen die al in de lijst staan: '
-        .'number (letterlijk zoals in het document), name (de typenaam in het document), article (de sleutel van dezelfde uitvoering in de lijst, leeg als die er niet in staat of als je twijfelt), source en quote (de regel met het nummer, letterlijk). '
+        .'number (letterlijk zoals in het document), name (de typenaam in het document), article (de sleutel van dezelfde uitvoering in de lijst, leeg als die er niet in staat of als je twijfelt), source en quote (alleen het stuk van de regel met het nummer, letterlijk en zo kort mogelijk). '
         .'Staan er geen artikelnummers in het document, laat numbers dan leeg. Een typenummer is geen artikelnummer.';
 
     /**
