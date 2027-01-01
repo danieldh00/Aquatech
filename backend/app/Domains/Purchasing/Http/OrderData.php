@@ -47,8 +47,8 @@ final class OrderData
             'origin' => $order->origin,
             'supplier' => ['id' => $order->supplier_id, 'name' => $supplierNames[$order->supplier_id] ?? ''],
             'expected_on' => $order->expected_on?->format('Y-m-d'),
-            // How far the parcels are (Melding: TAK-0659); null without parcels. Load `parcels` first.
-            'tracking' => ParcelSummary::of($order->parcels),
+            // How far the parcels are (Melding: TAK-0659); null without parcels and once the order is closed. Load `parcels` first.
+            'tracking' => in_array($order->status, [PurchaseOrder::ORDERED, PurchaseOrder::PARTLY_RECEIVED], true) ? ParcelSummary::of($order->parcels) : null,
             'supplier_reference' => $order->supplier_reference,
             'created_at' => $order->created_at?->toIso8601String(),
             'ordered_at' => $order->ordered_at?->toIso8601String(),

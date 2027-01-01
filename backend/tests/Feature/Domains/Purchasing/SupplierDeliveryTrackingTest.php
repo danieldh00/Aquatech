@@ -472,6 +472,34 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $this->assertSame(['storing', 'storing'], Parcel::query()->pluck('error')->all());
     }
 
+    public function test_a_number_that_always_gives_an_error_does_not_hold_up_the_others(): void
+    {
+        Queue::fake();
+        $order = $this->ordered();
+        $this->parcel($order, ['link' => self::JVGL]);
+        $healthy = $this->parcel($order, ['number' => 'JVGL0612345600000002']);
+        Http::fake([DhlEcommerceClient::URL.'?key=JVGL0612345600000001' => Http::response('', 500), DhlEcommerceClient::URL.'*' => Http::response([['events' => [], 'deliveredAt' => '2027-01-04T09:00:00+01:00']])]);
+        app(ParcelTracking::class)->round();
+        app(ParcelTracking::class)->round();
+        $this->assertSame('bezorgd', $healthy->refresh()->status);
+    }
+
+    public function test_dhl_data_also_goes_when_staff_closed_the_delivery_before_dhl_did(): void
+    {
+        Queue::fake();
+        $order = $this->ordered();
+        $byHand = $this->parcel($order, ['link' => self::DHL, 'status' => 'bezorgd']);
+        $closed = $this->parcel($received = $this->ordered(), ['number' => 'JD014600006281230705', 'carrier' => 'dhl']);
+        $netherlands = $this->parcel($received, ['link' => self::JVGL]);
+        $received->forceFill(['status' => PurchaseOrder::RECEIVED, 'closed_at' => now()])->save();
+        $this->travel(29)->days();
+        app(ParcelTracking::class)->round();
+        $this->assertNotSame('', $byHand->refresh()->number);
+        $this->travel(2)->days();
+        app(ParcelTracking::class)->round();
+        $this->assertSame(['', '', 'JVGL0612345600000001'], [$byHand->refresh()->number, $closed->refresh()->number, $netherlands->refresh()->number]);
+    }
+
     // Every purchase order (TAK-0659).
 
     public function test_an_order_for_our_own_stock_has_parcels_and_the_link_of_the_supplier(): void
@@ -587,6 +615,10 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $send('jvgl 0612 3456 0000 0001')->assertOk();
         $this->assertSame([self::DHL => 'JD014600006281230704', $link => 'JVGL0612345600000001'], Parcel::query()->pluck('number', 'url')->all());
         $this->assertSame('dhl-nl', Parcel::query()->where('url', $link)->sole()->carrier);
+        // The same link with another number is another parcel, the same number again is not.
+        $send('JVGL0612345600000002')->assertOk();
+        $send('JVGL0612345600000002')->assertOk();
+        $this->assertSame(3, Parcel::query()->count());
     }
 
     public function test_sending_has_a_limit_per_visitor_and_per_order(): void

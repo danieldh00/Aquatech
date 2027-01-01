@@ -26,7 +26,8 @@ final class DhlKeyController
         $actor = $request->user();
         $audit->record('dhl_tracking.updated', $actor->id, ['key_set' => $key !== '']);
         if ($key !== '') {
-            FollowParcelsJob::dispatch();
+            // The screen tests the key right away, and DHL takes one question per five seconds.
+            FollowParcelsJob::dispatch()->delay(60);
         }
 
         return $this->view();

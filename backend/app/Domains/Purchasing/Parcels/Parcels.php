@@ -65,7 +65,8 @@ final class Parcels
     }
 
     /**
-     * Adds the links of the supplier. A link that is there already is skipped, so sending twice does nothing. The answer
+     * Adds the parcels of the supplier. The number decides: one that is there already is skipped, so sending twice does nothing,
+     * and two parcels can share one general link. The answer
      * never tells what was there.
      *
      * @param  list<array{url: string, number: string, carrier: string}>  $parcels  checked by SupplierTrackingRequest
@@ -79,15 +80,17 @@ final class Parcels
             $urls = [];
             $numbers = [];
             foreach ($existing as $known) {
-                $urls[$known->url] = true;
-                $numbers[$known->number] = true;
+                if ($known->number === '') {
+                    $urls[$known->url] = true;
+                } else {
+                    $numbers[$known->number] = true;
+                }
             }
             $new = [];
             foreach ($parcels as $parcel) {
                 if (isset($urls[$parcel['url']]) || isset($numbers[$parcel['number']])) {
                     continue;
                 }
-                $urls[$parcel['url']] = true;
                 $numbers[$parcel['number']] = true;
                 $new[] = $parcel;
             }

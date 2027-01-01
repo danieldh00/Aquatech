@@ -47,6 +47,10 @@ final class ParcelTracking
                 if ($error->reason !== CarrierError::KEY) {
                     Log::warning('Parcel tracking stopped', ['api' => $api, 'reason' => $error->reason, 'error' => $error->getMessage()]);
                 }
+                if ($error->reason === CarrierError::DOWN) {
+                    // To the back of the queue: an error about this one number must not hold up the others every round.
+                    Parcel::query()->whereKey($parcel->id)->update(['checked_at' => now()]);
+                }
                 $this->open($api)->when($error->reason !== CarrierError::KEY, static fn (Builder $query): Builder => $query->whereNull('registered_at'))->update(['error' => $error->reason]);
 
                 return;
@@ -107,10 +111,18 @@ final class ParcelTracking
         $parcel->save();
     }
 
-    /** DHL asks to delete its tracking data, the number included, 30 days after the delivery. That it arrived stays. */
+    /**
+     * DHL asks to delete its tracking data, the number included, 30 days after the delivery. That it arrived stays. Delivered
+     * is what DHL says, what staff set by hand, or an order that is closed: from then on nobody asks DHL any more.
+     */
     private function forget(): void
     {
-        Parcel::query()->whereIn('carrier', Carriers::of(Carriers::DHL_UNIFIED))->where('status', Parcel::DELIVERED)->where('status_at', '<', now()->subDays(DhlUnifiedClient::KEEP_DAYS))->where('number', '!=', '')
+        $before = now()->subDays(DhlUnifiedClient::KEEP_DAYS);
+        Parcel::query()->whereIn('carrier', Carriers::of(Carriers::DHL_UNIFIED))->where('number', '!=', '')
+            ->where(static fn (Builder $either): Builder => $either
+                ->where(static fn (Builder $query): Builder => $query->where('status', Parcel::DELIVERED)->where('status_at', '<', $before))
+                ->orWhere(static fn (Builder $query): Builder => $query->where('manual_status', Parcel::DELIVERED)->where('manual_at', '<', $before))
+                ->orWhereIn('order_id', PurchaseOrder::query()->select('id')->where('closed_at', '<', $before)))
             ->update(['number' => '', 'url' => '', 'detail' => '', 'expected_on' => null, 'expected_from' => '', 'expected_to' => '', 'updated_at' => now()]);
     }
 }
