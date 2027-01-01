@@ -48,6 +48,7 @@ final class RouteRightsTest extends TestCase
         'POST api/quotes/article-facts', 'POST api/quotes/installation-choices',
         'POST api/quotes/preview',
         'POST api/quotes/shipping-class',
+        'POST api/website/figures/google/index', // asks Google again whether the pages are found
     ];
 
     /** @var list<string> DELETE routes for a part of a record, or for something of one's own. */
@@ -62,6 +63,7 @@ final class RouteRightsTest extends TestCase
         'api/quotes/installation-templates/{template}', 'api/quotes/templates/{template}',
         'api/sprinkler-library', // back to the standard list; needs instellingen too
         'api/webshop/order-drafts/{draft}',
+        'api/website/connections/clarity', 'api/website/connections/google', // the key can be filled in again, the figures stay
         'api/website/settings/turnstile', // switches it off, the keys can be filled in again
         'api/workorders/{workOrder}/extras/{extra}', // own lines that are not at the office yet (WorkOrderExtras)
         'api/workorders/{workOrder}/hours/{entry}',

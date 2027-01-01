@@ -39,6 +39,8 @@ switch of the address; removing the old stack (db, app, ssr, web, then its tunne
 - Copying the database files: other ids, no tenant, and keys that the Hub cannot open.
 
 ## Consequences
+- A Hub that shows the website counts its visitors itself, from the tables with the history (this ends ADR 0195 there). The report that the
+  website sends stays possible until the old containers are gone.
 - From the moment content is changed in the Hub, the take-over must refuse to run: it would overwrite that work. That lock comes with the admin.
 - A new column on the website needs a change on both sides; a test in each repository fails until it is in the list.
 - Hub and website then share one database: a failure that lasts longer than the page cache covers is noticed on both.

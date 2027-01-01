@@ -52,8 +52,8 @@ alias_hosts="$(sed -n '/^  uitgang:/,/^  [a-z]/p' "$OPS/compose.yaml" | sed -n '
 # Google Analytics, Google Ads and Clarity hosts of the shop pages, ShopPageState), or JSON-LD vocabulary identifiers
 # (schema.org in the shop pages' structured data), or links to the privacy policies of Google, Microsoft and Mollie in
 # the shop's default privacy and cookie pages (ShopLegalPages, ShopCookieNotice), or the website's own name, its links to the accounts
-# of the company, its policy for scripts and the links to the advice of Google (App\Domains\Website).
-not_called='aquatechservice.nl developers.google.com www.facebook.com www.linkedin.com static.cloudflareinsights.com wa.me www.instagram.com ad.doubleclick.net googleads.g.doubleclick.net pagead2.googlesyndication.com www.google.nl www.googleadservices.com c.bing.com scripts.clarity.ms developer.mozilla.org docs.github.com policies.google.com privacy.microsoft.com recaptcha.google.com schema.org sqs.us-east-1.amazonaws.com tracking.dpd.de www.general-overnight.com www.clarity.ms www.googletagmanager.com www.gstatic.com www.mollie.com'
+# of the company, its policy for scripts and the links to the advice of Google, its console and Clarity (App\Domains\Website).
+not_called='aquatechservice.nl developers.google.com console.cloud.google.com clarity.microsoft.com www.facebook.com www.linkedin.com static.cloudflareinsights.com wa.me www.instagram.com ad.doubleclick.net googleads.g.doubleclick.net pagead2.googlesyndication.com www.google.nl www.googleadservices.com c.bing.com scripts.clarity.ms developer.mozilla.org docs.github.com policies.google.com privacy.microsoft.com recaptcha.google.com schema.org sqs.us-east-1.amazonaws.com tracking.dpd.de www.general-overnight.com www.googletagmanager.com www.gstatic.com www.mollie.com'
 for host in $(grep -rhoE 'https://[a-zA-Z0-9.-]+\.[a-z]{2,}' "$ROOT/backend/app" "$ROOT/backend/config" | sed 's|https://||' | sort -u); do
   case " $not_called " in *" $host "*) continue ;; esac
   grep -qx "$host" <<<"$map_hosts" || fail "backend calls https://$host, which is not in egress.conf + aliases of uitgang"

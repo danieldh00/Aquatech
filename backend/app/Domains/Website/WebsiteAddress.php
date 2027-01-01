@@ -26,6 +26,12 @@ final class WebsiteAddress
         return $host === null ? null : "https://{$host}";
     }
 
+    /** Whether visitors of the real site come here, and not only people who try it out. */
+    public static function isLive(): bool
+    {
+        return array_any(config()->array('website.real_hosts'), static fn (mixed $host): bool => in_array($host, self::hosts(), true));
+    }
+
     /** The real site; any other address is for trying out. */
     public static function isReal(Request $request): bool
     {

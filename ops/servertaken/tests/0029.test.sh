@@ -97,7 +97,7 @@ home --nu || fail "changes at home"
 cp -R "$SERVED" "$WORK/good"; chmod -R u+w "$SERVED"
 sed -i 's/ shop-.*-deel.enc/&x/' "$SERVED/lijst"; if home --nu; then fail "a changed list"; fi; report 'niet ondertekend'
 cp "$WORK/good/lijst" "$SERVED/lijst"
-rm -f "${COPIES:?}/lijst-$two" "${COPIES:?}/shop-$two-deel.enc"; printf 'X' | dd of="$SERVED/shop-$two-deel.enc" bs=1 seek=40 conv=notrunc 2>/dev/null
+rm -f "${COPIES:?}/lijst-$two" "${COPIES:?}/shop-$two-deel.enc"; printf 'XXXXXXXX' | dd of="$SERVED/shop-$two-deel.enc" bs=1 seek=40 conv=notrunc 2>/dev/null
 if home --nu; then fail "a changed file"; fi; report 'deel.enc klopt niet met de lijst'
 [ ! -e "$COPIES/shop-$two-deel.enc" ] && [ ! -e "$COPIES/lijst-$two" ] || fail "a changed file is not kept"
 cp -f "$WORK/good/shop-$two-deel.enc" "$SERVED/"; home --nu || fail "good again"
@@ -114,7 +114,7 @@ done
 tar -xOzf "$WORK/terug-$two/site.tar.gz" site/wp-content/uploads/foto.jpg | cmp -s - "$SHOP/site/wp-content/uploads/foto.jpg" || fail "the photo itself"
 if grep -q duplicator-backups < <(tar -tzf "$WORK/terug-$two/site.tar.gz"); then fail "archives of Duplicator are left out"; fi
 if home --uitpakken "$two" "$WORK/terug-$two"; then fail "over an existing folder"; fi
-chmod u+w "$COPIES/shop-$one-vol.enc"; cp "$COPIES/shop-$one-vol.enc" "$WORK/vol"; printf 'X' | dd of="$COPIES/shop-$one-vol.enc" bs=1 seek=5000 conv=notrunc 2>/dev/null
+chmod u+w "$COPIES/shop-$one-vol.enc"; cp "$COPIES/shop-$one-vol.enc" "$WORK/vol"; printf 'XXXXXXXX' | dd of="$COPIES/shop-$one-vol.enc" bs=1 seek=5000 conv=notrunc 2>/dev/null
 if home --uitpakken "$two" "$WORK/kapot"; then fail "unpacked a damaged copy"; fi; said 'ontbreekt of is beschadigd'; [ ! -e "$WORK/kapot" ] || fail "nothing is made of a damaged copy"
 cp "$WORK/vol" "$COPIES/shop-$one-vol.enc"
 pass "every night comes back with its own files and database, and a damaged copy is refused"

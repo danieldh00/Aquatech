@@ -4,11 +4,15 @@ use App\Domains\Website\Admin\ContentKind;
 use App\Domains\Website\Admin\Http\ContentController;
 use App\Domains\Website\Archive\WebsiteArchiveController;
 use App\Domains\Website\Builder\Http\BuilderController;
+use App\Domains\Website\Clarity\ClarityFiguresController;
 use App\Domains\Website\Images\ImagesController;
 use App\Domains\Website\Images\PhotosController;
 use App\Domains\Website\Locations\DraftsController;
 use App\Domains\Website\Locations\PlacesController;
+use App\Domains\Website\SearchConsole\GoogleFiguresController;
+use App\Domains\Website\SearchConsole\SearchesController;
 use App\Domains\Website\Seo\SeoController;
+use App\Domains\Website\Settings\ConnectionsController;
 use App\Domains\Website\Settings\SettingsController;
 use App\Domains\Website\Settings\SettingsForms;
 use Illuminate\Support\Facades\Route;
@@ -56,6 +60,18 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:website'])->prefix('
         Route::delete('/settings/turnstile', [SettingsController::class, 'removeTurnstile'])->name('website.settings.turnstile-off');
     });
 
+    // The connections that give the figures of Websitecijfers.
+    Route::get('/connections', [ConnectionsController::class, 'index'])->name('website.connections.index');
+    Route::middleware('throttle:20,1,website-settings')->group(function (): void {
+        Route::put('/connections/google', [ConnectionsController::class, 'saveGoogle'])->name('website.connections.google-key');
+        Route::post('/connections/google', [ConnectionsController::class, 'connectGoogle'])->name('website.connections.google');
+        Route::delete('/connections/google', [ConnectionsController::class, 'removeGoogle'])->name('website.connections.google-off');
+        Route::put('/connections/clarity', [ConnectionsController::class, 'saveClarity'])->name('website.connections.clarity');
+        Route::delete('/connections/clarity', [ConnectionsController::class, 'removeClarity'])->name('website.connections.clarity-off');
+    });
+    Route::get('/searches/{kind}/{item}', [SearchesController::class, 'show'])->whereIn('kind', ['paginas', 'diensten', 'projecten'])->whereUuid('item')->name('website.searches.show');
+    Route::post('/searches/{kind}/{item}/suggest', [SearchesController::class, 'suggest'])->whereIn('kind', ['paginas', 'diensten', 'projecten'])->whereUuid('item')->middleware('throttle:20,1,website-ai')->name('website.searches.suggest');
+
     Route::prefix('builder/{page}')->whereUuid('page')->group(function (): void {
         Route::get('/', [BuilderController::class, 'show'])->name('website.builder.show');
         Route::get('/state', [BuilderController::class, 'current'])->name('website.builder.state');
@@ -63,4 +79,11 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:website'])->prefix('
         Route::post('/{action}', [BuilderController::class, 'act'])->whereIn('action', ['publish', 'revert', 'off'])->middleware('right:website.publiceren')->name('website.builder.act');
         Route::post('/discard', [BuilderController::class, 'act'])->defaults('action', 'discard')->name('website.builder.discard');
     });
+});
+
+// Part of Websitecijfers, next to the visits in SiteFigures.
+Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:rapportages.inzien'])->prefix('website/figures')->group(function (): void {
+    Route::get('/google', [GoogleFiguresController::class, 'show'])->name('website.figures.google');
+    Route::post('/google/index', [GoogleFiguresController::class, 'index'])->name('website.figures.google-index');
+    Route::get('/clarity', ClarityFiguresController::class)->name('website.figures.clarity');
 });

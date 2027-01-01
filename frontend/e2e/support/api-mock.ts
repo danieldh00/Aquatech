@@ -369,20 +369,54 @@ async function mockInquiries(page: Page): Promise<void> {
   const total = { requests: 12, visits: 1240, views: 3120 }
   const period = {
     from: '04-12-2026', until: '31-12-2026', since: '29-12-2026', now: total, before: total, bars: [1, 2, 3].map((day) => ({ from: `0${String(day)}-12`, until: `0${String(day)}-12`, requests: day, visits: day * 20 })),
-    pages: [{ path: '/beregening/nunspeet', views: 80, visits: 60 }], sources: [{ label: 'Google', visits: 700, requests: 8 }], contact: { phone: 14, whatsapp: 6 },
+    pages: [{ path: '/beregening/nunspeet', views: 80, visits: 60 }], sources: [{ label: 'Google', visits: 700, requests: 8 }], contact: { phone: 14, whatsapp: 6 }, rate: 0.0125,
+    clicks: { since: '29-12-2026', now: { phone: 14, whatsapp: 6 }, before: null, bars: [{ from: '29-12', until: '29-12', phone: 14, whatsapp: 6 }] },
+    cookies: { since: '29-12-2026', now: { shown: 320, agreed: 140, refused: 96 }, before: null, bars: [{ from: '29-12', until: '29-12', shown: 320, agreed: 140, refused: 96 }] },
   }
-  const found = { clicks: 52, impressions: 2300, position: 11.4 }
   await page.route(
     (url) => url.pathname.endsWith('/api/site-figures'),
     (route) =>
       route.fulfill({
         json: {
+          here: true,
           visits: { sent_at: new Date().toISOString(), figures: { 7: period, 28: period, 91: period, 364: period } },
-          search: { sent_at: new Date().toISOString(), figures: { from: '01-12-2026', until: '28-12-2026', now: found, before: found, queries: [{ name: 'beregening nunspeet', ...found }], pages: [{ name: '/beregening/nunspeet', ...found }] } },
+          search: null,
         },
       }),
   )
   await mockWebsite(page)
+  await mockWebsiteFigures(page)
+}
+
+/** Websitecijfers > Google and Clarity, and the connections behind them. */
+async function mockWebsiteFigures(page: Page): Promise<void> {
+  const found = { clicks: 52, impressions: 2300, position: 11.4 }
+  const id = '0193a1c2-7d4e-7f00-8a00-0000000f0201'
+  await page.route('**/api/website/figures/google', (route) => route.fulfill({ json: {
+    site: 'sc-domain:aquatechservice.nl', checked: '31-12-2026 14:10', error: null,
+    pages: [
+      { key: '/project/nunspeet', label: 'Project in Nunspeet', kind: 'projecten', id, index: { indexed: true, state: 'Ingediend en geïndexeerd', crawled: '20-12-2026' } },
+      { key: '/beregening/waterbron-laten-maken-bergen-op-zoom', label: 'Waterbron laten maken Bergen op Zoom', kind: 'paginas', id, index: { indexed: false, state: 'Gecrawld, momenteel niet geïndexeerd', crawled: null } },
+    ],
+    report: {
+      from: '01-12-2026', until: '28-12-2026', now: found, before: { clicks: 31, impressions: 1800, position: 14.2 }, area: 'tot 60 km van Nunspeet', outside: ['beregening maastricht'],
+      queries: [{ name: 'beregening nunspeet', ...found, page: '/project/nunspeet' }, { name: 'waterbron laten maken kosten per meter', clicks: 0, impressions: 41, position: 31.2, page: null }],
+      pages: [{ name: '/project/nunspeet', ...found }],
+      sitemaps: [{ path: 'https://aquatechservice.nl/sitemap.xml', read: '28-12-2026', pending: false, errors: 0, warnings: 2 }],
+    },
+  } }))
+  const clarity = { sessions: 220, scroll: 0.62, seconds: 75, dead_clicks: 14, rage_clicks: 2, quick_backs: 9, errors: 0 }
+  await page.route('**/api/website/figures/clarity?*', (route) => route.fulfill({ json: {
+    connected: true, error: null, url: 'https://clarity.microsoft.com/projects', since: '29-12-2026', site: { path: '*', ...clarity },
+    pages: [{ path: '/beregening/waterbron-laten-maken-bergen-op-zoom', ...clarity }, { path: '', ...clarity, scroll: null, seconds: null }],
+  } }))
+  await page.route('**/api/website/connections', (route) => route.fulfill({ json: {
+    google: { email: 'website@example.iam.gserviceaccount.com', site: '', enable_url: 'https://console.cloud.google.com/apis/library/siteverification.googleapis.com' },
+    clarity: { connected: true, measures: false, sessions: null },
+  } }))
+  await page.route('**/api/website/searches/**', (route) => route.fulfill({ json: { searches: {
+    rows: [{ name: 'beregening nunspeet', ...found, elsewhere: true, missing: ['beregening'] }], total: 1, ai: true, fields: [{ name: 'text', label: 'Tekst 1' }],
+  } } }))
 }
 
 /** The content of the website: a list and one form with every kind of field. */
@@ -427,6 +461,7 @@ async function mockWebsite(page: Page): Promise<void> {
     contact: part([field('contact_recipients', 'Ontvangers', 'area'), field('contact_send_copy', 'Bezoeker krijgt een bevestiging', 'check', 'Bevestiging')], { contact_recipients: 'info@example.com', contact_send_copy: '1' }),
     company: part([field('company_phone', 'Telefoon', 'text'), field('footer_pages', 'Links', 'links', 'Onder aan de website')], { company_phone: '0341-000000', footer_pages: 'Over ons | /over-ons\nContact | /contact' }),
     measuring: part([field('analytics_id', 'Google Analytics', 'text')], { analytics_id: 'G-ABC123' }),
+    area: part([field('search_area_from', 'Woonplaats', 'text'), field('search_area_also', 'Telt ook mee', 'area', 'Uitzonderingen')], { search_area_from: 'Nunspeet', search_area_also: 'Goes' }),
     turnstile: { site_key: '0x4AAAAAAAsitekey', unproven: true, problem: null, hosts: ['aquatechservice.nl', 'www.aquatechservice.nl'] },
     can_mail: true,
   } }))

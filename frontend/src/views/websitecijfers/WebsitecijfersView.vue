@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { momentLabel } from '@/api/klanten'
@@ -10,11 +10,22 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import UiTabs from '@/components/ui/UiTabs.vue'
 import { choiceField, useListAddress } from '@/composables/useListAddress'
 
+import EigenTellingen from './EigenTellingen.vue'
+import { barName, compared, decimal, number, percent, position } from './figures'
 import StaafGrafiek from './StaafGrafiek.vue'
 
-/** Visitors, requests and search results of aquatechservice.nl (Melding: TAK-0628, ADR 0195). The website counts and sends them. */
+/**
+ * Visitors, requests and search results of aquatechservice.nl (Melding: TAK-0628, TAK-0635). Until this Hub shows the website, the website
+ * sends them (ADR 0195). After that the Hub counts, and Google and Clarity have a tab of their own (ADR 0196).
+ */
+const GoogleCijfers = defineAsyncComponent(() => import('./GoogleCijfers.vue'))
+const ClarityCijfers = defineAsyncComponent(() => import('./ClarityCijfers.vue'))
+const TABS = [['bezoek', 'Bezoek'], ['google', 'Google'], ['clarity', 'Clarity']] as const
+type Tab = (typeof TABS)[number][0]
+
 const SITE = 'https://aquatechservice.nl'
 /** Without a new figure this long, the website no longer reaches the Hub. */
 const LATE_MS = 6 * 3_600_000
@@ -24,7 +35,11 @@ const loadError = ref<string | null>(null)
 const period = ref<string>('28')
 const periodLabels: Record<Period, string> = { 7: '7 dagen', 28: '4 weken', 91: '13 weken', 364: '52 weken' }
 const periodOptions = PERIODS.map((value) => ({ value, label: periodLabels[value] }))
-useListAddress({ periode: choiceField(period, periodOptions) })
+const tab = ref<Tab>('bezoek')
+useListAddress({ periode: choiceField(period, periodOptions), deel: choiceField(tab, TABS.map(([value]) => ({ value }))) })
+
+const here = computed(() => data.value?.here === true)
+const shown = computed<Tab>(() => (here.value ? tab.value : 'bezoek'))
 
 const visits = computed(() => data.value?.visits?.figures[period.value as Period] ?? null)
 const search = computed(() => data.value?.search?.figures ?? null)
@@ -33,20 +48,17 @@ const late = computed(() => {
   return sent !== null && Date.now() - Date.parse(sent) > LATE_MS
 })
 
-const number = (value: number | null | undefined): string => (value === null || value === undefined ? '–' : value.toLocaleString('nl-NL'))
-const decimal = (value: number): string => value.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-const percent = (part: number, whole: number): string => (whole === 0 ? '–' : `${decimal((part / whole) * 100)}%`)
-const compared = (label: string, before: string): string => (before === '–' ? label : `${label} · ${before} in de periode ervoor`)
-
 const tiles = computed(() => {
-  const shown = visits.value
-  if (shown === null) return []
+  const figures = visits.value
+  if (figures === null) return []
+  const { now, before, contact } = figures
   return [
-    { value: number(shown.now.requests), label: compared('Aanvragen', number(shown.before?.requests)) },
-    { value: number(shown.now.visits), label: compared('Bezoeken', number(shown.before?.visits)) },
-    { value: number(shown.now.views), label: compared("Bekeken pagina's", number(shown.before?.views)) },
-    { value: number(shown.contact.phone), label: 'Klikken op bellen' },
-    { value: number(shown.contact.whatsapp), label: 'Klikken op WhatsApp' },
+    { value: number(now.requests), label: compared('Aanvragen', number(before?.requests)) },
+    { value: number(now.visits), label: compared('Bezoeken', number(before?.visits)) },
+    { value: number(now.views), label: compared("Bekeken pagina's", number(before?.views)) },
+    ...(figures.rate === undefined ? [] : [{ value: figures.rate === null ? '–' : percent(figures.rate, 1), label: 'Aanvragen per bezoek' }]),
+    // With cards of their own these do not have to be here.
+    ...(figures.clicks ? [] : [{ value: number(contact.phone), label: 'Klikken op bellen' }, { value: number(contact.whatsapp), label: 'Klikken op WhatsApp' }]),
   ]
 })
 const searchTiles = computed(() => {
@@ -57,10 +69,10 @@ const searchTiles = computed(() => {
     { value: number(now.clicks), label: compared('Klikken', number(before.clicks)) },
     { value: number(now.impressions), label: compared('Vertoningen', number(before.impressions)) },
     { value: percent(now.clicks, now.impressions), label: compared('Klikt door', percent(before.clicks, before.impressions)) },
-    { value: now.impressions === 0 ? '–' : decimal(now.position), label: compared('Gemiddelde positie', before.impressions === 0 ? '–' : decimal(before.position)) },
+    { value: position(now.position), label: compared('Gemiddelde positie', position(before.position)) },
   ]
 })
-const bars = computed(() => (visits.value?.bars ?? []).map((bar) => ({ ...bar, name: bar.from === bar.until ? bar.from : `${bar.from} t/m ${bar.until}` })))
+const bars = computed(() => (visits.value?.bars ?? []).map((bar) => ({ ...bar, name: barName(bar) })))
 const charts = computed(() => [
   { title: 'Aanvragen', tone: 'green' as const, bars: bars.value.map((bar) => ({ name: bar.from, value: bar.requests })) },
   { title: 'Bezoeken', tone: 'navy' as const, bars: bars.value.map((bar) => ({ name: bar.from, value: bar.visits })) },
@@ -103,7 +115,15 @@ onMounted(async () => {
   <UiAlert v-else-if="data.visits === null">
     De website heeft nog geen cijfers gestuurd. Dat gebeurt vanzelf elk uur, zodra de website aan de Hub is gekoppeld (Beheer > Koppelingen > Websites).
   </UiAlert>
-  <template v-if="visits">
+  <UiTabs
+    v-if="here"
+    label="Soorten cijfers"
+    :tabs="TABS"
+    :current="shown"
+    @choose="tab = $event"
+  />
+  <GoogleCijfers v-if="shown === 'google'" />
+  <template v-else-if="visits">
     <UiAlert
       v-if="late"
       tone="warning"
@@ -117,8 +137,17 @@ onMounted(async () => {
         aria-label="Periode"
         :options="periodOptions"
       />
-      <span class="muted">{{ visits.from }} tot en met {{ visits.until }}, bijgewerkt op {{ momentLabel(data?.visits?.sent_at ?? null) }}</span>
+      <span
+        v-if="shown === 'bezoek'"
+        class="muted"
+      >{{ visits.from }} tot en met {{ visits.until }}, bijgewerkt op {{ momentLabel(data?.visits?.sent_at ?? null) }}</span>
     </div>
+    <ClarityCijfers
+      v-if="shown === 'clarity'"
+      :days="period"
+    />
+  </template>
+  <template v-if="visits && shown === 'bezoek'">
     <UiStats
       :items="tiles"
       label="Bezoekers en aanvragen"
@@ -181,6 +210,11 @@ onMounted(async () => {
         </UiTable>
       </details>
     </UiCard>
+    <EigenTellingen
+      v-if="visits.clicks && visits.cookies"
+      :clicks="visits.clicks"
+      :cookies="visits.cookies"
+    />
   </template>
   <template v-if="search">
     <h2>In Google</h2>
@@ -220,7 +254,7 @@ onMounted(async () => {
       </UiCard>
     </div>
   </template>
-  <UiAlert v-else-if="visits">
+  <UiAlert v-else-if="visits && !here">
     Er zijn nog geen cijfers van Google. Die komen vanzelf als Search Console in het beheer van de website is gekoppeld.
   </UiAlert>
 </template>

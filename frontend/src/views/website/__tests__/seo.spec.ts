@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { SeoTip } from '@/api/website-tips'
 
 import { readLinks, writeLinks } from '../footer-links'
-import { byCheck, photosFor } from '../seo'
+import { byCheck, photosFor, textHtml } from '../seo'
 
 const tip = (check: string, detail: string): SeoTip => ({ check, level: 'advice', title: check, advice: '', source: null, place: '', detail })
 
@@ -21,5 +21,12 @@ describe('SEO tips and links of the website (TAK-0635)', () => {
     const lines = 'Home | /\nVoorwaarden | /pdf/voorwaarden.pdf'
     expect(writeLinks(readLinks(lines))).toBe(lines)
     expect(writeLinks([{ label: ' A|B ', path: '/a' }, { label: '', path: '' }, { label: 'Half', path: '' }])).toBe('A B | /a\nHalf | ')
+  })
+})
+
+describe('a new text of AI', () => {
+  it('cannot bring tags along', () => {
+    expect(textHtml('Kop & <b>', ['<script>', 'Twee'])).toBe('<h2>Kop &amp; &lt;b&gt;</h2><p>&lt;script&gt;</p><p>Twee</p>')
+    expect(textHtml('', ['Een'])).toBe('<p>Een</p>')
   })
 })
