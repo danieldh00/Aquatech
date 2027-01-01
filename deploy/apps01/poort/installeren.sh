@@ -198,7 +198,7 @@ REMOTE
 
 # Sign-in must come from Cloudflare, not only from the second check in the container.
 HEADERS="$(curl -sS -m 20 -o /dev/null -D - -X POST "https://$MCP_HOST/mcp" 2>/dev/null || true)"
-if grep -qiE '^(location|www-authenticate):.*(cloudflareaccess\.com|oauth-protected-resource)' <<<"$HEADERS"; then
+if grep -qiE '^(location|www-authenticate):.*(cloudflareaccess\.com|(oauth|cloudflare-access)-protected-resource)' <<<"$HEADERS"; then
   log "klaar: https://$MCP_HOST/mcp vraagt om inloggen bij Cloudflare Access"
 else
   echo "LET OP: https://$MCP_HOST/mcp vraagt nog niet om inloggen bij Cloudflare Access. De MCP-server weigert zonder inloggen toch alles." >&2
