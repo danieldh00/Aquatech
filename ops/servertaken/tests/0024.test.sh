@@ -196,8 +196,8 @@ echo "ok - the tunnel is only replaced when its settings changed or it does not 
 grep -q "^trap '.*; open_after_db; .*' EXIT$" "$TASK" || fail "a run that was cut off opens the shop again"
 # A restore meets a shop with visitors: it may not replace the database on the way.
 for part in activate undo_restore restore_backup restore_archive; do
-  lines="$(sed -n "/^$part() {/,/^}/p" "$TASK" | grep 'dc up ')" || fail "$part starts the shop"
-  if grep -vE -- '--no-deps|--no-recreate' <<<"$lines"; then fail "$part can replace the running database"; fi
+  compose_up="$(sed -n "/^$part() {/,/^}/p" "$TASK" | grep 'dc up ')" || fail "$part starts the shop"
+  if grep -vE -- '--no-deps|--no-recreate' <<<"$compose_up"; then fail "$part can replace the running database"; fi
 done
 echo "ok - the database gets new settings behind the maintenance page, and goes back when it does not start"
 # WordPress that does not work with the new settings never gets a visitor.
