@@ -7,7 +7,7 @@ import LeverancierTrackView from '../LeverancierTrackView.vue'
 
 /** The page where a supplier enters tracking links (Melding: TAK-0650). */
 
-const token = 'abcdefghijklmnopqrstuvwxyz012345'
+const token = 'a'.repeat(32)
 const show = 'GET /api/public/tracking'
 const send = 'POST /api/public/tracking'
 const order = { number: 'IO2027-0001', company: 'AquaTech Service' }
