@@ -43,6 +43,8 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type CurveProposal from PumpCurveProposals
  * @phpstan-import-type Missing from MissingVariants
  * @phpstan-import-type PdfNumber from PdfNumbers
+ * @phpstan-import-type Text from SpecDutch
+ * @phpstan-import-type Change from SpecDutch
  */
 final class ArticleSpecReading
 {
@@ -68,6 +70,7 @@ final class ArticleSpecReading
         private readonly PumpCurveReader $curveReader,
         private readonly PumpCurves $curves,
         private readonly SeriesVariantReader $variantReader,
+        private readonly SpecTranslator $translator,
     ) {}
 
     /**
@@ -309,6 +312,41 @@ final class ArticleSpecReading
         }
 
         return $known;
+    }
+
+    /**
+     * The Dutch text for values on the screen, also saved ones: reading leaves a filled field alone, so an English text from
+     * before would stay (Melding: TAK-0641). Without a text that needs the AI there is no request.
+     * When the AI fails, what needs no AI still comes back, with the reason in `error`.
+     *
+     * @param  list<Text>  $texts  `attribute` is an id
+     * @return array{changes: list<Change>, error: OrderDocumentFailed|null}
+     */
+    public function dutch(Article $article, array $texts): array
+    {
+        $names = [];
+        foreach ($this->values->grid($article)['attributes'] as $attribute) {
+            if ($attribute['type'] === SpecAttribute::TEXT) {
+                $names[$attribute['id']] = $attribute['name'];
+            }
+        }
+        $texts = array_values(array_filter($texts, static fn (array $row): bool => isset($names[$row['attribute']])));
+        $questions = [];
+        foreach (SpecDutch::unsure($texts) as $index => $row) {
+            $questions[] = ['key' => 't'.($index + 1), 'attribute' => $names[$row['attribute']], 'text' => $row['text']];
+        }
+        if ($questions === []) {
+            return ['changes' => SpecDutch::changes($texts, []), 'error' => null];
+        }
+        try {
+            $apiKey = $this->apiKey('Vertalen');
+            $read = $this->ask(fn (): array => $this->translator->translate($apiKey, AiModels::LIGHT, $questions));
+        } catch (OrderDocumentFailed $error) {
+            return ['changes' => SpecDutch::changes($texts, []), 'error' => $error];
+        }
+        $this->usage->record('kenmerken_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
+
+        return ['changes' => SpecDutch::changes($texts, $read['answer']), 'error' => null];
     }
 
     /**

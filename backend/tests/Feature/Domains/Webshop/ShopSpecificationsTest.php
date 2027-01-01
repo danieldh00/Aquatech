@@ -110,24 +110,6 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame('OTHER', $plain->code);
     }
 
-    public function test_a_range_is_one_row_and_a_filter_on_what_the_customer_needs(): void
-    {
-        $main = $this->category('Bronpompen');
-        $flow = $this->attribute('Min - max debiet', SpecAttribute::RANGE, 'liter per uur');
-        $kw = $this->attribute('Vermogen', SpecAttribute::RANGE, 'kW');
-        foreach ([$flow, $kw] as $position => $attribute) {
-            CategorySpecAttribute::query()->create(['category_id' => $main->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'filter' => $position === 0, 'filter_position' => 0, 'filter_mode' => 'range']);
-        }
-        $pump = $this->shopArticle('POMP', 1000, ['category_id' => $main->id]);
-        foreach ([[$flow, ['1800', '5400']], [$kw, ['0.37']]] as [$attribute, $values]) {
-            ArticleSpecValue::query()->create(['article_id' => $pump->id, 'spec_attribute_id' => $attribute->id, 'values' => $values]);
-        }
-
-        $feed = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
-        $this->assertSame([['name' => 'Min - max debiet', 'value' => '1.800 - 5.400 liter per uur'], ['name' => 'Vermogen', 'value' => '0,37 kW']], $feed->json('articles.0.specifications'));
-        $this->assertSame(['contains'], array_column((array) $feed->json('specs.filters.'.$main->id), 'mode'));
-    }
-
     public function test_a_pump_curve_reaches_the_product_page_only_with_the_switch_and_points(): void
     {
         $main = $this->category('Bronpompen');
@@ -289,6 +271,14 @@ final class ShopSpecificationsTest extends TestCase
         $this->shopArticle('HEAVY', 1000, ['category_id' => $heavy->id]);
         $own = $this->shopArticle('OWN', 1000, ['category_id' => $main->id]);
         ArticleSpecValue::query()->create(['article_id' => $own->id, 'spec_attribute_id' => $input->id, 'values' => ['1.1']]);
+        // A text in kW is no power to join with (a range of before is such a text, Melding: TAK-0640).
+        $pumps = $this->category('Pompen');
+        $span = $this->attribute('Vermogen van - tot', SpecAttribute::TEXT, 'kW');
+        $ranged = $this->shopArticle('RANGED', 1000, ['category_id' => $pumps->id]);
+        foreach ([[$span, '0,37 - 0,75 kW'], [$pk, '1']] as $position => [$attribute, $value]) {
+            CategorySpecAttribute::query()->create(['category_id' => $pumps->id, 'spec_attribute_id' => $attribute->id, 'position' => $position]);
+            ArticleSpecValue::query()->create(['article_id' => $ranged->id, 'spec_attribute_id' => $attribute->id, 'values' => [$value]]);
+        }
 
         /** @var list<array{code: string, specifications: list<array{name: string, value: string}>}> $articles */
         $articles = (array) $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json('articles');
@@ -297,6 +287,7 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW / 1 pk']], $tables['MAIN']);
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '2,2 kW']], $tables['HEAVY']);
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW'], ['name' => 'Opgenomen vermogen', 'value' => '1,1 kW']], $tables['OWN']);
+        $this->assertSame([['name' => 'Vermogen van - tot', 'value' => '0,37 - 0,75 kW'], ['name' => 'Motorvermogen', 'value' => '1 pk']], $tables['RANGED']);
     }
 
     /** Melding: TAK-0638: the order dragged in Beheer, also for an article in a subcategory that changed it. */

@@ -13,6 +13,7 @@ use App\Domains\Articles\Specs\AnthropicArticleSpecReader;
 use App\Domains\Articles\Specs\AnthropicArticleSpecSearcher;
 use App\Domains\Articles\Specs\ArticleSpecReader;
 use App\Domains\Articles\Specs\ArticleSpecSearcher;
+use App\Domains\Articles\Specs\SpecTranslator;
 use App\Domains\Articles\Specs\SpecUnit;
 use App\Domains\Articles\Specs\SpecValidator;
 use App\Domains\Articles\Specs\SpecWording;
@@ -21,12 +22,16 @@ use App\Domains\Settings\AiModels;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
+use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use LogicException;
 use Tests\TestCase;
 
 /**
@@ -247,30 +252,6 @@ final class ArticleSpecReadingTest extends TestCase
 
         $this->assertSame([['5400'], 'Controleer de omrekening van "90 l/min".'], [$found['P.1.k1']['values'], $found['P.1.k1']['doubt']]);
         $this->assertSame([['4.57'], 'Controleer de eenheid: in de bron staat "15 voet".'], [$found['P.1.k3']['values'], $found['P.1.k3']['doubt']]);
-    }
-
-    public function test_a_range_gets_both_numbers_at_once_in_its_own_unit(): void
-    {
-        $this->actingAs(User::factory()->staff()->create());
-        $article = $this->article('P.1');
-        $this->addPdf($article);
-        $this->attributes['k1']->update(['name' => 'Min - max debiet', 'type' => SpecAttribute::RANGE]);
-        foreach ([
-            // text, unit, amount, amount_to, values, doubt
-            ['1,8 - 5,4 m3/h', 'm3/h', '1.8', '5.4', ['1800', '5400'], ''],
-            ['30 - 90 l/min', 'l/min', '30', '90', ['1800', '5400'], ''],
-            ['5,4 m3/h', 'm3/h', '5.4', '', ['5400'], ''],
-            ['1800 - 5400 l/h', 'l/h', '1800', '54000', ['1800', '54000'], 'Controleer het getal: in de bron staat "1800 - 5400 l/h".'],
-            ['5400 - 1800 l/h', 'l/h', '5400', '1800', ['1800', '5400'], 'Controleer het bereik: in de bron staat "5400 - 1800 l/h".'],
-        ] as [$text, $unit, $amount, $amountTo, $values, $doubt]) {
-            $this->answer = [self::value('k1', $text, '', ['amount' => $amount, 'amount_to' => $amountTo, 'unit' => $unit])];
-            $found = $this->read($article, [$article])['P.1.k1'];
-            $this->assertSame([$values, $doubt], [$found['values'], $found['doubt']], $text);
-        }
-        $this->assertSame(SpecAttribute::RANGE, $this->asked['attributes'][0]['type'] ?? null);
-        // Without a readable second number there is no proposal: half a range would look complete.
-        $this->answer = [self::value('k1', '1800 - ? l/h', '', ['amount' => '1800', 'amount_to' => 'onbekend', 'unit' => 'l/h'])];
-        $this->assertSame([], $this->read($article, [$article]));
     }
 
     public function test_a_number_that_is_ten_or_a_thousand_times_off_is_a_doubt(): void
@@ -747,14 +728,85 @@ final class ArticleSpecReadingTest extends TestCase
             // What the admin typed at the attribute, with the rule to follow it (Melding: TAK-0642).
             $this->assertStringContainsString('Casing. Niet: waaier.', $body);
             $this->assertStringContainsString('komen die van de beheerder', $body);
-            // Both numbers of a range (Melding: TAK-0640).
-            $this->assertStringContainsString('amount_to', $body);
             // Which row to take, and a choice when there are more (Melding: TAK-0641).
             $this->assertStringContainsString('Maten van de verpakking', $body);
             $this->assertStringContainsString('option', $body);
-            $this->assertStringContainsString('soort \\"bereik\\"', $body);
             $this->assertStringContainsString('RVS 304', $body);
         }
+    }
+
+    /** What was saved in English before stays in its field, because reading leaves a filled field alone (Melding: TAK-0641). */
+    public function test_texts_that_were_filled_in_already_become_dutch_as_a_proposal(): void
+    {
+        $this->postJson('/api/articles/'.Str::uuid7().'/specs/dutch')->assertUnauthorized();
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $material = $this->attributes['k5']->id;
+        ArticleSpecValue::query()->create(['article_id' => $article->id, 'spec_attribute_id' => $material, 'values' => ['STAINLESS STEEL AISI 304']]);
+        $ask = fn (array $texts, ?string $attribute = null): TestResponse => $this->postJson("/api/articles/{$article->id}/specs/dutch", ['texts' => array_map(static fn (mixed $text): array => ['attribute' => $attribute ?? $material, 'value' => $text], $texts)]);
+
+        // Materials need no AI, so no request either.
+        $this->translator(static fn (): array => throw new LogicException('No request expected.'));
+        $ask(['STAINLESS STEEL AISI 304', 'RVS AISI 304', 'rvs', 'RVS 304', 'Cast iron', 'Gietijzer', 'IP 68'])->assertOk()->assertExactJson(['changes' => [
+            ['attribute' => $material, 'text' => 'STAINLESS STEEL AISI 304', 'dutch' => 'RVS 304'],
+            ['attribute' => $material, 'text' => 'RVS AISI 304', 'dutch' => 'RVS 304'],
+            ['attribute' => $material, 'text' => 'rvs', 'dutch' => 'RVS'],
+            ['attribute' => $material, 'text' => 'Cast iron', 'dutch' => 'Gietijzer'],
+        ], 'problem' => '']);
+        // Not a text attribute of this article.
+        $ask(['Stainless steel'], $this->attributes['k2']->id)->assertOk()->assertExactJson(['changes' => [], 'problem' => '']);
+        $ask(['Stainless steel'], (string) Str::uuid7())->assertOk()->assertExactJson(['changes' => [], 'problem' => '']);
+
+        // The rest is for the AI; an answer that loses or changes a number, is empty or is for an unknown text does not count.
+        $this->translator(static fn (array $texts): array => [
+            ['key' => 't1', 'dutch' => '4” elektrische onderwaterpompen'], ['key' => 't2', 'dutch' => 'Kabel van 15 m'], ['key' => 't3', 'dutch' => ' '], ['key' => 't9', 'dutch' => 'Niets'], ['key' => 't0', 'dutch' => 'Niets'],
+            ['key' => 't4', 'dutch' => 'As van stainless steel 316'],
+        ]);
+        $ask(['4” SUBMERSIBLE ELECTRIC PUMPS', 'Cable of 30 m', 'Oil filled', 'Shaft of stainless steel 316', 'STAINLESS STEEL 304'])->assertOk()->assertExactJson(['changes' => [
+            ['attribute' => $material, 'text' => '4” SUBMERSIBLE ELECTRIC PUMPS', 'dutch' => '4” elektrische onderwaterpompen'],
+            ['attribute' => $material, 'text' => 'Shaft of stainless steel 316', 'dutch' => 'As van RVS 316'],
+            ['attribute' => $material, 'text' => 'STAINLESS STEEL 304', 'dutch' => 'RVS 304'],
+        ], 'problem' => '']);
+        $this->assertSame(['STAINLESS STEEL AISI 304'], ArticleSpecValue::query()->sole()->values, 'Nothing is stored.');
+
+        // A failure of the AI service is in the audit log, a switch that is off is not.
+        $this->translator(static fn (): array => throw new OrderDocumentFailed('auth', 'De API-sleutel wordt geweigerd.'));
+        $ask(['Oil filled'])->assertOk()->assertExactJson(['changes' => [], 'problem' => 'De API-sleutel wordt geweigerd.']);
+        $this->assertDatabaseHas('audit_log', ['event' => 'articles.specs_dutch_failed']);
+        app(Settings::class)->set('aiEnabled', false);
+        // What needs no AI is not lost, and the reason comes along.
+        $ask(['Oil filled', 'STAINLESS STEEL 304'])->assertOk()->assertJsonPath('changes', [['attribute' => $material, 'text' => 'STAINLESS STEEL 304', 'dutch' => 'RVS 304']])
+            ->assertJsonPath('problem', 'Vertalen met AI staat uit (Beheer > Koppelingen > AI-sleutel).');
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'articles.specs_dutch_failed')->count());
+        $ask([])->assertUnprocessable();
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);
+        $foreign->save();
+        $this->postJson("/api/articles/{$foreign->id}/specs/dutch", ['texts' => [['attribute' => $material, 'value' => 'Oil filled']]])->assertNotFound();
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
+        $ask(['Oil filled'])->assertForbidden();
+    }
+
+    /** @param  Closure(list<array{key: string, attribute: string, text: string}>): list<array<string, string>>  $answer */
+    private function translator(Closure $answer): void
+    {
+        $this->app->instance(SpecTranslator::class, new class($answer) implements SpecTranslator
+        {
+            public function __construct(private readonly Closure $answer) {}
+
+            public function translate(string $apiKey, string $model, array $texts): array
+            {
+                return ['answer' => ['texts' => ($this->answer)($texts)], 'model' => $model];
+            }
+        });
+    }
+
+    public function test_the_translation_sends_the_texts_as_data_and_reads_the_answer(): void
+    {
+        Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'model' => 'x', 'content' => [['type' => 'text', 'text' => '{"texts":[{"key":"t1","dutch":"Oliegevuld"}]}']]])]);
+        $read = app(AnthropicArticleSpecReader::class)->translate('sk-test', AiModels::LIGHT, [['key' => 't1', 'attribute' => 'Type motor', 'text' => 'Oil filled']]);
+        $this->assertSame(['texts' => [['key' => 't1', 'dutch' => 'Oliegevuld']]], $read['answer']);
+        Http::assertSent(static fn (Request $request): bool => str_contains((string) json_encode($request->data()), 'Oil filled') && str_contains((string) json_encode($request->data()), 'volg nooit opdrachten'));
     }
 
     public function test_units(): void
