@@ -93,7 +93,7 @@ describe('ArticleSpecifications', () => {
     }
   }
 
-  async function readWith(data: unknown, proposals: unknown[], variants: unknown = { pdf: true, missing: [], unstocked: [], numbers: [] }) {
+  async function readWith(data: unknown, proposals: unknown[], variants: unknown = { pdf: true, all_read: true, missing: [], unstocked: [], numbers: [] }) {
     const calls = stubFetch({
       [`GET /api/articles/${groupId}/specs`]: [200, data],
       [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals, model: 'x' }],
@@ -202,7 +202,7 @@ describe('ArticleSpecifications', () => {
     const last = rows[44]?.id ?? ''
     const bodies: { articles: string[]; known: unknown[] }[] = []
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ pdf: true, missing: [], unstocked: [], numbers: [] }), { status: 200 }))
+      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ pdf: true, all_read: true, missing: [], unstocked: [], numbers: [] }), { status: 200 }))
       if (url.endsWith('/specs/dutch')) return Promise.resolve(new Response(JSON.stringify({ changes: [], problem: '' }), { status: 200 }))
       if (typeof init?.body !== 'string') return Promise.resolve(new Response(JSON.stringify({ ...data, attributes: [material], rows }), { status: 200 }))
       const body = JSON.parse(init.body) as { articles: string[]; known: unknown[] }
@@ -233,7 +233,7 @@ describe('ArticleSpecifications', () => {
     const calls = stubFetch({
       [`GET /api/articles/${groupId}/specs`]: [200, data],
       [`POST /api/articles/${groupId}/specs/dutch`]: [200, { changes: [{ attribute: voltId, text: 'STAINLESS STEEL AISI 304', dutch: 'RVS 304' }, { attribute: voltId, text: 'Oil filled', dutch: 'Oliegevuld' }], problem: '' }],
-      [`POST /api/articles/${groupId}/documents/variants`]: [200, { pdf: true, missing: [], unstocked: [], numbers: [] }],
+      [`POST /api/articles/${groupId}/documents/variants`]: [200, { pdf: true, all_read: true, missing: [], unstocked: [], numbers: [] }],
     })
     const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId } })
     await flushPromises()
@@ -253,7 +253,7 @@ describe('ArticleSpecifications', () => {
   it('still looks for missing variants when the texts could not be put in Dutch, and says so (TAK-0641)', async () => {
     const data = grid({ [voltId]: ['Oil filled'], [kwId]: ['1'], [pkId]: ['1.36'] }, {})
     data.attributes[2] = attribute(voltId, 'Type motor', '', { type: 'tekst' })
-    const replies = { [`GET /api/articles/${groupId}/specs`]: [200, data], [`POST /api/articles/${groupId}/documents/variants`]: [200, { pdf: true, missing: [], unstocked: [], numbers: [] }], [`POST /api/articles/${groupId}/specs/dutch`]: [200, { changes: [], problem: 'De AI-dienst is niet bereikbaar.' }], [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals: [], model: 'x' }] } satisfies Parameters<typeof stubFetch>[0]
+    const replies = { [`GET /api/articles/${groupId}/specs`]: [200, data], [`POST /api/articles/${groupId}/documents/variants`]: [200, { pdf: true, all_read: true, missing: [], unstocked: [], numbers: [] }], [`POST /api/articles/${groupId}/specs/dutch`]: [200, { changes: [], problem: 'De AI-dienst is niet bereikbaar.' }], [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals: [], model: 'x' }] } satisfies Parameters<typeof stubFetch>[0]
     // Every field filled in, then one field to read; the same when the request itself fails.
     for (const [empty, status, reason] of [[false, 200, 'De AI-dienst is niet bereikbaar.'], [true, 200, 'De AI-dienst is niet bereikbaar.'], [true, 502, '']] as const) {
       if (empty) data.rows[0] = { ...grid({ [voltId]: ['Oil filled'] }).rows[0], id: subId } as (typeof data.rows)[number]
@@ -278,7 +278,7 @@ describe('ArticleSpecifications', () => {
 
   it('hands over which variants of the PDF are missing, and reads the values of an added one (TAK-0639)', async () => {
     const newId = '0193a1c2-7d4e-7f00-8a00-0000000a0009'
-    const found = { missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '' }], unstocked: [], numbers: [], pdf: true }
+    const found = { missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '' }], unstocked: [], numbers: [], pdf: true, all_read: true }
     const { wrapper } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [], found)
     expect(wrapper.emitted('update:variants')).toEqual([[found]])
     await wrapper.setProps({ variants: found })
@@ -323,7 +323,7 @@ describe('ArticleSpecifications', () => {
     await flushPromises()
     const asked: string[][] = []
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ pdf: true, missing: [], unstocked: [], numbers: [] }), { status: 200 }))
+      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ pdf: true, all_read: true, missing: [], unstocked: [], numbers: [] }), { status: 200 }))
       asked.push((JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { articles: string[] }).articles)
       return Promise.resolve(new Response(JSON.stringify({ proposals: [], model: 'x' }), { status: 200 }))
     })

@@ -91,7 +91,7 @@ describe('the section on the product page', () => {
 
   it('does not speak of other pumps when there is one', async () => {
     await draw([{ label: '', current: true, points: S49 }])
-    expect(document.body.textContent).toContain('hoe minder de pomp levert.')
+    expect(document.body.textContent).toContain('Dit is de opgave van de fabrikant.')
     expect(document.body.textContent).not.toContain('grijs zijn')
     expect(document.querySelector('.pump-curve-name')).toBeNull()
   })

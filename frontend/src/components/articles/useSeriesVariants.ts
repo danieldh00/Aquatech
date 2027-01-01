@@ -1,8 +1,8 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 
 import type { Article } from '@/api/articles'
 import { ApiError } from '@/api/errors'
-import { addSeriesVariant, readMissingVariants, stockVariant, unstockVariant, type MissingVariant, type SeriesVariants, type SpecGridRow, type UnstockedVariant } from '@/api/specifications'
+import { addSeriesVariant, fetchLastVariants, readMissingVariants, stockVariant, unstockVariant, type MissingVariant, type SeriesVariants, type SpecGridRow, type UnstockedVariant } from '@/api/specifications'
 import { useSubmit } from '@/composables/useSubmit'
 
 type SubRow = Article['sub_items'][number]
@@ -21,7 +21,7 @@ function isNamed(name: string, type: string): boolean {
 /**
  * What the PDFs of a main product say about its variants, for the Subartikelen list: the variants that are missing (Melding:
  * TAK-0639) and the manufacturer numbers (Melding: TAK-0643). "Toevoegen" makes the variant, "Niet voeren" keeps it from being
- * reported again and "Toch voeren" takes that back. `variants` is null until something read the PDFs.
+ * reported again and "Toch voeren" takes that back. What was found last is kept by the server; `variants` is null until something read the PDFs.
  */
 export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVariants | null>, hooks: {
   /** Whether an article with this number is there already and now waits in the list to be linked, so none has to be made. */
@@ -87,29 +87,51 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     })
   }
 
+  /** What the last reading says now. An error is no reason to stop: then it is as if nothing was read yet. */
+  async function last(group: string): Promise<SeriesVariants | null> {
+    try {
+      return await fetchLastVariants(group)
+    } catch (caught) {
+      if (caught instanceof ApiError) return null
+      throw caught
+    }
+  }
+
   let running: Promise<void> | null = null
 
-  /** Reads the PDFs once, to compare pasted numbers with them; every reading is an AI request. */
+  /** Makes sure that pasted numbers are compared with every PDF. A reading is an AI request, so only when the last one missed a PDF or there was none. */
   function compare(): Promise<void> {
-    if (variants.value !== null || compareError.value !== null) return running ?? Promise.resolve()
-    running ??= read()
-    return running
+    if (running !== null) return running
+    if (compareError.value !== null) return Promise.resolve()
+    const mine = read().finally(() => {
+      if (running === mine) running = null
+    })
+    running = mine
+    return mine
   }
 
   async function read(): Promise<void> {
     const group = groupId()
-    comparing.value = true
-    try {
-      const found = await readMissingVariants(group)
-      // Another main product is on the screen by now, or "Specificaties" read the files meanwhile.
-      if (group === groupId()) variants.value ??= found
-    } catch (caught) {
-      if (group === groupId()) compareError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
-    } finally {
-      comparing.value = false
-      running = null
+    // Asked again: a PDF may have been added or removed since the article was opened.
+    let found = await last(group)
+    if (group !== groupId()) return
+    if (found?.all_read !== true) {
+      comparing.value = true
+      try {
+        found = await readMissingVariants(group)
+      } catch (caught) {
+        if (group === groupId()) compareError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+        return
+      } finally {
+        comparing.value = false
+      }
     }
+    // Another main product may be on the screen by now.
+    if (group === groupId()) variants.value = found
   }
+
+  /** Waits for a comparison that is going on. */
+  const compared = (): Promise<void> => running ?? Promise.resolve()
 
   /** What the PDFs say against this number at this row; empty when they agree or say nothing. */
   function remark(number: string, row: SubRow | null, name: string): string {
@@ -126,12 +148,16 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     return own === undefined ? '' : `Volgens PDF heeft ${own.name} nummer ${own.number}.`
   }
 
-  function reset(): void {
+  watch(groupId, () => {
     notice.value = ''
     compareError.value = null
     running = null
     reported.clear()
-  }
+    const group = groupId()
+    void last(group).then((found) => {
+      if (group === groupId()) variants.value ??= found
+    })
+  }, { immediate: true })
 
-  return { missing, unstocked, error, busy: acting.busy, busyWith, notice, comparing, compareError, add, skip, restore, compare, remark, reset }
+  return { missing, unstocked, error, busy: acting.busy, busyWith, notice, comparing, compareError, add, skip, restore, compare, compared, remark }
 }

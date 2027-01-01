@@ -226,6 +226,8 @@ export type PdfNumber = z.infer<typeof pdfNumberSchema>
 const seriesVariantsSchema = z.object({
   /** Whether the main product has a PDF to read. */
   pdf: z.boolean(),
+  /** False when a PDF was added after the last reading. */
+  all_read: z.boolean(),
   missing: z.array(missingVariantSchema),
   unstocked: z.array(unstockedSchema),
   /** The manufacturer numbers in the PDFs (Melding: TAK-0643). */
@@ -233,9 +235,14 @@ const seriesVariantsSchema = z.object({
 })
 export type SeriesVariants = z.infer<typeof seriesVariantsSchema>
 
-/** The variants of the series in the PDFs of a main product that it does not have, and those that are not stocked (Melding: TAK-0639). Stores nothing. */
+/** The variants of the series in the PDFs of a main product that it does not have, and those that are not stocked (Melding: TAK-0639). One AI request. */
 export function readMissingVariants(groupId: string, client: ApiClient = api): Promise<SeriesVariants> {
   return client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { method: 'POST', schema: seriesVariantsSchema })
+}
+
+/** What the last reading of those PDFs says now, without an AI request; null when they were never read. */
+export async function fetchLastVariants(groupId: string, client: ApiClient = api): Promise<SeriesVariants | null> {
+  return (await client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { schema: z.object({ variants: z.nullable(seriesVariantsSchema) }) })).variants
 }
 
 /** "Toevoegen": makes the variant under the main product; returns its row in the grid. */

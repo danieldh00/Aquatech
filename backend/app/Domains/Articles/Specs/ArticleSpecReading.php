@@ -13,6 +13,7 @@ use App\Domains\Articles\PumpCurves\PumpCurveReader;
 use App\Domains\Articles\PumpCurves\PumpCurves;
 use App\Domains\Articles\SeriesVariants\MissingVariants;
 use App\Domains\Articles\SeriesVariants\PdfNumbers;
+use App\Domains\Articles\SeriesVariants\SeriesReading;
 use App\Domains\Articles\SeriesVariants\SeriesVariant;
 use App\Domains\Articles\SeriesVariants\SeriesVariantReader;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
@@ -135,42 +136,79 @@ final class ArticleSpecReading
      *
      * `numbers` are the manufacturer numbers in those PDFs, to check what the user fills in (Melding: TAK-0643); `pdf` tells whether there was a PDF to read.
      *
-     * @return array{pdf: bool, missing: list<Missing>, unstocked: list<array{id: string, name: string}>, numbers: list<PdfNumber>}
+     * `all_read` is false when a PDF was added after the reading. The answer is kept for `lastVariants`.
+     *
+     * @return array{pdf: bool, all_read: bool, missing: list<Missing>, unstocked: list<array{id: string, name: string}>, numbers: list<PdfNumber>}
      *
      * @throws OrderDocumentFailed when AI is off or not set up, the ceiling is reached or reading failed
      */
     public function missingVariants(Article $article): array
     {
         if (! $article->is_group || ! ArticleDocument::query()->where('article_id', $article->id)->exists()) {
-            return ['pdf' => false, 'missing' => [], 'unstocked' => self::unstocked($article), 'numbers' => []];
+            return ['pdf' => false, 'all_read' => true, 'missing' => [], 'unstocked' => self::unstocked($article), 'numbers' => []];
         }
-        $keys = [];
+        $articles = [];
         $targets = [];
         foreach ($this->existingVariants($article) as $id => $variant) {
-            $keys[$id] = 'a'.(count($keys) + 1);
-            $targets[] = ['key' => $keys[$id], 'text' => $variant['target']];
+            $key = 'a'.(count($articles) + 1);
+            $articles[$key] = $id;
+            $targets[] = ['key' => $key, 'text' => $variant['target']];
         }
         $apiKey = $this->apiKey('Lezen');
         $model = $this->settings->string('aiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
+        $started = now();
         $files = $this->files($article, [], withPictures: false);
         $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets));
         $this->usage->record('varianten_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
-        $brand = $article->main_group_id === null ? null : Brand::query()->whereKey($article->main_group_id)->value('name');
-        // Again after the answer, which can take a minute: a variant that was added or marked "Niet voeren" meanwhile is not missing.
-        $unstocked = self::unstocked($article);
-        $existing = [];
-        foreach ($this->existingVariants($article) as $id => $variant) {
-            $existing[$keys[$id] ?? 'n'.count($existing)] = ['label' => $variant['label'], 'text' => $variant['text']];
-        }
+        $reading = SeriesReading::query()->updateOrCreate(['group_id' => $article->id], ['answer' => $read['answer'], 'files' => array_column($files, 'name', 'key'), 'documents' => array_column($files, 'document', 'key'), 'articles' => $articles, 'read_at' => $started]);
 
-        $names = array_column($files, 'name', 'key');
+        return $this->variantsNow($article, $reading, $reading->files);
+    }
+
+    /**
+     * What the last reading of the PDFs says now, without a request: a variant that was added or marked "Niet voeren" since then is
+     * not missing, and a PDF that was removed does not count. Null when nothing was read.
+     *
+     * @return array{pdf: bool, all_read: bool, missing: list<Missing>, unstocked: list<array{id: string, name: string}>, numbers: list<PdfNumber>}|null
+     */
+    public function lastVariants(Article $article): ?array
+    {
+        $reading = $article->is_group ? SeriesReading::query()->where('group_id', $article->id)->first() : null;
+        if ($reading === null) {
+            return null;
+        }
+        $documents = ArticleDocument::query()->select(['id', 'created_at'])->where('article_id', $article->id)->get();
+        $files = array_intersect_key($reading->files, array_filter($reading->documents, static fn (string $id): bool => $documents->contains('id', $id)));
+
+        return $files === [] ? null : [...$this->variantsNow($article, $reading, $files), 'all_read' => $documents->every(static fn (ArticleDocument $document): bool => $document->created_at <= $reading->read_at)];
+    }
+
+    /**
+     * @param  array<string, string>  $files  name by key of the PDFs that count
+     * @return array{pdf: bool, all_read: bool, missing: list<Missing>, unstocked: list<array{id: string, name: string}>, numbers: list<PdfNumber>}
+     */
+    private function variantsNow(Article $article, SeriesReading $reading, array $files): array
+    {
+        $brand = $article->main_group_id === null ? null : Brand::query()->whereKey($article->main_group_id)->value('name');
+        // Looked up after the answer, which can take a minute: a variant that was added or marked "Niet voeren" meanwhile is not missing.
+        $unstocked = self::unstocked($article);
+        // An added variant keeps the name it had in the PDF, also when somebody gave the article another name.
+        $added = SeriesVariant::query()->select(['article_id', 'name'])->where('group_id', $article->id)->whereNotNull('article_id')->get()->keyBy('article_id');
+        $keys = array_flip($reading->articles);
+        $existing = [];
+        $variants = $this->existingVariants($article);
+        foreach ($variants as $id => $variant) {
+            $existing[$keys[$id] ?? 'n'.count($existing)] = ['label' => $variant['label'], 'text' => trim($variant['text'].' '.($added->get($id)->name ?? ''))];
+        }
 
         return [
             'pdf' => true,
-            'missing' => MissingVariants::from($read['answer'], $names, $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : '')),
+            'all_read' => true,
+            'missing' => MissingVariants::from($reading->answer, $files, $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : '')),
             'unstocked' => $unstocked,
-            'numbers' => PdfNumbers::from($read['answer'], $names, array_flip($keys)),
+            'numbers' => PdfNumbers::from($reading->answer, $files, array_filter($reading->articles, static fn (string $id): bool => isset($variants[$id])),
+                array_intersect_key($added->map(static fn (SeriesVariant $variant): string => $variant->name)->all(), $variants)),
         ];
     }
 
@@ -458,7 +496,7 @@ final class ArticleSpecReading
             foreach ($documents as $document) {
                 if (($document->article_id === $article->id) === $shared) {
                     $files[] = ['key' => 'b'.(count($files) + 1), 'kind' => SpecProposals::PDF, 'name' => $document->name, 'article' => $owner($document->article_id),
-                        'media_type' => 'application/pdf', 'base64' => base64_encode($this->media->documentBytes($document))];
+                        'media_type' => 'application/pdf', 'base64' => base64_encode($this->media->documentBytes($document)), 'document' => $document->id];
                 }
             }
             foreach ($images as $image) {

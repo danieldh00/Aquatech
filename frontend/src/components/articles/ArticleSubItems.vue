@@ -37,7 +37,7 @@ import { useSubItemSheet, type AddedRow } from './useSubItemSheet'
  */
 
 const props = defineProps<{ group: Article }>()
-/** What the PDFs say about the variants; null until they are read, here or by "Specificaties". */
+/** What the PDFs say about the variants; null until they are read, now or before, here or by "Specificaties". */
 const variants = defineModel<SeriesVariants | null>('variants', { default: null })
 const emit = defineEmits<{
   saved: [article: Article]
@@ -98,11 +98,10 @@ const series = useSeriesVariants(() => props.group.id, variants, {
     if (number !== '') sheet.setNumber(row.id, number)
   },
 })
-watch(() => props.group.id, series.reset)
 
 /** After saving, "Specificaties" gets a proposal from the PDF, once it is known that there is one. */
 async function afterNumbers(groupId: string, articleIds: string[]): Promise<void> {
-  if (series.comparing.value) await series.compare()
+  await series.compared()
   if (articleIds.length > 0 && groupId === props.group.id && variants.value?.pdf === true) emit('numbered', articleIds)
 }
 

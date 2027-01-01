@@ -12,6 +12,7 @@ return new Guide(
         'De ontbrekende varianten staan onderaan de lijst "Subartikelen", met "Ontbreekt" ervoor. Klik op "Toevoegen": de kenmerken uit de PDF komen als voorstel bij "Specificaties"; controleer ze en klik op "Opslaan".',
         'Open de nieuwe variant, vul de artikelcode en de prijs in en zet hem aan bij de webshop. Tot die tijd staat hij niet in de webshop.',
         'Verkoop je een variant niet? Klik op "Niet voeren", dan wordt hij bij dit product niet meer gemeld. Met "Toch voeren" draai je dat terug.',
+        'De lijst blijft staan als je het artikel later weer opent. Lees je de PDF opnieuw, dan wordt de lijst bijgewerkt.',
     ],
     modules: ['voorraad'],
     rights: ['artikelen.bewerken'],

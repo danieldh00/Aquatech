@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Articles;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\CodeChange\CodeChange;
+use App\Domains\Articles\Media\ArticleDocument;
 use App\Domains\Articles\SeriesVariants\MissingVariants;
 use App\Domains\Articles\SeriesVariants\SeriesVariant;
 use App\Domains\Articles\SeriesVariants\SeriesVariantReader;
@@ -62,10 +63,10 @@ final class SeriesVariantsTest extends TestCase
         return $group;
     }
 
-    private function addPdf(Article $article): void
+    private function addPdf(Article $article, string $name = 'serie.pdf'): void
     {
-        $content = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
-        $this->post("/api/articles/{$article->id}/documents", ['document' => UploadedFile::fake()->createWithContent('serie.pdf', $content)], ['Accept' => 'application/json'])->assertCreated();
+        $content = "%PDF-1.4\n% {$name}\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+        $this->post("/api/articles/{$article->id}/documents", ['document' => UploadedFile::fake()->createWithContent($name, $content)], ['Accept' => 'application/json'])->assertCreated();
     }
 
     private function fakeReader(): void
@@ -216,7 +217,7 @@ final class SeriesVariantsTest extends TestCase
         $path = "/api/articles/{$group->id}";
 
         // Without a PDF of the main product there is nothing to compare, and no AI request.
-        $this->postJson("{$path}/documents/variants")->assertOk()->assertExactJson(['pdf' => false, 'missing' => [], 'unstocked' => [], 'numbers' => []]);
+        $this->postJson("{$path}/documents/variants")->assertOk()->assertExactJson(['pdf' => false, 'all_read' => true, 'missing' => [], 'unstocked' => [], 'numbers' => []]);
         $this->assertNull($this->asked);
 
         $this->addPdf($group);
@@ -291,6 +292,59 @@ final class SeriesVariantsTest extends TestCase
 
         $this->postJson("/api/articles/{$group->id}/documents/variants")->assertOk()
             ->assertJsonPath('missing.*.name', ['S4 1/22'])->assertJsonPath('unstocked.*.name', ['S4 4/14']);
+    }
+
+    public function test_the_last_found_list_is_still_there_without_a_new_request(): void
+    {
+        $this->getJson('/api/articles/'.Str::uuid7().'/documents/variants')->assertUnauthorized();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->fakeReader();
+        $group = $this->series();
+        $path = "/api/articles/{$group->id}";
+        $this->getJson("{$path}/documents/variants")->assertOk()->assertExactJson(['variants' => null]);
+        $this->addPdf($group);
+        $this->travel(1)->minutes();
+        $this->answer = [self::named('S4 8/9'), self::named('S4 4/14'), self::named('S4 1/22')];
+        $this->numbers = [['number' => '60141234', 'name' => 'S4 4/9', 'article' => 'a1', 'source' => 'b1', 'quote' => 'S4 4/9 60141234'], ['number' => '60141235', 'name' => 'S4 8/9', 'article' => '', 'source' => 'b1', 'quote' => 'S4 8/9 60141235']];
+        $read = $this->postJson("{$path}/documents/variants")->assertOk()->assertJsonPath('all_read', true)->assertJsonCount(2, 'numbers')->assertJsonPath('numbers.1.article', null)->json();
+        $this->asked = null;
+
+        // Opened again: the same answer.
+        $this->getJson("{$path}/documents/variants")->assertOk()->assertExactJson(['variants' => $read]);
+
+        // Added, also when it gets another name afterwards, and "Niet voeren": out of the list. "Toch voeren": back in it.
+        $id = $this->postJson("{$path}/series-variants", ['name' => 'S4 8/9'])->assertCreated()->json('row.id');
+        Article::query()->whereKey($id)->update(['name' => 'Andere naam', 'code' => 'EIGEN', 'sub_values' => json_encode(['Type' => 'Klein'])]);
+        $stored = $this->postJson("{$path}/unstocked-variants", ['name' => 'S4 4/14'])->assertCreated()->json('id');
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing.*.name', ['S4 1/22'])->assertJsonPath('variants.unstocked.*.name', ['S4 4/14'])->assertJsonPath('variants.numbers.1.article', $id);
+        $this->assertIsString($stored);
+        $this->deleteJson("{$path}/unstocked-variants/{$stored}")->assertNoContent();
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing.*.name', ['S4 4/14', 'S4 1/22'])->assertJsonPath('variants.missing.0.source', 'serie.pdf');
+
+        // A variant that is gone is no longer the one of its number.
+        Article::query()->where('code', 'QS4-9')->delete();
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.numbers.0.article', null);
+
+        // A PDF that came later was not read; without the PDF of the list there is no list.
+        $this->travel(1)->minutes();
+        $this->addPdf($group, 'nieuwer.pdf');
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.all_read', false);
+        $this->assertNull($this->asked, 'No AI request.');
+        $this->answer = [self::named('S4 1/22')];
+        $this->postJson("{$path}/documents/variants")->assertOk();
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.all_read', true)->assertJsonPath('variants.missing.*.name', ['S4 1/22']);
+        // Another PDF with the same name is not the one that was read.
+        ArticleDocument::query()->where('article_id', $group->id)->where('name', 'serie.pdf')->delete();
+        ArticleDocument::query()->where('article_id', $group->id)->update(['name' => 'serie.pdf']);
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing', []);
+        ArticleDocument::query()->where('article_id', $group->id)->delete();
+        $this->getJson("{$path}/documents/variants")->assertExactJson(['variants' => null]);
+
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        $foreign = $this->article('ANDERS', ['tenant_id' => $other->id, 'is_group' => true]);
+        $this->getJson("/api/articles/{$foreign->id}/documents/variants")->assertNotFound();
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
+        $this->getJson("{$path}/documents/variants")->assertForbidden();
     }
 
     public function test_a_value_with_other_capitals_is_not_added_to_the_options_twice(): void

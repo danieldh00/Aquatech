@@ -15,13 +15,19 @@ const group = () => article({ id: ids.group, code: 'S4', name: 'DAB S4', is_grou
 const answer = (extra: Partial<SubItemRowCheck> = {}): SubItemRowCheck => ({ action: 'save', message: '', linkable: false, article: null, ...extra })
 
 const madeId = '00000000-0000-4000-8000-000000000020'
-const noPdf: SeriesVariants = { pdf: false, missing: [], unstocked: [], numbers: [] }
+const noPdf: SeriesVariants = { pdf: false, all_read: true, missing: [], unstocked: [], numbers: [] }
+
+/** Every reading of the PDFs: each one is an AI request. */
+let readings: string[] = []
 
 /** Answers the check with one judgement per row and the save with the group or an error. */
-function server(judge: (row: Record<string, unknown>) => SubItemRowCheck, save: () => Response = () => Response.json(group()), pdf: SeriesVariants = noPdf) {
+function server(judge: (row: Record<string, unknown>) => SubItemRowCheck, save: () => Response = () => Response.json(group()), pdf: SeriesVariants = noPdf, last: SeriesVariants | null = null) {
   const requests: { method: string; rows: Record<string, unknown>[] }[] = []
   vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
-    if (url.endsWith('/documents/variants')) return Promise.resolve(Response.json(pdf))
+    if (url.endsWith('/documents/variants')) {
+      if (init.method === 'POST') readings.push(url)
+      return Promise.resolve(Response.json(init.method === 'POST' ? pdf : { variants: last }))
+    }
     if (url.endsWith('/series-variants')) return Promise.resolve(Response.json({ row: { id: madeId, code: 'NIEUW-4-20', name: 'DAB S4 4/20', label: '4/20', new: true, values: {} } }, { status: 201 }))
     if (url.endsWith('/unstocked-variants')) return Promise.resolve(Response.json({ id: madeId, name: '4/25' }, { status: 201 }))
     if (url.includes('/unstocked-variants/')) return Promise.resolve(new Response(null, { status: 204 }))
@@ -51,12 +57,33 @@ const button = (wrapper: VueWrapper, text: string) => wrapper.findAll('button').
 describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
   beforeEach(() => {
     document.cookie = 'XSRF-TOKEN=test'
+    readings = []
     vi.useFakeTimers()
   })
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
+  })
+
+  it('shows the variants that were found before without reading the PDF again (TAK-0639)', async () => {
+    const last: SeriesVariants = { pdf: true, all_read: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '' }], unstocked: [{ id: madeId, name: '4/25' }], numbers: [{ number: '777', name: '4/20', article: null }] }
+    server(() => answer(), undefined, noPdf, last)
+    const wrapper = await mountIt()
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="4/20 toevoegen"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('1 variant wordt niet gevoerd')
+
+    await paste(wrapper, 0, '777\n778')
+    expect(wrapper.text()).toContain('Volgens PDF hoort dit bij 4/20.')
+    expect(readings).toHaveLength(0)
+
+    // A PDF that is added while the article is open was not in it: pasting numbers reads again.
+    server(() => answer(), undefined, { ...last, missing: [] }, { ...last, all_read: false })
+    expect(wrapper.find('button[aria-label="4/20 toevoegen"]').exists()).toBe(true)
+    await paste(wrapper, 0, '777\n778')
+    expect(readings).toHaveLength(1)
+    expect(wrapper.find('button[aria-label="4/20 toevoegen"]').exists()).toBe(false)
   })
 
   it('takes the first column of a pasted block and keeps empty cells in their place', () => {
@@ -164,7 +191,7 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
 
   it('shows the variants that only the PDF has in the same list, to add or not to stock (TAK-0639)', async () => {
     const requests = server((row) => answer(row.number === '888' ? { action: 'link', message: 'Bestaat al', article: { id: madeId, code: 'LOS', name: 'Losse pomp' } } : {}))
-    const wrapper = await mountIt({ pdf: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }, { number: '888', name: '4/25', article: null }] })
+    const wrapper = await mountIt({ pdf: true, all_read: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }, { number: '888', name: '4/25', article: null }] })
     expect(wrapper.findAll('tbody tr')).toHaveLength(4)
     expect(wrapper.text()).toContain('Controleer: Lijkt op "4/15".')
     expect(numbers(wrapper)).toHaveLength(2)
