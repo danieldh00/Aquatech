@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { cellText, fetchArticleSpecs, horsepowerFromKw, isHorsepower, lookUpArticleSpecs, readArticleSpecs, readMissingVariants, saveArticleSpecs, type CategorySpecRow, type FilledValues, type KnownSpelling, type SeriesVariants, type SpecGrid, type SpecGridRow, type SpecProposal } from '@/api/specifications'
+import { cellText, dutchSpecTexts, fetchArticleSpecs, horsepowerFromKw, isHorsepower, lookUpArticleSpecs, readArticleSpecs, readMissingVariants, saveArticleSpecs, type CategorySpecRow, type FilledValues, type KnownSpelling, type SeriesVariants, type SpecGrid, type SpecGridRow, type SpecProposal } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -22,6 +22,7 @@ import ArticleSpecSource from './ArticleSpecSource.vue'
  * grid, a block pasted from Excel fills the cells from the cursor on, an empty required cell is marked and an empty
  * horsepower cell is filled from kW × 1,36. "Informatie ophalen uit PDF of foto" and "Kenmerken opzoeken" (on the internet)
  * put what the AI finds in the empty cells, with the source and a doubt mark (Melding: TAK-0631); nothing is stored until "Opslaan".
+ * Texts that are filled in already come along in Dutch, with what stood there (Melding: TAK-0641).
  * After the files of a main product it also finds which variants of the PDF are missing; those are shown at the
  * sub-articles (ArticleSubItems, Melding: TAK-0639).
  */
@@ -40,6 +41,8 @@ const saving = useSubmit()
 const reading = useSubmit()
 /** What the readings found per "articleId.attributeId"; gone after saving. */
 const proposals = ref<Record<string, SpecProposal>>({})
+/** What stood in a cell before its text became Dutch, per "articleId.attributeId"; gone after saving. */
+const before = ref<Record<string, { text: string; dutch: string }>>({})
 /** How the last reading went; null before the first one. */
 const readResult = ref<{ filled: number; asked: string[]; seen: string[]; rows: string[] } | null>(null)
 const progress = ref('')
@@ -79,6 +82,7 @@ function fill(data: SpecGrid): void {
   texts.value = next
   original.value = { ...next }
   proposals.value = {}
+  before.value = {}
   readResult.value = null
   block.markClean()
 }
@@ -207,8 +211,8 @@ function filledIn(articleIds: string[]): FilledValues {
 async function readSources(from: 'files' | 'web', only?: string[]): Promise<void> {
   notice.value = null
   // Reading only an added variant leaves the choices and remarks at the other variants alone.
-  const before = only === undefined ? null : readResult.value
-  readResult.value = before
+  const earlier = only === undefined ? null : readResult.value
+  readResult.value = earlier
   readingFrom.value = from
   // A value of an earlier reading that is still in its field keeps its source; a remark at an empty field that is read again goes.
   proposals.value = Object.fromEntries(Object.entries(proposals.value).filter(([cell, { status }]) =>
@@ -216,6 +220,7 @@ async function readSources(from: 'files' | 'web', only?: string[]): Promise<void
   const rows = (grid.value?.rows ?? []).filter((row) => (only === undefined || only.includes(row.id)) && emptyAttributes(row).length > 0)
   const wanted = attributes.value.filter((attribute) => rows.some((row) => emptyAttributes(row).includes(attribute)))
   if (rows.length === 0) {
+    await makeDutch()
     notice.value = 'Alle velden zijn al ingevuld.'
     if (from === 'files' && only === undefined) await findVariants()
     return
@@ -227,7 +232,7 @@ async function readSources(from: 'files' | 'web', only?: string[]): Promise<void
       parts.push({ articles: rows.slice(row, row + size).map(({ id }) => id), attributes: wanted.slice(column, column + CELLS_PER_READ).map(({ id }) => id) })
     }
   }
-  const result = { filled: before?.filled ?? 0, asked: [...before?.asked ?? []], seen: [...before?.seen ?? []], rows: [...before?.rows ?? [], ...rows.map(({ id }) => id)] }
+  const result = { filled: earlier?.filled ?? 0, asked: [...earlier?.asked ?? []], seen: [...earlier?.seen ?? []], rows: [...earlier?.rows ?? [], ...rows.map(({ id }) => id)] }
   const [ask, busy] = from === 'files' ? [readArticleSpecs, 'Bezig met lezen'] : [lookUpArticleSpecs, 'Bezig met zoeken op internet']
   const ofSeries: SpecProposal[] = []
   await reading.run(async () => {
@@ -246,8 +251,38 @@ async function readSources(from: 'files' | 'web', only?: string[]): Promise<void
   for (const row of rows) result.filled += propose(ofSeries.map((proposal) => ({ ...proposal, article: row.id })))
   // Also after an error halfway: what was read stays in the fields.
   if (result.asked.length > 0) readResult.value = result
+  if (reading.error.value === null) await makeDutch()
   if (from === 'files' && only === undefined && reading.error.value === null) await findVariants()
 }
+
+/** Puts the texts on the screen in Dutch, also the ones that were saved in another language: a reading leaves those alone (Melding: TAK-0641). */
+async function makeDutch(): Promise<void> {
+  const shown = spellings(attributes.value.map(({ id }) => id))
+  if (left || shown.length === 0) return
+  progress.value = 'Bezig met teksten in het Nederlands zetten.'
+  await reading.run(async () => {
+    for (const { attribute: id, text, dutch } of await dutchSpecTexts(props.articleId, shown)) {
+      for (const row of gridRows.value) {
+        const cell = key(row.id, id)
+        if ((texts.value[cell] ?? '').trim() !== text) continue
+        const proposal = proposals.value[cell]
+        // A value that was just read keeps its source; one that stood there shows what it was.
+        if (proposal?.status === 'found' && proposal.values[0] === text) proposals.value[cell] = { ...proposal, values: [dutch] }
+        else before.value[cell] = { text, dutch }
+        texts.value[cell] = dutch
+      }
+    }
+  })
+  progress.value = ''
+}
+
+/** What stood in a cell, as long as it still shows the Dutch text. */
+function wasBefore(row: SpecGridRow | undefined, attribute: CategorySpecRow): string {
+  const cell = row === undefined ? undefined : before.value[key(row.id, attribute.id)]
+  return cell !== undefined && texts.value[key(row?.id ?? '', attribute.id)] === cell.dutch ? cell.text : ''
+}
+
+const madeDutch = computed(() => gridRows.value.flatMap((row) => attributes.value.filter((attribute) => wasBefore(row, attribute) !== '')).length)
 
 /** Which variants of the PDF the main product does not have yet: a question of its own, because it looks at the whole series. */
 async function findVariants(): Promise<void> {
@@ -479,6 +514,12 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
             {{ progress || readSummary }}
           </p>
           <p
+            v-if="madeDutch > 0"
+            class="spec-read__status"
+          >
+            {{ madeDutch === 1 ? '1 tekst is' : `${String(madeDutch)} teksten zijn` }} in het Nederlands gezet. Klik op "Opslaan" om dat te bewaren.
+          </p>
+          <p
             v-if="notFound.length > 0"
             class="spec-read__status muted"
           >
@@ -594,19 +635,21 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
                     @keydown.enter="onEnter($event, rowIndex, columnIndex)"
                     @paste="onPaste($event, rowIndex, columnIndex)"
                   >
-                  <small
-                    v-if="cellError(row, attribute)"
-                    class="spec-grid__message"
-                  >{{ cellError(row, attribute) }}</small>
                   <ArticleSpecSource
                     :proposal="proposalOf(row, attribute)"
                     compact
                     @choose="choose($event, proposalOf(row, attribute))"
                   />
                   <small
+                    v-if="wasBefore(row, attribute) !== ''"
+                    class="muted spec-grid__note"
+                    :title="wasBefore(row, attribute)"
+                  >Was: {{ wasBefore(row, attribute) }}</small>
+                  <small
                     v-if="notFoundHere(row, attribute)"
                     class="muted spec-grid__note"
-                  >Niet met zekerheid gevonden.</small>
+                    title="Bij een andere variant wel gevonden, hier niet met zekerheid."
+                  >Niet zeker gevonden</small>
                 </td>
               </tr>
             </tbody>
@@ -651,6 +694,10 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
                 :proposal="proposalOf(gridRows[0], attribute)"
                 @choose="choose($event, proposalOf(gridRows[0], attribute))"
               />
+              <small
+                v-if="wasBefore(gridRows[0], attribute) !== ''"
+                class="muted"
+              >Was: {{ wasBefore(gridRows[0], attribute) }}</small>
             </dd>
           </template>
         </dl>
@@ -719,7 +766,7 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
   .spec-grid__table .spec-grid__input {
     width: auto;
     min-width: max(90px, 100%);
-    max-width: 320px;
+    max-width: 240px;
     field-sizing: content;
   }
 }
@@ -755,14 +802,14 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
 
 .spec-grid__note {
   display: block;
+  max-width: 220px;
   margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .spec-grid__message {
   color: var(--color-danger);
-  display: block;
-  max-width: 320px;
-  white-space: normal;
 }
 
 .spec-read {

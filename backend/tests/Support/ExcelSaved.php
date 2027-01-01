@@ -22,21 +22,6 @@ final class ExcelSaved
         return $new->build();
     }
 
-    /** The same workbook with every number cell shown in a format, such as "d-mmm" for a typed 5-10. */
-    public static function withFormat(string $bytes, string $format): string
-    {
-        $old = new ZipReader($bytes);
-        $new = new ZipWriter;
-        foreach (['xl/workbook.xml', 'xl/_rels/workbook.xml.rels'] as $part) {
-            $new->add($part, (string) $old->read($part));
-        }
-        $new->add('xl/worksheets/sheet1.xml', (string) preg_replace('/<c r="([A-Z]+\d+)"(?: s="\d+")?><v>/', '<c r="$1" s="1"><v>', (string) $old->read('xl/worksheets/sheet1.xml')));
-        $new->add('xl/styles.xml', '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="'.htmlspecialchars($format, ENT_XML1 | ENT_QUOTES).'"/></numFmts>'
-            .'<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>');
-
-        return $new->build();
-    }
-
     /** The text Excel stores for a number. */
     public static function stored(float $number): string
     {

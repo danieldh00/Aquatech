@@ -7,6 +7,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 /**
  * Line under a field of the block "Specificaties" (Melding: TAK-0631): from which PDF, photo or web page the value comes, how it
  * was converted, and "Controleer" with the reason when it needs a look. The quoted line of the source is the tooltip.
+ * `compact` is for the grid: one short line that opens on a click, so a row stays low with a value in every field (Melding: TAK-0641).
  */
 
 const props = defineProps<{ proposal: SpecProposal | undefined; compact?: boolean }>()
@@ -38,20 +39,42 @@ const remark = computed(() => {
 
 const needsLook = computed(() => props.proposal !== undefined && (props.proposal.status !== 'found' || props.proposal.doubt !== ''))
 const title = computed(() => (props.proposal === undefined || props.proposal.quote === '' ? undefined : `In de bron: "${props.proposal.quote}"`))
+/** The line that always shows in the grid. */
+const short = computed(() => {
+  if (page.value !== null) return `Van ${page.value.site}`
+  return props.proposal?.kind === 'foto' ? 'Uit foto' : props.proposal?.kind === 'web' ? 'Van internet' : 'Uit PDF'
+})
+const look = computed(() => {
+  const status = props.proposal?.status
+  return status === 'choose' ? 'Kies' : status === 'found' ? 'Controleer' : 'Leeg gelaten'
+})
 </script>
 
 <template>
-  <small
+  <component
+    :is="compact ? 'details' : 'small'"
     v-if="proposal !== undefined"
     class="spec-source"
     :class="{ 'spec-source--compact': compact }"
     :title="title"
+    :name="compact ? 'spec-source' : undefined"
   >
+    <summary v-if="compact">
+      <UiPill
+        v-if="needsLook"
+        tone="warning"
+      >
+        {{ look }}
+      </UiPill>
+      <template v-else>
+        {{ short }}
+      </template>
+    </summary>
     <UiPill
-      v-if="needsLook"
+      v-else-if="needsLook"
       tone="warning"
     >
-      {{ proposal.status === 'choose' ? 'Kies' : 'Controleer' }}
+      {{ look }}
     </UiPill>
     <span v-if="page !== null">Van <a
       :href="page.address"
@@ -70,7 +93,7 @@ const title = computed(() => (props.proposal === undefined || props.proposal.quo
     >
       {{ option.label }}: {{ option.text }}
     </button>
-  </small>
+  </component>
 </template>
 
 <style scoped>
@@ -96,8 +119,27 @@ const title = computed(() => (props.proposal === undefined || props.proposal.quo
 }
 
 .spec-source--compact {
+  display: block;
   max-width: 220px;
   margin-top: 4px;
+  font-size: smaller;
   white-space: normal;
+}
+
+/* Wider than a narrow column, so the reason does not become a tall strip. */
+.spec-source--compact[open] {
+  width: 220px;
+}
+
+.spec-source--compact > summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.spec-source--compact > :not(summary) {
+  display: block;
+  margin-top: 4px;
 }
 </style>

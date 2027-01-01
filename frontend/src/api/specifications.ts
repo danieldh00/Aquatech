@@ -11,12 +11,11 @@ import { record } from './record'
  * values per article and sub-article. Reading needs voorraad; changing the attributes and category sets needs beheer.
  */
 
-export const SPEC_TYPES = ['getal', 'bereik', 'keuzelijst', 'janee', 'tekst'] as const
+export const SPEC_TYPES = ['getal', 'keuzelijst', 'janee', 'tekst'] as const
 export type SpecType = (typeof SPEC_TYPES)[number]
 
 export const SPEC_TYPE_LABELS: Record<SpecType, string> = {
   getal: 'Getal',
-  bereik: 'Bereik',
   keuzelijst: 'Keuzelijst',
   janee: 'Ja/nee',
   tekst: 'Tekst',
@@ -123,38 +122,6 @@ export function deleteSpecAttribute(id: string, client: ApiClient = api): Promis
   return client.request(`/api/articles/spec-attributes/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-const rangeMergeSchema = z.object({
-  merged: z.boolean(),
-  /** Per article and category default what it becomes; those with a problem first, at most 1000. */
-  rows: z.array(z.object({
-    kind: z.enum(['category', 'article']), id: z.guid(), code: z.string(), name: z.string(), low: z.string(), high: z.string(), result: z.string(),
-    /** `incomplete`: only one of the two numbers; `wrong`: the lowest is above the highest. */
-    problem: z.enum(['', 'incomplete', 'wrong']),
-  })),
-  complete: z.int(),
-  incomplete: z.int(),
-  wrong: z.int(),
-  /** Goes back with the confirmation, so exactly this preview is carried out. */
-  fingerprint: z.string(),
-})
-export type SpecRangeMerge = z.infer<typeof rangeMergeSchema>
-
-export interface SpecRangeChoice {
-  low: string
-  high: string
-  name: string
-}
-
-/** What joining a minimum and a maximum into one range gives (Melding: TAK-0640); changes nothing. */
-export function previewSpecRange(choice: SpecRangeChoice, client: ApiClient = api): Promise<SpecRangeMerge> {
-  return client.request('/api/articles/spec-attributes/merge-range', { method: 'POST', body: choice, schema: rangeMergeSchema })
-}
-
-/** Carries out the preview with this fingerprint; refused (409) when a value changed since. */
-export function mergeSpecRange(choice: SpecRangeChoice, fingerprint: string, client: ApiClient = api): Promise<SpecRangeMerge> {
-  return client.request('/api/articles/spec-attributes/merge-range', { method: 'POST', body: { ...choice, fingerprint }, schema: rangeMergeSchema })
-}
-
 /** The effective attribute set of a category: own rows and the ones inherited from its parents. */
 export function fetchCategorySpecs(categoryId: string, client: ApiClient = api): Promise<CategorySpecs> {
   return client.request(`/api/articles/categories/${encodeURIComponent(categoryId)}/specs`, { schema: categorySpecsSchema })
@@ -222,6 +189,14 @@ export async function readArticleSpecs(articleId: string, articles: string[], at
 export async function lookUpArticleSpecs(articleId: string, articles: string[], attributes: string[], known: KnownSpelling[], filled: FilledValues, client: ApiClient = api): Promise<SpecProposal[]> {
   const path = `/api/articles/${encodeURIComponent(articleId)}/specs/lookup`
   return (await client.request(path, { method: 'POST', body: { articles, attributes, known, filled }, schema: proposalsSchema })).proposals
+}
+
+const dutchTextsSchema = z.object({ changes: z.array(z.object({ attribute: z.guid(), text: z.string(), dutch: z.string() })) })
+export type DutchText = z.infer<typeof dutchTextsSchema>['changes'][number]
+
+/** The Dutch text for values on the screen that are in another language or spelling (Melding: TAK-0641). Stores nothing. */
+export async function dutchSpecTexts(articleId: string, texts: KnownSpelling[], client: ApiClient = api): Promise<DutchText[]> {
+  return (await client.request(`/api/articles/${encodeURIComponent(articleId)}/specs/dutch`, { method: 'POST', body: { texts }, schema: dutchTextsSchema })).changes
 }
 
 const missingVariantSchema = z.object({
@@ -323,11 +298,10 @@ export function attributeLabel(attribute: Pick<SpecAttribute, 'name' | 'unit'>):
   return attribute.unit === '' ? attribute.name : `${attribute.name} (${attribute.unit})`
 }
 
-/** Text for one stored value list: "0,37" style numbers, a range as "1800-5400", "Ja"/"Nee", choices joined with "; ". */
+/** Text for one stored value list: "0,37" style numbers, "Ja"/"Nee", choices joined with "; ". */
 export function cellText(attribute: Pick<SpecAttribute, 'type'>, values: readonly string[] | undefined): string {
   if (values === undefined || values.length === 0) return ''
   if (attribute.type === 'getal') return values.map((value) => value.replace('.', ',')).join('; ')
-  if (attribute.type === 'bereik') return values.map((value) => value.replace('.', ',')).join(values.some((value) => value.startsWith('-')) ? ' tot ' : '-')
   if (attribute.type === 'janee') return values.map((value) => (value === 'ja' ? 'Ja' : value === 'nee' ? 'Nee' : value)).join('; ')
   return values.join('; ')
 }

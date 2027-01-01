@@ -110,24 +110,6 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame('OTHER', $plain->code);
     }
 
-    public function test_a_range_is_one_row_and_a_filter_on_what_the_customer_needs(): void
-    {
-        $main = $this->category('Bronpompen');
-        $flow = $this->attribute('Min - max debiet', SpecAttribute::RANGE, 'liter per uur');
-        $kw = $this->attribute('Vermogen', SpecAttribute::RANGE, 'kW');
-        foreach ([$flow, $kw] as $position => $attribute) {
-            CategorySpecAttribute::query()->create(['category_id' => $main->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'filter' => $position === 0, 'filter_position' => 0, 'filter_mode' => 'range']);
-        }
-        $pump = $this->shopArticle('POMP', 1000, ['category_id' => $main->id]);
-        foreach ([[$flow, ['1800', '5400']], [$kw, ['0.37']]] as [$attribute, $values]) {
-            ArticleSpecValue::query()->create(['article_id' => $pump->id, 'spec_attribute_id' => $attribute->id, 'values' => $values]);
-        }
-
-        $feed = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
-        $this->assertSame([['name' => 'Min - max debiet', 'value' => '1.800 - 5.400 liter per uur'], ['name' => 'Vermogen', 'value' => '0,37 kW']], $feed->json('articles.0.specifications'));
-        $this->assertSame(['contains'], array_column((array) $feed->json('specs.filters.'.$main->id), 'mode'));
-    }
-
     public function test_a_pump_curve_reaches_the_product_page_only_with_the_switch_and_points(): void
     {
         $main = $this->category('Bronpompen');

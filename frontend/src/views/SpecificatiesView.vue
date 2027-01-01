@@ -21,7 +21,6 @@ import {
   type SpecType,
 } from '@/api/specifications'
 import SpecAttributePicker from '@/components/articles/SpecAttributePicker.vue'
-import SpecRangeMergeDialog from '@/components/articles/SpecRangeMergeDialog.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -44,7 +43,6 @@ import { readNumber } from '@/utils/number-input'
  * order and filter classes (van–tot or fixed steps for numbers), and an optional default value for every article without an
  * own one (Melding: TAK-0629); an empty one shows the default of the parent in grey. The switch "Pompcurve" gives the articles
  * of the category and everything below it a pump curve (Melding: TAK-0637); what a parent switches on cannot go off here.
- * A minimum and a maximum can be joined into one attribute of the type Bereik (Melding: TAK-0640).
  */
 
 interface EditRow extends CategorySpecRow {
@@ -75,7 +73,6 @@ const saving = useSubmit()
 const attributeSaving = useSubmit()
 
 const dialogOpen = ref(false)
-const mergeOpen = ref(false)
 const editingId = ref<string | null>(null)
 const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean; customerHelp: string; searchHints: string }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '', searchHints: '' })
 
@@ -314,29 +311,11 @@ function refreshRowAttributes(): void {
   })
 }
 
-const hasUnit = (type: SpecType): boolean => type === 'getal' || type === 'bereik'
-
-/** After joining two attributes: the new one takes their place in the chosen category, other unsaved rows stay. */
-async function onMerged(message: string): Promise<void> {
-  notice.value = message
-  const id = categoryId.value
-  await attributeSaving.run(async () => {
-    attributes.value = await fetchSpecAttributes()
-    refreshRowAttributes()
-    if (id === '') return
-    const list = toEditRows((await fetchCategorySpecs(id)).attributes)
-    if (id !== categoryId.value) return
-    for (const [index, row] of list.entries()) {
-      if (!rows.value.some((current) => current.id === row.id)) rows.value.splice(index, 0, row)
-    }
-  })
-}
-
 async function saveAttribute(): Promise<void> {
   const input = {
     name: form.value.name.trim(),
     type: form.value.type,
-    unit: hasUnit(form.value.type) ? form.value.unit.trim() : '',
+    unit: form.value.type === 'getal' ? form.value.unit.trim() : '',
     choices: form.value.type === 'keuzelijst' ? form.value.choices.split('\n').map((choice) => choice.trim()).filter((choice) => choice !== '') : [],
     multiple: form.value.type === 'keuzelijst' && form.value.multiple,
     customer_help: form.value.customerHelp.trim(),
@@ -591,12 +570,6 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
       <UiCard title="Alle kenmerken">
         <template #actions>
           <UiButton
-            v-if="attributes.filter((attribute) => attribute.type === 'getal').length > 1"
-            @click="mergeOpen = true"
-          >
-            Samenvoegen tot bereik
-          </UiButton>
-          <UiButton
             variant="primary"
             @click="openNew"
           >
@@ -684,7 +657,6 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
       <UiField
         v-slot="{ id, describedBy, invalid }"
         label="Type"
-        :hint="form.type === 'bereik' ? 'Van laag naar hoog in één veld: 1800-5400, 0,5-2,5 of -10 tot 40.' : undefined"
         :error="attributeSaving.fieldError('type')"
       >
         <UiSelect
@@ -696,7 +668,7 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
         />
       </UiField>
       <UiField
-        v-if="hasUnit(form.type)"
+        v-if="form.type === 'getal'"
         v-slot="{ id, describedBy, invalid }"
         label="Eenheid"
         hint="kW, pk, V, l/u, m, bar, mm. Leeg mag."
@@ -778,12 +750,6 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
       </UiButton>
     </template>
   </UiDialog>
-
-  <SpecRangeMergeDialog
-    v-model:open="mergeOpen"
-    :attributes="attributes"
-    @done="onMerged"
-  />
 </template>
 
 <style scoped>

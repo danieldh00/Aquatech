@@ -17,6 +17,7 @@ use App\Domains\Articles\Http\DeleteBrandController;
 use App\Domains\Articles\Http\DeleteCategoryController;
 use App\Domains\Articles\Http\DeleteKindController;
 use App\Domains\Articles\Http\DeleteUnitController;
+use App\Domains\Articles\Http\DutchSpecsController;
 use App\Domains\Articles\Http\ExportArticlesController;
 use App\Domains\Articles\Http\ExportPriceOverviewController;
 use App\Domains\Articles\Http\ImportArticlesController;
@@ -98,7 +99,6 @@ use App\Domains\Articles\Specifications\Http\DeleteSpecAttributeController;
 use App\Domains\Articles\Specifications\Http\ExportSpecsController;
 use App\Domains\Articles\Specifications\Http\ImportSpecsController;
 use App\Domains\Articles\Specifications\Http\ListSpecAttributesController;
-use App\Domains\Articles\Specifications\Http\MergeSpecRangeController;
 use App\Domains\Articles\Specifications\Http\ShowArticleSpecsController;
 use App\Domains\Articles\Specifications\Http\ShowCategorySpecsController;
 use App\Domains\Articles\Specifications\Http\StoreSpecAttributeController;
@@ -150,6 +150,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::post('/{article}/link-items', LinkSubItemsController::class)->whereUuid('article')->middleware('throttle:20,1,articles-link-items')->name('articles.link-items');
     Route::post('/{article}/regroup', RegroupSubItemController::class)->whereUuid('article')->name('articles.regroup');
     Route::post('/{article}/specs/lookup', LookupSpecsController::class)->middleware('throttle:20,1,articles-specs-lookup')->whereUuid('article')->name('articles.specs.lookup');
+    Route::post('/{article}/specs/dutch', DutchSpecsController::class)->middleware('throttle:20,1,articles-specs-dutch')->whereUuid('article')->name('articles.specs.dutch');
     Route::post('/{article}/specs/drafts', DecideSpecDraftsController::class)->whereUuid('article')->name('articles.specs.drafts');
     Route::post('/{article}/change-code', ChangeArticleCodeController::class)->whereUuid('article')->middleware('throttle:20,1,articles-change-code')->middleware('right:artikelen.volledig')->name('articles.change-code');
     Route::put('/{article}/aliases', UpdateAliasesController::class)->whereUuid('article')->name('articles.aliases.update');
@@ -222,7 +223,6 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix(
     Route::post('/categories/merge', MergeCategoriesController::class)->middleware('throttle:10,1,articles-merge-categories')->middleware('right:artikelen.volledig')->name('articles.categories.merge');
     // Beheer > Specificaties (TAK-0160): the attributes and which categories have them.
     Route::post('/spec-attributes', StoreSpecAttributeController::class)->middleware('right:artikelen.volledig')->name('articles.spec-attributes.store');
-    Route::post('/spec-attributes/merge-range', MergeSpecRangeController::class)->middleware('right:artikelen.volledig')->name('articles.spec-attributes.merge-range');
     Route::put('/spec-attributes/{specAttribute}', UpdateSpecAttributeController::class)->whereUuid('specAttribute')->middleware('right:artikelen.volledig')->name('articles.spec-attributes.update');
     Route::delete('/spec-attributes/{specAttribute}', DeleteSpecAttributeController::class)->whereUuid('specAttribute')->middleware('right:artikelen.volledig')->name('articles.spec-attributes.destroy');
     Route::put('/categories/{category}/specs', UpdateCategorySpecsController::class)->whereUuid('category')->middleware('right:artikelen.volledig')->name('articles.categories.specs.update');

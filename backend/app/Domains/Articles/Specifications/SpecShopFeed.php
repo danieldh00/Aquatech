@@ -79,11 +79,7 @@ final class SpecShopFeed
             if ($shown !== []) {
                 $filters[$categoryId] = array_map(static fn (array $row): array => [
                     'key' => $keys[$row['id']], 'position' => $row['filter_position'],
-                    'mode' => match ($row['type']) {
-                        SpecAttribute::NUMBER => $row['filter_mode'],
-                        SpecAttribute::RANGE => 'contains',
-                        default => 'list',
-                    },
+                    'mode' => $row['type'] === SpecAttribute::NUMBER ? $row['filter_mode'] : 'list',
                     'step' => $row['type'] === SpecAttribute::NUMBER && $row['filter_mode'] === 'steps' ? $row['filter_step'] : null,
                 ], $shown);
             }
@@ -123,14 +119,14 @@ final class SpecShopFeed
     {
         $horsepower = null;
         foreach ($schema as $attribute) {
-            if ($attribute['type'] === SpecAttribute::NUMBER && mb_strtolower($attribute['unit']) === 'pk' && ($values[$attribute['id']] ?? []) !== []) {
+            if (mb_strtolower($attribute['unit']) === 'pk' && ($values[$attribute['id']] ?? []) !== []) {
                 $horsepower = $attribute;
                 break;
             }
         }
         $kilowatt = null;
         foreach ($schema as $attribute) {
-            if ($attribute['type'] === SpecAttribute::NUMBER && mb_strtolower($attribute['unit']) === 'kw' && ($values[$attribute['id']] ?? []) !== []) {
+            if (mb_strtolower($attribute['unit']) === 'kw' && ($values[$attribute['id']] ?? []) !== []) {
                 $kilowatt = $attribute;
                 break;
             }

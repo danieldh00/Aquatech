@@ -169,7 +169,6 @@ final class SpecProposals
 
         return match ($attribute['type']) {
             SpecAttribute::NUMBER => self::number($base, $attribute, $field),
-            SpecAttribute::RANGE => self::range($base, $attribute, $field),
             SpecAttribute::CHOICE => self::choice($base, $attribute, $field('value')),
             default => self::plain($base, $attribute, $field('value')),
         };
@@ -207,41 +206,6 @@ final class SpecProposals
         }
 
         return [...$base, 'values' => $parsed['values'], 'converted' => abs($converted - $amount) > 0.0000001];
-    }
-
-    /**
-     * The lowest and the highest number, each converted and checked like a number (Melding: TAK-0640).
-     *
-     * @param  Proposal  $base
-     * @param  SpecQuestion  $attribute
-     * @param  callable(string): string  $field
-     * @return Proposal|null
-     */
-    private static function range(array $base, array $attribute, callable $field): ?array
-    {
-        $ends = [];
-        foreach (['amount', 'amount_to'] as $name) {
-            if ($name === 'amount_to' && $field($name) === '') {
-                continue;
-            }
-            $end = self::number($base, $attribute, static fn (string $asked): string => match ($asked) {
-                'amount' => $field($name),
-                'value' => '',
-                default => $field($asked),
-            });
-            if ($end === null) {
-                return null;
-            }
-            $ends[] = $end;
-        }
-        $numbers = array_map(static fn (array $end): string => $end['values'][0] ?? '', $ends);
-        $swapped = (float) $numbers[0] > (float) ($numbers[1] ?? $numbers[0]) ? 'Controleer het bereik: in de bron staat "'.$base['text'].'".' : '';
-        usort($numbers, static fn (string $left, string $right): int => (float) $left <=> (float) $right);
-
-        return [
-            ...$base, 'values' => array_values(array_unique($numbers)), 'converted' => array_any($ends, static fn (array $end): bool => $end['converted']),
-            'doubt' => $ends[0]['doubt'] ?: ($ends[1]['doubt'] ?? '') ?: $swapped,
-        ];
     }
 
     /**

@@ -203,6 +203,7 @@ describe('ArticleSpecifications', () => {
     const bodies: { articles: string[]; known: unknown[] }[] = []
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ pdf: true, missing: [], unstocked: [], numbers: [] }), { status: 200 }))
+      if (url.endsWith('/specs/dutch')) return Promise.resolve(new Response(JSON.stringify({ changes: [] }), { status: 200 }))
       if (typeof init?.body !== 'string') return Promise.resolve(new Response(JSON.stringify({ ...data, attributes: [material], rows }), { status: 200 }))
       const body = JSON.parse(init.body) as { articles: string[]; known: unknown[] }
       bodies.push(body)
@@ -224,6 +225,37 @@ describe('ArticleSpecifications', () => {
     expect(wrapper.findAll('.ui-pill')).toHaveLength(44)
     expect(wrapper.text()).toContain('45 velden ingevuld.')
     expect(wrapper.get(`#spec-${last}-${voltId}`).attributes('title')).toBe('RVS 316')
+  })
+
+  it('puts texts that were saved in English in Dutch without saving, and says what stood there (TAK-0641)', async () => {
+    const data = grid({ [voltId]: ['STAINLESS STEEL AISI 304'], [kwId]: ['1'], [pkId]: ['1.36'] }, { [voltId]: ['Oil filled'] })
+    data.attributes[2] = attribute(voltId, 'Materiaal', '', { type: 'tekst' })
+    const calls = stubFetch({
+      [`GET /api/articles/${groupId}/specs`]: [200, data],
+      [`POST /api/articles/${groupId}/specs/dutch`]: [200, { changes: [{ attribute: voltId, text: 'STAINLESS STEEL AISI 304', dutch: 'RVS 304' }, { attribute: voltId, text: 'Oil filled', dutch: 'Oliegevuld' }] }],
+      [`POST /api/articles/${groupId}/documents/variants`]: [200, { pdf: true, missing: [], unstocked: [], numbers: [] }],
+    })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await flushPromises()
+
+    expect(valueOf(wrapper, voltId)).toBe('RVS 304')
+    expect((wrapper.get(`#spec-${groupId}-${voltId}`).element as HTMLInputElement).value).toBe('Oliegevuld')
+    expect(wrapper.text()).toContain('Was: STAINLESS STEEL AISI 304')
+    expect(wrapper.text()).toContain('2 teksten zijn in het Nederlands gezet. Klik op "Opslaan" om dat te bewaren.')
+    expect(calls.filter((call) => call.startsWith('PUT'))).toEqual([])
+    // What the user types goes before it.
+    await wrapper.get(`#spec-${subId}-${voltId}`).setValue('Messing')
+    expect(wrapper.text()).not.toContain('Was: STAINLESS')
+  })
+
+  it('shows one short line under a field of the grid, with the rest behind a click (TAK-0641)', async () => {
+    const { wrapper } = await readWith(grid({}, {}), [proposal(kwId, { values: ['0.37'], text: '370 W' }), proposal(voltId, { values: ['230'], text: '230 V', doubt: 'De bron noemt ook 400 V.' })])
+    const lines = wrapper.findAll('details.spec-source')
+    expect(lines.map((line) => line.get('summary').text())).toEqual(['Uit PDF', 'Controleer'])
+    expect(lines.every((line) => line.attributes('open') === undefined)).toBe(true)
+    expect(lines[1]?.text()).toContain('De bron noemt ook 400 V.')
   })
 
   it('hands over which variants of the PDF are missing, and reads the values of an added one (TAK-0639)', async () => {
@@ -294,7 +326,7 @@ describe('ArticleSpecifications', () => {
     expect([volt(subId), volt(otherId)]).toEqual(['', ''])
     expect(wrapper.text()).toContain('voor alle 2 velden')
     // The other variant has no kW, while the source gave it for this one.
-    expect(wrapper.text()).toContain('Niet met zekerheid gevonden.')
+    expect(wrapper.text()).toContain('Niet zeker gevonden')
 
     await wrapper.get('.spec-source__option').trigger('click')
     expect([volt(subId), volt(otherId)]).toEqual(['4', ''])

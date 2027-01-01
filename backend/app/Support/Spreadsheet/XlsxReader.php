@@ -27,10 +27,9 @@ final class XlsxReader
     /**
      * The header row and the following non-empty rows; `line` is the Excel row number. `numbers` lists per line the columns
      * that Excel stored as a number: their text always has a decimal point ("1.125"), unlike a number typed as text.
-     * `dates` lists the ones of those that show as a date or time: the text is then the day number of Excel.
      *
      * @param  int  $maxRows  rows after the header; more is refused
-     * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>, numbers: array<int, list<int>>, dates: array<int, list<int>>}
+     * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>, numbers: array<int, list<int>>}
      */
     public function read(string $bytes, int $maxRows = self::MAX_ROWS): array
     {
@@ -46,11 +45,8 @@ final class XlsxReader
         $sharedXml = $zip->read('xl/sharedStrings.xml');
         $shared = $sharedXml === null ? [] : $this->sharedStrings($sharedXml);
 
-        $dateStyles = $this->dateStyles($zip->read('xl/styles.xml'));
-
         $table = [];
         $numbers = [];
-        $dates = [];
         $sheet = $this->xml($sheetXml);
         $sheet->registerXPathNamespace('m', self::NS);
         $rows = $sheet->xpath('//m:sheetData/m:row') ?: [];
@@ -62,7 +58,6 @@ final class XlsxReader
             }
             $table[] = ['line' => $line, 'cells' => $this->cells($row, $shared, $table === [])];
             $numbers[$line] = $this->numberColumns($row);
-            $dates[$line] = array_values(array_intersect($numbers[$line], $this->columnsWithStyle($row, $dateStyles)));
         }
 
         $header = array_shift($table);
@@ -79,7 +74,7 @@ final class XlsxReader
             }
         }
 
-        return ['headers' => $header['cells'], 'rows' => $rowsOut, 'numbers' => $numbers, 'dates' => $dates];
+        return ['headers' => $header['cells'], 'rows' => $rowsOut, 'numbers' => $numbers];
     }
 
     /** The path of the first sheet in the workbook (not always sheet1.xml). */
@@ -161,43 +156,6 @@ final class XlsxReader
     private function numberColumns(SimpleXMLElement $row): array
     {
         return array_keys(array_filter($this->cellsByColumn($row), static fn (SimpleXMLElement $cell): bool => in_array((string) ($cell['t'] ?? 'n'), ['', 'n'], true)));
-    }
-
-    /**
-     * The cell styles that show a number as a date or time: a built-in format or one of the file itself ("d-mmm").
-     *
-     * @return list<int>
-     */
-    private function dateStyles(?string $xml): array
-    {
-        if ($xml === null) {
-            return [];
-        }
-        $document = $this->xml($xml);
-        $document->registerXPathNamespace('m', self::NS);
-        $own = [];
-        foreach ($document->xpath('//m:numFmts/m:numFmt') ?: [] as $format) {
-            // What stands between quotes or brackets or after a backslash is fixed text or a colour, such as "m3" or [Red].
-            $own[(int) $format['numFmtId']] = preg_match('/[dmyhs]/i', preg_replace('/"[^"]*"|\\[[^\\]]*\\]|[\\\\_*]./u', '', (string) $format['formatCode']) ?? '') === 1;
-        }
-        $styles = [];
-        foreach ($document->xpath('//m:cellXfs/m:xf') ?: [] as $index => $style) {
-            $id = (int) $style['numFmtId'];
-            if ($own[$id] ?? (($id >= 14 && $id <= 22) || ($id >= 27 && $id <= 36) || ($id >= 45 && $id <= 47) || ($id >= 50 && $id <= 58))) {
-                $styles[] = $index;
-            }
-        }
-
-        return $styles;
-    }
-
-    /**
-     * @param  list<int>  $styles
-     * @return list<int>
-     */
-    private function columnsWithStyle(SimpleXMLElement $row, array $styles): array
-    {
-        return $styles === [] ? [] : array_keys(array_filter($this->cellsByColumn($row), static fn (SimpleXMLElement $cell): bool => in_array((int) ($cell['s'] ?? 0), $styles, true)));
     }
 
     /**

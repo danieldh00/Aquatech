@@ -9,10 +9,10 @@ return new Guide(
     screens: ['/artikelen'],
     steps: [
         'Open een hoofdproduct met varianten en klap het blok "Specificaties" open.',
-        'Klik op "Informatie ophalen uit PDF of foto" of op "Kenmerken opzoeken". Alleen lege velden krijgen een voorstel.',
-        'Kijk de velden met "Controleer" na. Daar staat ook wat er in de bron staat, bijvoorbeeld bij een vertaling.',
+        'Klik op "Informatie ophalen uit PDF of foto" of op "Kenmerken opzoeken". Lege velden krijgen een voorstel. Een tekst die al in een veld stond in een andere taal, komt er in het Nederlands te staan, met "Was:" eronder.',
+        'Kijk de velden met "Controleer" na. Klik erop om te zien waarom, en wat er in de bron staat, bijvoorbeeld bij een vertaling.',
         'Staat er "Kies" bij een veld? Dan heeft de PDF meer rijen voor die variant, zoals per motortype. Klik op de rij die klopt, of boven de tabel op de knop voor alle varianten. Vul je vooraf de koeling van de motor in, dan kiest het uitlezen zelf.',
-        'Klik op "Opslaan". Pas dan wordt er iets bewaard. Waarden die je eerder opsloeg, veranderen niet vanzelf.',
+        'Klik op "Opslaan". Pas dan wordt er iets bewaard. Waarden die je eerder opsloeg, veranderen dus ook pas dan.',
     ],
     modules: ['voorraad'],
     rights: ['artikelen.volledig'],
