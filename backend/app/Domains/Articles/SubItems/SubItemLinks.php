@@ -258,6 +258,19 @@ final class SubItemLinks
         return $position;
     }
 
+    /**
+     * The options of the group with the value of a new sub-article added.
+     *
+     * @return list<array{name: string, values: list<string>}>
+     */
+    public function optionsWith(Article $group, string $attribute, string $value): array
+    {
+        $copy = clone $group;
+        $this->addValue($copy, $attribute, $value);
+
+        return $copy->options;
+    }
+
     /** Adds a value to the option of that name (the option itself too when the group has none of that name). */
     private function addValue(Article $group, string $attribute, string $value): void
     {

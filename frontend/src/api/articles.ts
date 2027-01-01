@@ -173,6 +173,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
     id: z.guid(),
     code: z.string(),
     name: z.string(),
+    /** "Fabrikantnummer" (Melding: TAK-0643). */
+    manufacturer_code: z.string(),
     sub_values: record(z.string()),
     sale_price_cents: sensitiveNullable(z.int()),
     archived: z.boolean(),
@@ -514,6 +516,41 @@ export function renameArticle(id: string, name: string, client: ApiClient = api)
 /** Saves the order of the sub-articles of a group (also the order in the article list and the webshop). */
 export function reorderSubItems(groupId: string, ids: readonly string[], client: ApiClient = api): Promise<Article> {
   return client.request(`${articlePath(groupId)}/sub-items/order`, { method: 'PUT', body: { ids }, schema: articleSchema })
+}
+
+/** A changed or new row of the Subartikelen list (Melding: TAK-0643); `id` is null for a new row. */
+export interface SubItemRowInput {
+  id: string | null
+  number: string
+  code?: string
+  name?: string
+  value?: string
+  diameter?: string
+  thread?: string
+  /** The existing article the user chose to link. */
+  link_id?: string | null
+  /** The user chose "Toch nieuw" for a row that looks like an existing article. */
+  confirmed?: boolean
+}
+
+const subItemRowsCheckSchema = z.object({
+  rows: z.array(z.object({
+    action: z.enum(['save', 'create', 'link', 'ask', 'incomplete', 'refuse']),
+    message: z.string(),
+    linkable: z.boolean(),
+    article: z.nullable(z.object({ id: z.guid(), code: z.string(), name: z.string() })),
+  })),
+})
+export type SubItemRowCheck = z.infer<typeof subItemRowsCheckSchema>['rows'][number]
+
+/** What saving would do with these rows, in the same order; nothing is saved. */
+export function checkSubItemRows(groupId: string, rows: readonly SubItemRowInput[], client: ApiClient = api): Promise<SubItemRowCheck[]> {
+  return client.request(`${articlePath(groupId)}/sub-items/check`, { method: 'POST', body: { rows }, schema: subItemRowsCheckSchema }).then((answer) => answer.rows)
+}
+
+/** Saves all rows, or none when one of them cannot be saved. */
+export function saveSubItemRows(groupId: string, rows: readonly SubItemRowInput[], client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/sub-items`, { method: 'PUT', body: { rows }, schema: articleSchema })
 }
 
 /** "Losmaken" (no target) or "Verplaatsen" (to another group with a value of one of its options) of a sub-article. */

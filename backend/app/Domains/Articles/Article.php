@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name
  * @property string $unit
  * @property string|null $ean
+ * @property string $manufacturer_code "Fabrikantnummer": the number of the manufacturer, not of a supplier (Melding: TAK-0643)
  * @property string $description
  * @property string $notes
  * @property string|null $category_id

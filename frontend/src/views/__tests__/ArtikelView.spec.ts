@@ -79,7 +79,7 @@ const groupArticle = article({
   name: 'Koppelingen',
   is_group: true,
   options: [{ name: 'Diameter', values: ['20', '25'] }],
-  sub_items: [{ id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling 20 mm', sub_values: { Diameter: '20' }, sale_price_cents: 250, archived: false }],
+  sub_items: [{ id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling 20 mm', manufacturer_code: '', sub_values: { Diameter: '20' }, sale_price_cents: 250, archived: false }],
 })
 
 async function mountWith(routes: Routes, id = articleId, query: Record<string, string> = {}) {
