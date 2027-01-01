@@ -20,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\ExcelSaved;
 use Tests\TestCase;
 
 /**
@@ -486,12 +487,14 @@ final class SpecificationsTest extends TestCase
         $file = static fn (string|float|int $cell): string => (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Min - max debiet (liter per uur)'], 'rows' => [['POMP-2', $cell]]]]);
         $upload($file('5-10'))->assertJsonPath('changes.0.new', '5 - 10 liter per uur')->assertJsonPath('error_count', 0);
         $upload($file(2.5))->assertJsonPath('changes.0.new', '2,5 liter per uur');
-        // 5-10 as a date is the day number 46300 or so, 5-2500 is 1 May 2500 and 5-1950 is 1 May 1950: never silently a flow.
-        foreach ([46300, 219268, 18384] as $day) {
-            $upload($file($day))->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 1);
+        // A typed 5-10 that Excel made a date of is the day number 46300 or so: never silently a flow.
+        foreach ([[46300, 'd\\-mmm'], [219268, 'mmm\\-yy'], [18384, '[$-413]mmm yy']] as [$day, $format]) {
+            $upload(ExcelSaved::withFormat($file($day), $format))->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 1);
         }
-        foreach ([60, 1800, 219269, 3000000] as $number) {
+        // The same number without a date format is just a number.
+        foreach ([7000, 46300] as $number) {
             $upload($file($number))->assertJsonPath('change_count', 1)->assertJsonPath('error_count', 0);
+            $upload(ExcelSaved::withFormat($file($number), '#,##0 "m3/day"'))->assertJsonPath('change_count', 1)->assertJsonPath('error_count', 0);
         }
         $upload($file('46300'))->assertJsonPath('change_count', 1);
     }

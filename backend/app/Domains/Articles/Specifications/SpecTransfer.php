@@ -7,7 +7,6 @@ use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\ArticleText;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
-use DateTimeImmutable;
 
 /**
  * Specifications in and out of Excel (Melding: TAK-0160), like the article import (TAK-0019) and the stock count import
@@ -213,7 +212,8 @@ final class SpecTransfer
                     continue;
                 }
                 $isNumber = in_array($index, $table['numbers'][$row['line']] ?? [], true);
-                if ($attribute['type'] === SpecAttribute::RANGE && $isNumber && self::mayBeDate($cell)) {
+                // Excel makes a date of a typed 5-10; what comes in is then a day number such as 46300.
+                if ($attribute['type'] === SpecAttribute::RANGE && in_array($index, $table['dates'][$row['line']] ?? [], true)) {
                     $plan['errors'][] = ['line' => $row['line'], 'code' => $code, 'attribute' => $attribute['name'], 'message' => ArticleText::get('spec_range_date')];
 
                     continue;
@@ -342,20 +342,6 @@ final class SpecTransfer
     private static function choicesOf(array $attribute): array
     {
         return $attribute['type'] === SpecAttribute::YES_NO ? ['ja', 'nee'] : $attribute['choices'];
-    }
-
-    /**
-     * A whole number that Excel also uses for a day: a typed 5-10 may have become one between 2000 and 2100, and 5-2500 the
-     * first day of May 2500 (a month and a year from 1900 to 9999).
-     */
-    private static function mayBeDate(string $cell): bool
-    {
-        if (preg_match('/^\d{1,7}$/', $cell) !== 1 || (int) $cell > 2_958_465) {
-            return false;
-        }
-        $day = (int) $cell;
-
-        return ($day >= 36526 && $day < 73416) || ($day > 60 && (new DateTimeImmutable('1899-12-30'))->modify("+{$day} days")->format('j') === '1');
     }
 
     /** Column letters of a zero-based index. */
