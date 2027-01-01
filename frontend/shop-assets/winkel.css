@@ -40,6 +40,15 @@ picture { display: contents; }
 body { margin: 0; font-family: var(--at-font); color: var(--at-ink); background: var(--at-page); line-height: 1.5; min-height: 100vh; display: flex; flex-direction: column; }
 /* Sticky footer: the Vue wrapper adds no box, so header, main and footer are flex items of body and main takes the spare height. */
 #app { display: contents; }
+/* A word without spaces (a file name, code or address) goes on to the next line, so no text makes a page wider than a phone (Melding: TAK-0657).
+   break-word leaves the smallest width of a flex or grid item at its longest word: such an item also needs min-width: 0. */
+body { overflow-wrap: break-word; }
+:is(.benefit, .account-form, .form-field, .checkout-grid, .ship-card, .return-head, .slip-upload, .contact-tiles, .contact-pair, .about-story, .about-facts, .about-block, .cms-split, .profile-block, .profile-grid, .return-list, .checkout-summary li, .form-grid, .form-grid label, .foot-legal, .foot-note, .foot-pay, .checkout-summary ul, .browse-toolbar, .no-results-groups, .kb-chips, .faq-topics) > *, .ship-cards, .contact-topics { min-width: 0; }
+.cat-block > *, .button, .cms-image a, .contact-chip, .stock-filter a, form.inline, select { max-width: 100%; }
+/* Loose text in a flex row has no element to give a smallest width, so there a word may break at any place. */
+.spec-option, .product-detail .stock { overflow-wrap: anywhere; }
+/* A normal long word keeps its column as wide as it needs; only a much longer one breaks. */
+@media (max-width: 719px) { .product-specs :is(th, td) { max-width: 42vw; } }
 a { color: var(--at-shop-navy); }
 button { font-family: inherit; }
 h1 { color: var(--at-shop-navy); font-size: 1.7rem; margin: 0.4em 0; }
@@ -444,6 +453,8 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .cart-table tr.total th, .cart-table tr.total td { font-weight: 800; font-size: 1.05rem; }
 .cart-table tr.problem { background: var(--at-shop-green-soft); }
 .cart-qty { display: flex; gap: 6px; }
+/* winkelwagen.js hides it: a changed quantity is sent by itself. */
+.cart-qty-save[hidden] { display: none; }
 .cart-qty input, .product-order input { width: 64px; font: inherit; padding: 8px; border: 1px solid var(--at-line); border-radius: 6px; }
 .cart-actions { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 16px; }
 form.inline { display: inline-block; margin-right: 8px; }
@@ -597,6 +608,7 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 /* Specification filters (TAK-0162, new shop only): checkbox rows in the price-filter block; the jump link to the filters
    only where the side bar sits below the list. */
 .spec-filter .spec-option { display: flex; gap: 8px; align-items: center; color: var(--at-ink); }
+.spec-option > * { flex: none; }
 .browse .spec-filter .spec-option input { width: auto; height: auto; padding: 0; }
 .stock-filter .spec-filter-jump, .browse-toolbar .stock-filter a.spec-filter-jump { display: none; }
 @media (max-width: 860px) { .stock-filter .spec-filter-jump, .browse-toolbar .stock-filter a.spec-filter-jump { display: inline-block; } }
@@ -684,6 +696,9 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
   .cart-table tbody td:first-child { grid-column: 1 / -1; }
   .cart-table tbody td[data-label]::before { content: attr(data-label) ": "; color: var(--at-muted); font-size: 0.85rem; }
   .cart-table tbody td.num { text-align: left; }
+  .cart-table tbody td:first-child { overflow-wrap: anywhere; }
+  .cart-table tbody .num small { white-space: normal; }
+  .cart-table tr:has(.cart-qty) .num small { overflow-wrap: anywhere; }
   .cart-table tfoot tr { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; }
   .cart-table tfoot th, .cart-table tfoot td { padding: 0; border: 0; }
   .cart-table tfoot th[colspan], .cart-table tfoot td[colspan] { flex: 1; }
@@ -836,7 +851,7 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .product-detail .price { margin: 12px 0 6px; font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; }
 .product-detail .price small { display: block; margin-top: 2px; font-size: 0.85rem; letter-spacing: 0; }
 .product-detail .stock { display: flex; align-items: center; gap: 8px; min-height: 1.5rem; margin: 8px 0 0; font-size: 1rem; }
-.product-detail .stock::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.product-detail .stock::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
 .product-detail .lead-time, .product-detail .delivery-note { margin: 4px 0 0; padding: 0; background: transparent; font-size: 0.92rem; color: var(--at-muted); }
 .product-detail .product-order { gap: 12px; margin: 20px 0 8px; }
 .product-detail .product-order input { width: 84px; height: 56px; padding: 0 12px; border: 1.5px solid var(--at-line); border-radius: 12px; font-size: 1.05rem; font-weight: 700; box-sizing: border-box; }

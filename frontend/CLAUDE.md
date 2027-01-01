@@ -76,6 +76,7 @@ measurement per PR.
   logged-in user). Then it automatically gets a
   layout test (overflow, overlap, truncated text, click targets ≥ 24 px; DOM/CSS, no screenshots) and an
   axe check (WCAG 2.2 AA).
+- The shop pages are drawn by the real SSR server from the recorded view models: `e2e/support/shop-pages.ts`.
 - In CI these tests run in `e2e.yml`.
 - Deliberately overlapping elements (overlays) get `data-layout-ignore`.
 - A container that deliberately scrolls sideways gets `data-layout-scroll-x`; without that attribute

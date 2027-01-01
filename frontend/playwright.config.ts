@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
+import { SHOP_SSR_PORT } from './e2e/support/shop-pages'
+
 /**
  * Playwright runs e2e, layout and accessibility (axe) checks against the production build
  * (`vite preview`). The API is mocked per test with `page.route`, so no backend is needed.
@@ -30,10 +32,20 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true },
     },
   ],
-  webServer: {
-    command: `npm run build-only && npx vite preview --port ${String(port)} --strictPort`,
-    port,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: `npm run build-only && npx vite preview --port ${String(port)} --strictPort`,
+      port,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      // Draws the pages of the webshop (e2e/support/shop-pages.ts).
+      command: 'npx vite build --config vite.shop.config.ts && node dist-shop-ssr/ssr.mjs',
+      env: { SHOP_SSR_PORT: String(SHOP_SSR_PORT) },
+      port: SHOP_SSR_PORT,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+  ],
 })
