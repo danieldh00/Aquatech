@@ -52,6 +52,8 @@ describe('ProfielView', () => {
     expect(calls).toContain('GET /api/account/profile')
     expect(wrapper.text()).toContain('Tweestapsverificatie instellen')
     expect(wrapper.text()).not.toContain('is verplicht')
+    expect(wrapper.find('#new-password').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Overal elders uitloggen')
   })
 
   it('loads the profile once 2FA gets confirmed on this page', async () => {
@@ -92,8 +94,8 @@ describe('ProfielView', () => {
     expect(wrapper.text()).toContain('Je voorkeuren zijn opgeslagen.')
   })
 
-  it('asks for a new password first when the server demands it, and opens the profile after that', async () => {
-    const routes: Routes = { 'GET /api/me': [200, owner], 'GET /api/account/profile': [403, { message: 'Kies eerst een nieuw wachtwoord.', code: 'password_change_required' }], 'PUT /api/auth/user/password': [200, {}] }
+  it.each([true, false])('asks for a new password first when the server demands it, and opens the profile after that (2FA: %s)', async (enabled) => {
+    const routes: Routes = { 'GET /api/me': [200, { ...owner, two_factor_enabled: enabled, two_factor_missing: false }], 'GET /api/account/profile': [403, { message: 'Kies eerst een nieuw wachtwoord.', code: 'password_change_required' }], 'PUT /api/auth/user/password': [200, {}] }
     stubFetch(routes)
     await refreshSession()
     const wrapper = await mountView()

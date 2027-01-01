@@ -330,7 +330,7 @@ async function onSecurityChanged(): Promise<void> {
 
       </template>
       <div
-        v-if="!loading && !loadError && twoFactorEnabled"
+        v-if="!loading && !loadError && !twoFactorMissing"
         class="cell"
       >
         <PasswordChange @changed="onPasswordChanged" />
@@ -345,7 +345,7 @@ async function onSecurityChanged(): Promise<void> {
       </div>
       <MicrosoftAccount v-if="!loading && twoFactorEnabled && !passwordRequired" />
       <div
-        v-if="twoFactorEnabled && !passwordRequired"
+        v-if="!loading && !twoFactorMissing && !passwordRequired"
         class="cell wide"
       >
         <OtherSessions />
