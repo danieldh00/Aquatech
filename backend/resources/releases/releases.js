@@ -13,6 +13,32 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.139.1',
+      date: '2027-01-01',
+      title: 'Oude webshop gebruikt het geheugen van de grotere server',
+      items: [],
+    },
+    {
+      version: '1.139.0',
+      date: '2027-01-01',
+      title: 'Meer afbeeldingen per artikel, met een hoofdfoto',
+      items: [
+        { text: 'Een artikel kan nu meer afbeeldingen hebben. Met "+ Afbeeldingen toevoegen" kies je er meer tegelijk; bestaande afbeeldingen blijven staan. De "★ Hoofdfoto" staat in de webshop overal vooraan en de volgorde verander je door te slepen.', for: ['artikelen.volledig'] },
+        { text: 'Een subartikel zonder eigen afbeeldingen toont altijd de afbeeldingen van het hoofdproduct, ook als je die later verandert.', for: ['artikelen.volledig'] },
+        { text: 'De productpagina in de webshop toont alle afbeeldingen: de hoofdfoto groot, met de andere foto\'s er klein onder.', for: ['artikelen.volledig'] },
+      ],
+    },
+    {
+      version: '1.138.0',
+      date: '2027-01-01',
+      title: 'Levertijd in werkdagen, ook als bereik',
+      items: [
+        { text: 'Bij een artikel met "In nalevering" vul je de levertijd nu in werkdagen in, als één getal of als bereik zoals 5-10. Dat kan ook bij "Bulk bewerken".', for: ['artikelen.volledig'] },
+        { text: 'De webshop toont elke levertijd nu in werkdagen: "Leverbaar in 5-10 werkdagen". Ook de levertijden bij Beheer > Webshop > Verzenden tellen nu als werkdagen; controleer daar je getallen.', for: ['beheer'] },
+        { text: 'Achter elke levertijd in de webshop staat een "?" met uitleg. De tekst pas je één keer aan bij Beheer > Webshop > Verzenden.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.137.0',
       date: '2026-12-31',
       title: 'Standaardwaarde voor specificaties per categorie',
