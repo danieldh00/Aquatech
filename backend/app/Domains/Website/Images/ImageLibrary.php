@@ -3,8 +3,8 @@
 namespace App\Domains\Website\Images;
 
 use App\Domains\Website\Builder\Blocks;
+use App\Domains\Website\Models\LighterPhoto;
 use App\Domains\Website\Models\SiteFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -27,11 +27,10 @@ final class ImageLibrary
     /** @return list<string> Paths inside /storage/, newest first. Not a photo that has a lighter one. */
     public function paths(): array
     {
-        $uploaded = SiteFile::query()->whereNotIn('path', DB::table('site_lighter_photos')->select('heavy')
-            ->whereColumn('site_lighter_photos.tenant_id', 'site_files.tenant_id'))->pluck('path')->all();
+        $heavy = LighterPhoto::query()->pluck('heavy')->all();
         $all = array_unique(array_filter(
-            [...$uploaded, ...array_keys($this->old())],
-            static fn (mixed $path): bool => is_string($path) && preg_match(Blocks::IMAGE, $path) === 1,
+            [...SiteFile::query()->pluck('path')->all(), ...array_keys($this->old())],
+            static fn (mixed $path): bool => is_string($path) && preg_match(Blocks::IMAGE, $path) === 1 && ! in_array($path, $heavy, true),
         ));
         // The names start with the time of the upload.
         rsort($all, SORT_NATURAL);
@@ -42,6 +41,27 @@ final class ImageLibrary
     public function has(string $path): bool
     {
         return isset($this->old()[$path]) || SiteFile::query()->where('path', $path)->exists();
+    }
+
+    /** @return array<string, int> The size in bytes of every image, by its path. */
+    public function sizes(): array
+    {
+        /** @var array<string, int> $uploaded */
+        $uploaded = SiteFile::query()->pluck('size_bytes', 'path')->all();
+
+        return [...$this->old(), ...$uploaded];
+    }
+
+    /** In bytes; null when there is no such image. */
+    public function size(string $path): ?int
+    {
+        return $this->old()[$path] ?? SiteFile::query()->where('path', $path)->first(['id', 'size_bytes'])?->size_bytes;
+    }
+
+    /** Takes away an uploaded image. Those of the old site stay: they are in the container of the web server. */
+    public function remove(string $path): void
+    {
+        SiteFile::query()->where('path', $path)->delete();
     }
 
     /**

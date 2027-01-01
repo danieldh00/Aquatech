@@ -27,7 +27,7 @@ final class SaveContentRequest extends FormRequest
     {
         $item = $this->item();
         $more = $this->kind()->rules($item);
-        $rules = [];
+        $rules = ['version' => ['nullable', 'string', 'max:64']];
         foreach ($this->fields() as $field) {
             $current = $item?->getAttribute($field->name);
             $own = match ($field->type) {
@@ -74,6 +74,14 @@ final class SaveContentRequest extends FormRequest
         }
 
         return $this->item;
+    }
+
+    /** What the form showed when it was opened; null saves over whatever is there. */
+    public function version(): ?string
+    {
+        $version = $this->validated('version');
+
+        return is_string($version) ? $version : null;
     }
 
     /**

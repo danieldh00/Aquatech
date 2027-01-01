@@ -42,7 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
         then: function (): void {
             // The website, on its own addresses (ADR 0196). First, because the shop has the same paths.
             foreach (WebsiteAddress::hosts() as $host) {
-                Route::domain($host)->middleware([RemoveTrailingSlash::class, WatchRenderer::class, ScriptPolicy::class])->group(__DIR__.'/../routes/website.php');
+                Route::domain($host)->name("website.{$host}.")->middleware([RemoveTrailingSlash::class, WatchRenderer::class, ScriptPolicy::class])->group(__DIR__.'/../routes/website.php');
             }
             // The images of the website on the address of the Hub too: its screens show them, also when the website itself is off here.
             Route::get('/storage/images/{file}', ImageController::class)->where('file', '[\w(][\w .()-]*\.(jpg|jpeg|png|webp|gif)')->name('website.image');

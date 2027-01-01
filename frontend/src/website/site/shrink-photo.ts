@@ -12,12 +12,12 @@ const STEPS = [
   [1000, 0.5],
 ] as const
 
-const scaleTo = (side: number, image: HTMLImageElement): number =>
+const scaleTo = (side: number, image: ImageBitmap): number =>
   Math.min(1, side / Math.max(image.width, image.height))
 
 /** Null when the browser cannot draw it or cannot make this kind: Safari gives a PNG when it is asked for a WebP. */
 async function draw(
-  image: HTMLImageElement,
+  image: ImageBitmap,
   type: string,
   side: number,
   quality: number,
@@ -40,7 +40,7 @@ async function draw(
   return blob?.type === type ? blob : null
 }
 
-async function lightest(image: HTMLImageElement): Promise<Blob | null> {
+async function lightest(image: ImageBitmap): Promise<Blob | null> {
   let best: Blob | null = null
   for (const [side, quality] of STEPS) {
     const blob = await draw(image, 'image/webp', side, quality)
@@ -64,12 +64,11 @@ async function moves(file: File): Promise<boolean> {
  */
 export async function smallPhoto(file: File, forSite: boolean): Promise<File> {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file
-  const url = URL.createObjectURL(file)
+  let image: ImageBitmap | null = null
   try {
     if (file.type === 'image/webp' && (await moves(file))) return file
-    const image = new Image()
-    image.src = url
-    await image.decode()
+    // Not an <img> with a blob address: the CSP of the Hub does not allow that one.
+    image = await createImageBitmap(file)
     if (forSite && scaleTo(MAX_SIDE, image) === 1 && file.size < LIGHT) return file
 
     const blob =
@@ -82,7 +81,7 @@ export async function smallPhoto(file: File, forSite: boolean): Promise<File> {
   } catch {
     return file
   } finally {
-    URL.revokeObjectURL(url)
+    image?.close()
   }
 }
 

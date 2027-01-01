@@ -2,6 +2,7 @@
 
 namespace App\Domains\Website\Builder;
 
+use App\Domains\Website\Images\TextPhotos;
 use App\Domains\Website\Models\Page;
 use App\Domains\Website\Models\PageLayout;
 use App\Domains\Website\Pages\PageCache;
@@ -15,6 +16,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class Layouts
 {
+    /** The versions that are kept of one page. */
+    private const array VERSIONS = ['draft', 'published', 'previous'];
+
     public static function of(string $pageId): ?PageLayout
     {
         return PageLayout::query()->where('page_id', $pageId)->first();
@@ -89,6 +93,54 @@ final class Layouts
         PageCache::clear();
 
         return $layout;
+    }
+
+    /** Gives a photo in the texts its alt text, in every version that is kept. */
+    public static function describePhoto(Page $page, string $path, string $alt): void
+    {
+        self::changeTexts($page, static fn (string $text): string => TextPhotos::describe($text, $path, $alt));
+    }
+
+    /** Shows another photo in place of this one, in every version that is kept. */
+    public static function replacePhoto(Page $page, string $from, string $to): void
+    {
+        self::changeTexts($page, static fn (string $text): string => TextPhotos::replace($text, $from, $to));
+    }
+
+    /**
+     * An editor that has the page open hears of it as of a change by somebody else.
+     *
+     * @param  Closure(string): string  $change  Gets every text and every path of an image
+     */
+    private static function changeTexts(Page $page, Closure $change): void
+    {
+        /**
+         * @param  list<array<string, mixed>>|null  $blocks
+         * @return list<array<string, mixed>>|null
+         */
+        $changed = static function (?array $blocks) use ($change): ?array {
+            if ($blocks !== null) {
+                array_walk_recursive($blocks, static function (mixed &$value) use ($change): void {
+                    $value = is_string($value) ? $change($value) : $value;
+                });
+            }
+
+            /** @var list<array<string, mixed>>|null */
+            return $blocks;
+        };
+        $layout = self::of($page->id);
+        if ($layout === null || array_filter(self::VERSIONS, static fn (string $name): bool => $changed($layout->$name) !== $layout->$name) === []) {
+            return;
+        }
+        self::change($page, false, static function (?PageLayout $layout) use ($changed): PageLayout {
+            $layout ?? throw self::nothing();
+            foreach (self::VERSIONS as $name) {
+                $layout->$name = $changed($layout->$name);
+            }
+
+            return $layout;
+        });
+        PageCache::clear();
     }
 
     /** Back to the page of the ordinary editor. The blocks stay, for later. */

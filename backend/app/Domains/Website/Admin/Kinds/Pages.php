@@ -4,6 +4,7 @@ namespace App\Domains\Website\Admin\Kinds;
 
 use App\Domains\Website\Admin\ContentKind;
 use App\Domains\Website\Admin\Field;
+use App\Domains\Website\Locations\LocationCopies;
 use App\Domains\Website\Models\Page;
 use App\Domains\Website\Pages\DatabasePages;
 use App\Domains\Website\Pages\LocationAddress;
@@ -32,6 +33,11 @@ final class Pages extends ContentKind
         return ['name' => 'Paginatitel', 'title' => 'Titel', 'editor' => 'Gemaakt in', 'status' => 'Status'];
     }
 
+    public function listed(): array
+    {
+        return ['name', 'title', 'is_draft'];
+    }
+
     public function row(Model $item): array
     {
         return $item instanceof Page ? [
@@ -53,7 +59,7 @@ final class Pages extends ContentKind
 
     public function address(Model $item): ?string
     {
-        return $item instanceof Page && self::canBuild($item) && ! $item->is_draft ? $this->site->address($item) : null;
+        return $item instanceof Page && ! $item->is_draft ? $this->site->address($item) : null;
     }
 
     /** A page has an address that search engines know. */
@@ -80,21 +86,14 @@ final class Pages extends ContentKind
         return $item !== null ? [] : ['name' => [static function (string $attribute, mixed $name, Closure $fail): void {
             $stored = LocationAddress::stored(is_string($name) ? $name : '');
             $slug = LocationAddress::slug($stored);
-            if ($slug === '') {
+            if (mb_strlen($stored) > 255) {
+                $fail('De paginatitel is te lang.'); // the start of the stored name is longer than what was typed
+            } elseif ($slug === '') {
                 $fail('Gebruik letters of cijfers: de naam bepaalt het adres.');
-            } elseif (self::isTaken($stored)) {
+            } elseif (LocationCopies::isTaken($stored)) {
                 $fail("Op het adres /beregening/{$slug} staat al een pagina of een concept.");
             }
         }]];
-    }
-
-    /** Whether a page or a draft already has the address that this name makes. */
-    public static function isTaken(string $name): bool
-    {
-        $slug = LocationAddress::slug($name);
-
-        return Page::withDrafts()->pluck('name')->contains(static fn (mixed $other): bool => is_string($other)
-            && ($other === $name || LocationAddress::slug($other) === $slug));
     }
 
     public function fields(): array
@@ -114,7 +113,8 @@ final class Pages extends ContentKind
     /** Whether the page builder can make this page: not a row without a page of its own, such as the proof for Google. */
     public static function canBuild(Page $page): bool
     {
-        return in_array($page->name, DatabasePages::FIXED, true) || str_starts_with($page->name, Page::LOCATION);
+        return in_array($page->name, DatabasePages::FIXED, true)
+            || (! str_starts_with($page->name, DatabasePages::NO_PAGE) && LocationAddress::slug($page->name) !== '');
     }
 
     public function extra(Model $item): array

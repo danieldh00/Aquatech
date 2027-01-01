@@ -397,7 +397,7 @@ async function mockWebsite(page: Page): Promise<void> {
       return route.fulfill({
         json: single
           ? {
-              ...project, singular: 'Project', site: null, can_delete: true, builder: null, photo_texts: true,
+              ...project, singular: 'Project', site: null, can_delete: true, builder: null, version: 'v1', photo_texts: true,
               fields: [field('title', 'Titel', 'text'), field('text', 'Tekst 1', 'html', 'Teksten'), field('image', 'Foto', 'image', 'Foto\'s'), field('description', 'Meta omschrijving', 'area', 'Zoekmachines')],
               values: { title: project.name, text: '<h2>Bron boren</h2><p>We zijn begonnen met het boren van een bron.</p>', image: null, description: 'Een project.' },
               photos: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0202', image: 'images/proef.jpg', text: '<p>De pomp</p>' }],
@@ -406,6 +406,24 @@ async function mockWebsite(page: Page): Promise<void> {
       })
     },
   )
+  const place = { kind: 'projecten', id: project.id, label: project.name }
+  await page.route('**/api/website/photos', (route) => route.fulfill({ json: { photos: [
+    { path: 'images/1700000000_sproeier-in-de-tuin.webp', size: 412_000, original_size: null, heavy: true, pages: [{ ...place, places: ['Foto'], alt: null, no_alt: false }] },
+    { path: 'images/pomp.webp', size: 88_000, original_size: 612_000, heavy: false, pages: [{ ...place, places: ['Tekst 1', 'Tekst 2'], alt: '', no_alt: true }] },
+    { path: 'images/put.webp', size: 51_000, original_size: null, heavy: false, pages: [] },
+  ] } }))
+  await page.route('**/api/website/drafts?*', (route) => route.fulfill({ json: { total: 2, per_page: 100, rows: [
+    { id: '0193a1c2-7d4e-7f00-8a00-0000000f0204', name: 'Beregening Putten', address: '/beregening/putten', created_at: '2026-12-10T10:00:00Z', preview: 'https://website.test/concept/1' },
+    { id: '0193a1c2-7d4e-7f00-8a00-0000000f0205', name: 'Waterbron laten maken Bergen op Zoom', address: '/beregening/waterbron-laten-maken-bergen-op-zoom', created_at: '2026-12-10T10:00:00Z', preview: null },
+  ] } }))
+  await page.route('**/api/website/places', (route) => route.fulfill({ json: { max: 100, examples: [{ value: project.id, label: 'Beregening Nunspeet (/beregening/nunspeet)', place: 'Nunspeet' }] } }))
+  await page.route('**/api/website/archive?*', (route) => route.fulfill({ json: {
+    kinds: [{ value: 'dienst', label: 'Dienst' }, { value: 'review', label: 'Review' }], per_page: 50, total: 2,
+    rows: [
+      { id: `dienst:${project.id}`, kind: 'Dienst', name: 'Regenput', details: '/diensten/regenput', image: 'images/proef.jpg', deleted_at: '2026-12-10T10:00:00Z' },
+      { id: 'review:0193a1c2-7d4e-7f00-8a00-0000000f0203', kind: 'Review', name: 'Voorbeeld', details: 'Netjes gewerkt en goed uitgelegd hoe het systeem werkt.', image: null, deleted_at: '2026-12-09T10:00:00Z' },
+    ],
+  } }))
 }
 
 /** Klanten, the customer card and Debiteuren. */

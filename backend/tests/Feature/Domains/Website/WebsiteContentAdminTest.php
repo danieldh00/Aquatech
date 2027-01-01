@@ -92,6 +92,35 @@ final class WebsiteContentAdminTest extends TestCase
         $this->assertFalse($page->refresh()->trashed());
     }
 
+    public function test_of_two_people_in_one_form_the_second_one_is_told(): void
+    {
+        $project = Project::query()->firstOrFail();
+        $url = self::API."/projecten/{$project->id}";
+        $form = (array) $this->getJson($url)->assertOk()->json();
+        $body = [...(array) $form['values'], 'photos' => $form['photos'], 'version' => $form['version']];
+        $first = $this->putJson($url, [...$body, 'photos' => [...(array) $form['photos'], ['image' => app(ImageLibrary::class)->paths()[0]]]])->assertOk();
+        $this->putJson($url, [...$body, 'meta_description' => 'Van de ander'])->assertStatus(409)->assertJsonPath('code', 'changed_elsewhere');
+        $this->getJson($url)->assertJsonPath('photos', $first->json('photos'))->assertJsonPath('values', $form['values']);
+        // With what is there now it can be saved again.
+        $this->putJson($url, [...$body, 'photos' => $first->json('photos'), 'meta_description' => 'Van de ander', 'version' => $first->json('version')])->assertOk();
+    }
+
+    /** The old site has pages such as "hvtberegening-maarsbergen", and someone can leave out the start of a name. */
+    public function test_a_page_without_the_usual_start_has_an_address_and_can_be_built(): void
+    {
+        $id = $this->postJson(self::API.'/paginas', ['name' => 'proefdorp'])->assertCreated()->assertJsonPath('address', '/beregening/proefdorp')->assertJsonPath('builder.live', false)->json('id');
+        $this->assertIsString($id);
+        $this->getJson("http://localhost/api/website/builder/{$id}")->assertOk();
+        $this->get('/beregening/proefdorp')->assertOk();
+        $this->assertContains('/beregening/proefdorp', array_column((array) $this->getJson(self::API.'/paginas')->assertOk()->json('rows'), 'address'));
+    }
+
+    public function test_a_name_that_only_fits_before_it_is_stored_is_refused(): void
+    {
+        $this->postJson(self::API.'/paginas', ['name' => 'beregening_'.str_repeat('a', 243)])->assertStatus(422)->assertJsonValidationErrors('name');
+        $this->postJson(self::API.'/paginas', ['name' => 'beregening_'.str_repeat('a', 241)])->assertCreated();
+    }
+
     public function test_what_is_not_right_is_refused(): void
     {
         $project = Project::query()->firstOrFail();

@@ -3,6 +3,7 @@
 namespace App\Domains\Website\Models;
 
 use App\Support\Tenancy\BelongsToTenant;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property string $id
+ * @property CarbonInterface|null $deleted_at
  * @property string $project_id
  * @property string $image
  * @property string|null $text
@@ -26,5 +28,15 @@ final class ProjectPhoto extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    /**
+     * What the photo belongs to, also when that is in the archive.
+     *
+     * @return BelongsTo<Project, $this>
+     */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id')->withTrashed();
     }
 }

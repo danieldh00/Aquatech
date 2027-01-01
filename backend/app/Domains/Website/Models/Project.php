@@ -3,6 +3,7 @@
 namespace App\Domains\Website\Models;
 
 use App\Support\Tenancy\BelongsToTenant;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property string $id
+ * @property CarbonInterface|null $deleted_at
  * @property string|null $meta_description
  * @property string|null $meta_keywords
  * @property string|null $meta_author

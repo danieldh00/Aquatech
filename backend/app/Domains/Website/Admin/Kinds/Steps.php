@@ -26,6 +26,11 @@ final class Steps extends ContentKind
         return ['number' => 'Nummer', 'title' => 'Titel'];
     }
 
+    public function listed(): array
+    {
+        return ['number', 'title'];
+    }
+
     public function row(Model $item): array
     {
         return $item instanceof Step ? ['number' => (string) $item->number, 'title' => $item->title] : [];

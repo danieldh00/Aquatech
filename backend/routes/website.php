@@ -4,6 +4,7 @@ use App\Domains\Website\Forms\AddressController;
 use App\Domains\Website\Forms\ContactController;
 use App\Domains\Website\Http\HandleInertiaRequests;
 use App\Domains\Website\Pages\DatabasePages;
+use App\Domains\Website\Pages\DraftController;
 use App\Domains\Website\Pages\ImageController;
 use App\Domains\Website\Pages\LocationAddress;
 use App\Domains\Website\Pages\OldAddressController;
@@ -29,6 +30,9 @@ Route::middleware([PageCache::class, HandleInertiaRequests::class])->group(stati
     Route::get('/'.LocationAddress::FOLDER.'/{slug}', PageController::class);
     Route::get('/sitemap.xml', SitemapController::class);
 });
+
+// A draft, for who got its address in the Hub.
+Route::get('/concept/{page}', DraftController::class)->middleware(['throttle:60,1', 'signed:relative', HandleInertiaRequests::class])->name('draft');
 
 // Redirects of the old site.
 Route::redirect('/login', rtrim(config()->string('app.url'), '/').'/app/'); // The website is managed in the Hub.

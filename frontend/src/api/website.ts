@@ -47,6 +47,8 @@ const formSchema = z.object({
   /** Null when this kind has no photos of its own; true when each has a text. */
   photo_texts: z.nullable(z.boolean()),
   photos: z.array(photoSchema),
+  /** Goes back with a save: when somebody else changed it meanwhile, the server refuses (409 `changed_elsewhere`). */
+  version: text,
   builder: z.nullable(z.object({ live: z.boolean() })),
 })
 export type ContentForm = z.infer<typeof formSchema>

@@ -161,7 +161,7 @@ final class WebsiteContactTest extends TestCase
             ->assertJsonPath('errors.first_name.0', 'Voornaam is verplicht.')
             ->assertJsonStructure(['errors' => ['last_name', 'email', 'message', 'photo']]);
         $this->postJson(self::ADDRESS, ['first_name' => ['x'], 'message' => ['x'], 'email' => ['x'], 'address' => ['x'], 'photo' => 'x'])->assertStatus(422);
-        $this->post(self::ADDRESS, [])->assertRedirect('/contact');
+        $this->post(self::ADDRESS, [])->assertStatus(422)->assertSee('Uw bericht is niet verstuurd. Voornaam is verplicht.');
         $this->assertSame(0, Inquiry::query()->count());
     }
 

@@ -12,6 +12,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 import { can } from '@/session'
 
+import { shortText } from './content-form'
 import { imageUrl } from './site-images'
 
 /** The list of one kind of content; the server says which columns it has. */
@@ -42,12 +43,6 @@ const shown = computed(() => {
 })
 
 const pathOf = (row: { id: string }): string => `/website/${props.part}/${row.id}`
-
-/** A text of an old site can be long; the list shows the start. */
-function textOf(value: string | number | null | undefined): string {
-  const text = value === null || value === undefined ? '' : String(value)
-  return text.length > 45 ? `${text.slice(0, 45)}…` : text
-}
 
 async function load(): Promise<void> {
   error.value = null
@@ -142,10 +137,10 @@ onMounted(load)
           v-if="column.key === main"
           :to="pathOf(row)"
         >
-          {{ textOf(row.cells[column.key]) || row.name || 'Zonder naam' }}
+          {{ shortText(row.cells[column.key]) || row.name || 'Zonder naam' }}
         </RouterLink>
         <template v-else>
-          {{ textOf(row.cells[column.key]) }}
+          {{ shortText(row.cells[column.key]) }}
         </template>
       </template>
       <template #cell-actions="{ row }">

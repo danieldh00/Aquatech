@@ -37,6 +37,7 @@ final class WebsiteAbuseTest extends TestCase
         'keuze' => 'test_the_cookie_count_does_not_grow_with_made_up_answers',
         'contactwijze' => 'test_the_count_of_calls_does_not_grow_with_made_up_clicks',
         'contact/vraag/indienen' => 'test_the_contact_form_has_a_limit_for_everybody_together',
+        'concept/{page}' => 'test_a_made_up_link_to_a_draft_costs_no_query',
         'contact/adres' => 'test_looking_up_addresses_has_a_limit_for_everybody_together',
         'storage/images/{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
         '{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
@@ -66,6 +67,19 @@ final class WebsiteAbuseTest extends TestCase
         foreach (self::TESTED as $test) {
             $this->assertTrue(method_exists($this, $test), $test);
         }
+    }
+
+    public function test_a_made_up_link_to_a_draft_costs_no_query(): void
+    {
+        DB::enableQueryLog();
+        foreach (['', '?signature=x', '?expires=99999999999&signature='.str_repeat('a', 64)] as $query) {
+            $this->get('/concept/'.Str::uuid7().$query)->assertForbidden();
+        }
+        $this->assertSame([], DB::getQueryLog());
+        for ($i = 0; $i < 57; $i++) {
+            $this->get('/concept/x')->assertForbidden();
+        }
+        $this->get('/concept/x')->assertTooManyRequests();
     }
 
     public function test_the_visit_count_does_not_grow_with_made_up_visits(): void
