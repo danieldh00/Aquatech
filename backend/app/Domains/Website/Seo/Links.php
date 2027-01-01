@@ -61,6 +61,10 @@ final class Links
     private function look(string $address): array
     {
         $path = trim(rawurldecode($address), '/');
+        if (! mb_check_encoding($path, 'UTF-8')) {
+            // Such as /caf%E9: no page or file has such an address, and these bytes cannot be in an answer.
+            return ['state' => 'broken', 'to' => $address, 'key' => null];
+        }
         $to = "/{$path}";
         if (preg_match('~^(img|pdf|storage)/~', $path) === 1) {
             return ['state' => $this->size($path) === null ? 'broken' : 'ok', 'to' => $to, 'key' => null];

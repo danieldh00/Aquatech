@@ -13,15 +13,21 @@ use App\Domains\Website\Forms\RecipientsChangedMail;
 use App\Domains\Website\Forms\Turnstile;
 use App\Domains\Website\Transfer\WebsiteImport;
 use App\Models\User;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /** The tab Instellingen of the website: the contact form, the company in the footer, measuring, and Turnstile. */
 final readonly class SettingsController
 {
-    public function __construct(private WebsiteSettings $settings, private SettingsForms $forms, private Turnstile $turnstile, private MailAccount $account, private AuditLog $audit) {}
+    private const int CONFIRMS_PER_MINUTE = 5;
+
+    public function __construct(private Tenancy $tenancy, private WebsiteSettings $settings, private SettingsForms $forms, private Turnstile $turnstile, private MailAccount $account, private AuditLog $audit) {}
 
     /** GET /api/website/settings */
     public function index(): JsonResponse
@@ -38,20 +44,27 @@ final readonly class SettingsController
     public function update(SaveSettingsRequest $request, string $part): JsonResponse
     {
         WebsiteImport::mustBeDone();
-        if ($request->string('version')->toString() !== $this->part($part)['version']) {
-            throw new BuilderRefused('changed_elsewhere', 'Iemand anders heeft dit intussen aangepast. Laad het opnieuw en voer je wijziging nog een keer in.', 409);
-        }
-        $values = $request->values();
         $user = self::user($request);
-        $old = $this->settings->recipients();
-        $new = $part === SettingsForms::CONTACT ? WebsiteSettings::addresses($values[WebsiteSettings::RECIPIENTS] ?? '') : $old;
-        $moved = array_diff($old, $new) !== [] || array_diff($new, $old) !== [];
-        // An open session is not enough to take over the aanvragen of visitors, and who got them until now hears about it.
-        if ($moved) {
-            ConfirmIdentity::check($user, $request->string('password')->toString(), $request->string('code')->toString());
-        }
-        $this->settings->save($values);
-        $this->audit->record('website.settings_changed', $user->id, ['part' => $part, 'recipients_changed' => $moved]);
+        [$moved, $old, $new] = DB::transaction(function () use ($request, $part, $user): array {
+            // One at a time: otherwise two saves at once both see the version of before, and one puts back the recipients that the other changed.
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['website-settings:'.$this->tenancy->id()]);
+            $this->settings->reload();
+            if ($request->string('version')->toString() !== $this->part($part)['version']) {
+                throw new BuilderRefused('changed_elsewhere', 'Iemand anders heeft dit intussen aangepast. Laad het opnieuw en voer je wijziging nog een keer in.', 409);
+            }
+            $values = $request->values();
+            $old = $this->settings->recipients();
+            $new = $part === SettingsForms::CONTACT ? WebsiteSettings::addresses($values[WebsiteSettings::RECIPIENTS] ?? '') : $old;
+            $moved = array_diff($old, $new) !== [] || array_diff($new, $old) !== [];
+            // An open session is not enough to take over the aanvragen of visitors, and who got them until now hears about it.
+            if ($moved) {
+                self::confirm($user, $request);
+            }
+            $this->settings->save($values);
+            $this->audit->record('website.settings_changed', $user->id, ['part' => $part, 'recipients_changed' => $moved]);
+
+            return [$moved, $old, $new];
+        });
         if ($moved && $old !== [] && $this->account->source() !== 'none') {
             Mail::to($old)->queue(new RecipientsChangedMail($user->name, $new));
         }
@@ -83,6 +96,17 @@ final readonly class SettingsController
         $this->audit->record('website.settings_changed', self::user($request)->id, ['part' => 'turnstile', 'on' => false]);
 
         return new JsonResponse($this->turnstile());
+    }
+
+    /** As few tries as at the archive, while normal saves keep the limit of the route. */
+    private static function confirm(User $user, Request $request): void
+    {
+        $key = "website-recipients:{$user->id}";
+        if (RateLimiter::tooManyAttempts($key, self::CONFIRMS_PER_MINUTE)) {
+            throw new ThrottleRequestsException;
+        }
+        RateLimiter::hit($key);
+        ConfirmIdentity::check($user, $request->string('password')->toString(), $request->string('code')->toString());
     }
 
     /** @return array{fields: list<array<string, mixed>>, values: array<string, string>, version: string} */

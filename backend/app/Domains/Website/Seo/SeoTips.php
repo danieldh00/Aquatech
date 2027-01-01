@@ -72,8 +72,8 @@ final readonly class SeoTips
 
         $titles = $descriptions = $fixedTitles = $fixedDescriptions = $sentences = $linked = [];
         foreach ($shown as $page) {
-            $titles[Str::lower($page->title ?? DatabasePages::DEFAULT_TITLE)][] = $page->label;
-            $descriptions[Str::lower($page->description ?? '')][] = $page->label;
+            $titles[Str::lower($page->title ?? DatabasePages::DEFAULT_TITLE)][$page->key()] = $page->label;
+            $descriptions[Str::lower($page->description ?? '')][$page->key()] = $page->label;
             $fixedTitles[$this->withoutOwnWords($page->title ?? '', $page)][] = $page->label;
             $fixedDescriptions[$this->withoutOwnWords($page->description ?? '', $page)][] = $page->label;
             foreach (array_unique($this->sentences($page)) as $sentence) {
@@ -113,7 +113,7 @@ final readonly class SeoTips
     }
 
     /**
-     * @param  array<string, list<string>>  $titles
+     * @param  array<string, array<string, string>>  $titles
      * @param  array<string, list<string>>  $fixed
      * @return list<Tip>
      */
@@ -144,7 +144,7 @@ final readonly class SeoTips
     }
 
     /**
-     * @param  array<string, list<string>>  $descriptions
+     * @param  array<string, array<string, string>>  $descriptions
      * @param  array<string, list<string>>  $fixed
      * @return list<Tip>
      */
@@ -332,12 +332,14 @@ final readonly class SeoTips
     }
 
     /**
-     * @param  list<string>  $labels
+     * @param  array<string, string>  $labels  By the key of the page: two projects can have the same name
      * @return list<string>
      */
     private function others(array $labels, ContentPage $page): array
     {
-        return array_values(array_diff($labels, [$page->label]));
+        unset($labels[$page->key()]);
+
+        return array_values($labels);
     }
 
     /** @param  list<string>  $labels */

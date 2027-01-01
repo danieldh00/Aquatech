@@ -116,6 +116,39 @@ final class WebsiteSettingsTest extends TestCase
         $this->save('contact', [WebsiteSettings::RECIPIENTS => 'oud2@example.com, nieuw@example.com'])->assertOk();
     }
 
+    public function test_a_password_cannot_be_guessed_here(): void
+    {
+        $new = [WebsiteSettings::RECIPIENTS => 'nieuw@example.com', 'password' => 'fout', 'code' => '000000'];
+        foreach (range(1, 5) as $ignored) {
+            $this->save('contact', $new)->assertJsonValidationErrors('password');
+        }
+        $this->save('contact', $new)->assertTooManyRequests();
+        // Other changes still go through.
+        $this->save('company', [])->assertOk();
+    }
+
+    public function test_every_address_needs_its_own_right(): void
+    {
+        $page = Page::query()->firstOrFail()->id;
+        $seo = 'http://localhost/api/website/seo';
+        $calls = fn (): array => array_map(static fn (TestResponse $answer): int => $answer->getStatusCode(), [
+            $this->getJson(self::API), $this->getJson($seo),
+            $this->putJson(self::API.'/contact', []), $this->putJson(self::API.'/turnstile', []), $this->postJson("{$seo}/sitemap/{$page}", []),
+            $this->postJson("{$seo}/suggest/paginas/{$page}", ['again' => 'x']), $this->postJson("{$seo}/alt/paginas/{$page}", []),
+            $this->deleteJson(self::API.'/turnstile'),
+        ]);
+        foreach ([
+            [[], array_fill(0, 8, 403)],
+            [['website.inzien'], [200, 200, ...array_fill(0, 6, 403)]],
+            [['website.bewerken'], [200, 200, ...array_fill(0, 5, 422), 200]],
+        ] as [$rights, $expected]) {
+            $this->actingAs(User::factory()->withRole('installateur')->create(['right_changes' => ['added' => $rights, 'removed' => []]]));
+            $this->assertSame($expected, $calls(), implode(',', $rights));
+        }
+        $this->app->make('auth')->forgetGuards();
+        $this->assertSame(array_fill(0, 8, 401), $calls());
+    }
+
     public function test_only_a_secret_that_cloudflare_knows_is_saved(): void
     {
         Http::fake([self::verify() => Http::sequence()

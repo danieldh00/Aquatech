@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Website;
 
 use App\Domains\Website\Models\Page;
+use App\Domains\Website\Models\Project;
 use App\Domains\Website\Models\Service;
 use App\Domains\Website\Models\SiteFile;
 use App\Domains\Website\Seo\Check;
@@ -35,12 +36,40 @@ final class WebsiteSeoTest extends TestCase
     #[TestWith(['/bestaat-niet', 'broken', '/bestaat-niet'])]
     #[TestWith(['/pdf/privacyverklaring-aquatech-service.pdf', 'ok', '/pdf/privacyverklaring-aquatech-service.pdf'])]
     #[TestWith(['/storage/images/../../.env', 'broken', '/.env'])]
+    #[TestWith(['/diensten/caf%E9', 'broken', '/diensten/caf%E9'])]
     #[TestWith(['/diensten/%00', 'broken', "/diensten/\0"])]
     public function test_where_a_link_goes(string $href, string $state, string $to): void
     {
         $target = app(Links::class)->target($href, '/hvtberegening/elburg');
         $this->assertNotNull($target);
         $this->assertSame([$state, $to], [$target['state'], $target['to']]);
+    }
+
+    public function test_a_page_with_a_link_that_is_no_text_still_opens(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $page = Page::query()->where('name', 'hvtberegening_zwolle')->firstOrFail();
+        $page->forceFill(['text1' => '<p><a href="/diensten/caf%E9">Cafe</a><img src="/storage/images/caf%E9.jpg"></p>'])->save();
+        $this->getJson("http://localhost/api/website/content/paginas/{$page->id}")->assertOk();
+        $this->getJson(self::API)->assertOk()->assertSee('caf%E9');
+    }
+
+    public function test_two_projects_with_the_same_name_are_named_as_duplicates(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $projects = Project::query()->limit(2)->get();
+        $this->assertCount(2, $projects);
+        foreach ($projects as $project) {
+            $project->forceFill(['title' => 'Hetzelfde project', 'meta_description' => 'Dezelfde omschrijving van een project.'])->save();
+        }
+        $groups = $this->getJson(self::API)->assertOk()->json('groups');
+        self::assertIsArray($groups);
+        $found = array_column($groups, null, 'check');
+        foreach (['duplicate-title', 'duplicate-description'] as $check) {
+            foreach ($projects as $project) {
+                $this->assertContains($project->id, (array) data_get($found, "{$check}.pages.*.id"), $check);
+            }
+        }
     }
 
     #[TestWith(['mailto:info@example.com'])]

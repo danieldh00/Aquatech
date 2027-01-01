@@ -57,8 +57,11 @@ final class TextPhotos
     {
         $hosts = implode('|', array_map(static fn (mixed $host): string => preg_quote(is_string($host) ? $host : '', '~'), [...WebsiteAddress::hosts(), ...config()->array('website.real_hosts')]));
 
-        return preg_match("~^(?:https?://(?:{$hosts})/|/|(?:\\.\\./)*)storage/(images/[^/?#]+)(?:[?#]|$)~i", trim($address), $found) === 1
+        $path = preg_match("~^(?:https?://(?:{$hosts})/|/|(?:\\.\\./)*)storage/(images/[^/?#]+)(?:[?#]|$)~i", trim($address), $found) === 1
             ? rawurldecode($found[1]) : null;
+
+        // No file has such a name, and the database refuses it.
+        return $path !== null && mb_check_encoding($path, 'UTF-8') ? $path : null;
     }
 
     /** Most texts have no photo, and reading HTML takes time. */
