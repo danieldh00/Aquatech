@@ -37,6 +37,9 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <!-- The website (ADR 0196): tests/Concerns/WithWebsite.php; test.example.com is a test address. -->
+        <env name="WEBSITE_HOSTS" value="website.test test.example.com aquatechservice.nl www.aquatechservice.nl"/>
+        <env name="WEBSITE_CACHE_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

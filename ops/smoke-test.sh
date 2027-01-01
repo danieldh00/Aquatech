@@ -17,7 +17,7 @@ APP_IMAGE="$1" WEB_IMAGE="$2"
 OPS="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"
 export STACK_NAME="hub-smoke-$$" APP_IMAGE WEB_IMAGE SECRETS_DIR="$WORK/secrets"
-export APP_URL=http://localhost APP_DOMAIN=localhost DB_DATABASE=aquatech DB_SCHEMA=hub
+export APP_URL=http://localhost APP_DOMAIN=localhost DB_DATABASE=aquatech DB_SCHEMA=hub WEBSITE_HOSTS='website.test www.website.test'
 
 mkdir -m 700 "$SECRETS_DIR"
 mkdir -p "$WORK/update/status" "$WORK/update/request" "$WORK/backups" "$WORK/wal-spool" "$WORK/edge"   # compose.db.yaml mounts them; Docker would create them root-owned
@@ -51,8 +51,9 @@ alias_hosts="$(sed -n '/^  uitgang:/,/^  [a-z]/p' "$OPS/compose.yaml" | sed -n '
 # visitor's browser in a Content-Security-Policy (the reCAPTCHA script and frame of the shop forms, ShopCaptcha;
 # Google Analytics, Google Ads and Clarity hosts of the shop pages, ShopPageState), or JSON-LD vocabulary identifiers
 # (schema.org in the shop pages' structured data), or links to the privacy policies of Google, Microsoft and Mollie in
-# the shop's default privacy and cookie pages (ShopLegalPages, ShopCookieNotice).
-not_called='ad.doubleclick.net googleads.g.doubleclick.net pagead2.googlesyndication.com www.google.nl www.googleadservices.com c.bing.com scripts.clarity.ms developer.mozilla.org docs.github.com policies.google.com privacy.microsoft.com recaptcha.google.com schema.org sqs.us-east-1.amazonaws.com tracking.dpd.de www.general-overnight.com www.clarity.ms www.googletagmanager.com www.gstatic.com www.mollie.com'
+# the shop's default privacy and cookie pages (ShopLegalPages, ShopCookieNotice), or the website's own name, its links to the accounts
+# of the company and its policy for scripts (App\Domains\Website).
+not_called='aquatechservice.nl static.cloudflareinsights.com wa.me www.instagram.com ad.doubleclick.net googleads.g.doubleclick.net pagead2.googlesyndication.com www.google.nl www.googleadservices.com c.bing.com scripts.clarity.ms developer.mozilla.org docs.github.com policies.google.com privacy.microsoft.com recaptcha.google.com schema.org sqs.us-east-1.amazonaws.com tracking.dpd.de www.general-overnight.com www.clarity.ms www.googletagmanager.com www.gstatic.com www.mollie.com'
 for host in $(grep -rhoE 'https://[a-zA-Z0-9.-]+\.[a-z]{2,}' "$ROOT/backend/app" "$ROOT/backend/config" | sed 's|https://||' | sort -u); do
   case " $not_called " in *" $host "*) continue ;; esac
   grep -qx "$host" <<<"$map_hosts" || fail "backend calls https://$host, which is not in egress.conf + aliases of uitgang"
@@ -319,6 +320,28 @@ done
 out="$(get /uitloggen/ --post-data=x -O /dev/null)" || true
 has "$out" 'HTTP/1.[01] [0-9][0-9][0-9]' || fail "POST /uitloggen/ got no answer: $out"
 ok "shop static files from nginx; pictures, PDFs, media, VAT choice, search-engine files, suggestions and sign-out from Laravel"
+
+# The website aquatechservice.nl on its own names (ADR 0196): drawn by the SSR server, kept as a file, with the built files of this
+# image, its own static files and nothing of the Hub or the shop. This database has no content, so the page of thanks stands for all.
+site() { local path="$1"; shift; edge_get "$path" --header 'Host: website.test' "$@"; }
+thanks=/bedankt/voor/het/indienen/van/het/contactformulier
+out="$(site "$thanks")" || fail "the website does not answer: $out"
+has "$out" 'class="topbar' || fail "the page of the website is not drawn on the server: $(head -c 2000 <<<"$out")"
+has "$out" 'x-robots-tag: noindex, nofollow' || fail "a test address of the website must be noindex"
+has "$out" 'x-page-cache: miss' || fail "X-Page-Cache missing on the website"
+has "$(site "$thanks")" 'x-page-cache: hit' || fail "the second visit must come from the page cache"
+assets="$(grep -oE '/build/assets/[A-Za-z0-9_.-]+' <<<"$out" | sort -u)"
+[ -n "$assets" ] || fail "no built files in the page of the website"
+for path in $assets; do
+  has "$(site "$path" -O /dev/null)" 'cache-control: public, max-age=31536000, immutable' || fail "$path: app and web image have another build of the website"
+done
+for path in /css/style.css /img/favicon.png /robots.txt /favicon.ico /pdf/privacyverklaring-aquatech-service.pdf; do site "$path" >/dev/null || fail "$path of the website"; done
+has "$(site '/pdf/Privacyverklaring%20HVT%20Beregening.pdf' -O /dev/null)" 'location: /pdf/privacyverklaring-aquatech-service.pdf' || fail "old name of the PDF must redirect"
+for path in /api/status /up /app/ /app/inloggen /pwa/ /assets/shop.css /zoeken/ /storage/images/x.png; do
+  has "$(site "$path" -O /dev/null || true)" 'HTTP/1.[01] 404' || fail "$path must not exist on the website"
+done
+has "$(edge_get "$thanks" -O /dev/null || true)" 'HTTP/1.[01] 404' || fail "pages of the website must not exist on the Hub"
+ok "website: own names, drawn on the server, page cache, built and static files, nothing of the Hub or the shop"
 
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }

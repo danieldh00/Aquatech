@@ -12,6 +12,10 @@ use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Domains\Team\Http\RejectDisabledUser;
 use App\Domains\Team\Http\RequireRight;
 use App\Domains\Webshop\Storefront\Routes\CloseShopPages;
+use App\Domains\Website\Http\RemoveTrailingSlash;
+use App\Domains\Website\Http\ScriptPolicy;
+use App\Domains\Website\Http\WatchRenderer;
+use App\Domains\Website\WebsiteAddress;
 use App\Support\Http\OwnThrottle;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -35,6 +39,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         // Shop pages rendered with Inertia SSR (ADR 0154): no session or API middleware.
         then: function (): void {
+            // The website, on its own addresses (ADR 0196). First, because the shop has the same paths.
+            foreach (WebsiteAddress::hosts() as $host) {
+                Route::domain($host)->middleware([RemoveTrailingSlash::class, WatchRenderer::class, ScriptPolicy::class])->group(__DIR__.'/../routes/website.php');
+            }
             Route::middleware(CloseShopPages::class)->group(__DIR__.'/../routes/shop.php');
         },
     )
@@ -66,7 +74,8 @@ return Application::configure(basePath: dirname(__DIR__))
         }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->shouldRenderJsonWhen(fn (Request $request) => true);
+        // Only a visitor of the website gets an error as a page.
+        $exceptions->shouldRenderJsonWhen(fn (Request $request) => ! WebsiteAddress::is($request) || $request->expectsJson());
         // There is no login page in this API: an unauthenticated request is always a JSON 401, never a redirect to a
         // route named `login` (which does not exist and gave RouteNotFoundException in the Logboek).
         $exceptions->render(fn (AuthenticationException $error, Request $request) => response()->json(['message' => $error->getMessage()], 401));

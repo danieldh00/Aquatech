@@ -10,6 +10,10 @@ retyping something, and the old containers gone. The website uses the same stack
 ## Decision
 1. **The Hub's own containers serve the website**, by the name in the address. ADR 0190 already starts an update next to the running
    version, so visitors do not notice one. A page cache in front keeps ordinary pages readable during a short failure of the database.
+   The names are in `WEBSITE_HOSTS` of the stack; empty means that this Hub does not show the website. On those names nothing of the Hub or
+   the shop answers, and the other way round. Website pages have PHP workers of their own, so neither side waits for a busy other one.
+   The pages keep the markup, the CSS and the libraries of the old site (jQuery, Slick, Lightbox, Font Awesome, animate.css), because the
+   site must look and work the same; they are a build of their own, so the Hub and the shop do not load any of it.
 2. **Own tables with `site_` in front**, following the rules of the Hub (uuid, tenant, row-level security, times in UTC). `old_id` is the number on
    the website. The content does not go into the tables of the shop: the module Webshop is off in production (ADR 0192), and the pages
    have other fields. Uploaded images are in the database, like the other pictures of the Hub, so the back-up covers them; they are

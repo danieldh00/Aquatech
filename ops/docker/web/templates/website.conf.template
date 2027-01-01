@@ -1,0 +1,100 @@
+# The website aquatechservice.nl (ADR 0196), for the names in WEBSITE_HOSTS. Rendered at container start into /etc/nginx/conf.d/
+# (see upstreams.conf.template). It only knows the pages of the website: the app, its API and the shop do not exist on these names.
+
+# Website pages have PHP workers of their own (docker/app/fpm.conf), so a busy website and a busy Hub do not wait for each other.
+map $host $website_php { default "${WEBSITE_UPSTREAM}"; }
+
+# Only the real address may be in search engines; a test address shows the same pages. An empty value sends no header.
+# A location with its own add_header does not inherit this one, so it is repeated there.
+map $host $website_robots {
+    default 'noindex, nofollow';
+    aquatechservice.nl '';
+    www.aquatechservice.nl '';
+}
+
+# Images from Laravel at the same time, so that they cannot fill the disk: per visitor (of an IPv6 address the network) and together.
+map $remote_addr $website_visitor {
+    default $remote_addr;
+    '~^(?<network>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+:[0-9a-f]+):' $network;
+    # The same when it has zeros there, that are left out of the address.
+    '~^(?<start>[0-9a-f]+(:[0-9a-f]+){0,2})::' $start;
+}
+map '' $website_everybody { default all; }
+limit_conn_zone $website_visitor zone=website_visitor:1m;
+limit_conn_zone $website_everybody zone=website_answer:1m;
+
+server {
+    listen 8080;
+    server_name ${WEBSITE_HOSTS};
+    root /srv/website;
+    limit_conn_status 429;
+    absolute_redirect off;
+    # On a volume: /tmp is memory of this container.
+    client_body_temp_path /srv/kept/upload;
+    fastcgi_temp_path /srv/kept/answer;
+    fastcgi_max_temp_file_size 16m;
+    client_body_timeout 30s;
+    # Pages carry all their data in the HTML, more than the default buffers hold.
+    fastcgi_buffers 16 32k;
+    fastcgi_buffer_size 32k;
+    gzip on;
+    gzip_proxied any;
+    gzip_types text/css application/javascript application/json image/svg+xml text/xml;
+    # PHP only gets a request when all of it is here, so a slow visitor does not
+    # hold one of its few workers.
+    client_max_body_size 1m;
+    add_header X-Robots-Tag $website_robots always;
+
+    # File names change with their content.
+    location /build/ {
+        try_files $uri @earlier;
+        add_header Cache-Control 'public, max-age=31536000, immutable';
+        add_header X-Robots-Tag $website_robots always;
+    }
+
+    # The built files of earlier releases (website-files.sh).
+    location @earlier {
+        root /srv/kept;
+        try_files $uri =404;
+        add_header Cache-Control 'public, max-age=31536000, immutable';
+        add_header X-Robots-Tag $website_robots always;
+    }
+
+    # Their names from before the company was called Aquatech Service; other sites and Google can link to them.
+    location = "/pdf/Algemene voorwaarden HVT Beregening.pdf" {
+        return 301 /pdf/algemene-voorwaarden-aquatech-service.pdf$is_args$args;
+    }
+    location = "/pdf/Privacyverklaring HVT Beregening.pdf" {
+        return 301 /pdf/privacyverklaring-aquatech-service.pdf$is_args$args;
+    }
+
+    location ~ ^/(css|img|pdf)/ {
+        try_files $uri =404;
+        add_header Cache-Control 'public, max-age=86400';
+        add_header X-Robots-Tag $website_robots always;
+    }
+
+    # The images of the old site are here; Laravel has the ones uploaded in the CMS.
+    location /storage/ {
+        try_files $uri @laravel;
+        add_header Cache-Control 'public, max-age=86400';
+        add_header X-Robots-Tag $website_robots always;
+    }
+
+    location ~ ^/(robots\.txt|favicon\.ico)$ {
+    }
+
+    location / {
+        include /etc/nginx/website-laravel.conf;
+    }
+
+    location @laravel {
+        # Images: small buffers, because this container has little memory, and together at most 60 times 16 MB on the disk.
+        fastcgi_buffers 8 16k;
+        fastcgi_buffer_size 16k;
+        # One visitor gets half of that: enough for a page full of new images.
+        limit_conn website_visitor 30;
+        limit_conn website_answer 60;
+        include /etc/nginx/website-laravel.conf;
+    }
+}
