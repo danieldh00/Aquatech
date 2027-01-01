@@ -379,7 +379,7 @@ final class OrderPageModel
         $billing = $order['billingAddress'] ?? null;
         /** @var list<array{code: string}> $lines */
         $lines = $order['lines'];
-        $eta = array_diff(array_column($lines, 'code'), array_keys($covered)) === [] ? '' : self::etaPhrase($shipping['eta']);
+        $eta = $covered !== [] && array_diff(array_column($lines, 'code'), array_keys($covered)) === [] ? '' : self::etaPhrase($shipping['eta']);
 
         return [
             'pickup' => false,
