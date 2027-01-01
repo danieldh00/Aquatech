@@ -70,6 +70,9 @@ Schedule::call(fn () => app(HealthLog::class)->prune())->hourly()->name('health-
 // same key is read again, so calls from many addresses would slowly fill the storage volume (Melding: TAK-0335).
 Schedule::call(fn () => app(ExpiredCacheFiles::class)->prune())
     ->hourly()->name('cachebestanden-opruimen')->withoutOverlapping(30);
+// The same for the kept pages of the website (ADR 0196).
+Schedule::call(fn () => new ExpiredCacheFiles(config()->string('cache.stores.website.path'))->prune())
+    ->hourly()->name('websitepaginas-opruimen')->withoutOverlapping(30);
 
 // Expired rows of the database cache (AI reports, saved answers, mail previews, counters; Melding: TAK-0527).
 Schedule::call(fn () => app(ExpiredCacheRows::class)->prune())

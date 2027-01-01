@@ -19,6 +19,7 @@ final class MailTemplateCoverageTest extends TestCase
         'AppInviteMail' => 'fixed install steps for the mobile app (iPhone/Android), Melding: TAK-0036',
         'AppointmentAnsweredMail' => 'notice to the company, text built in code',
         'BusinessRequestMail' => 'notice to the company, text built in code',
+        'ConfirmationMail' => 'text edited in the settings of the website',
         'ContactMail' => 'notice to the company',
         'DrawingSubmittedMail' => 'notice to the company',
         'InvoiceMail' => 'text edited in the invoice settings',

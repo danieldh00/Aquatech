@@ -260,7 +260,7 @@ final class InvoicesTest extends TestCase
         $this->postJson('/api/invoices/'.$creditId.'/finalize')->assertStatus(409)->assertJsonPath('code', 'credit_too_much');
 
         $this->putJson('/api/invoices/'.$creditId, [...$this->draft(), 'lines' => [['description' => 'Sproeier', 'quantity' => '-1', 'unit_price_cents' => 10000, 'vat_rate' => 21]]])->assertOk();
-        $this->postJson('/api/invoices/'.$creditId.'/finalize')->assertOk()->assertJsonPath('number', 'F'.date('Y').'-0002');
+        $this->postJson('/api/invoices/'.$creditId.'/finalize')->assertOk()->assertJsonPath('number', 'F'.now('Europe/Amsterdam')->format('Y').'-0002');
 
         $this->getJson('/api/invoices/'.$id)->assertJsonPath('credits.0.status', 'definitief');
         $this->assertNotNull(Invoice::query()->findOrFail($id)->credited_at);

@@ -25,7 +25,9 @@ WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npx vite build --config vite.shop.config.ts && test -f dist-shop-ssr/ssr.mjs
+# With the website next to it (ADR 0196): its own part for the server, and the list of files that Laravel puts in the page.
+RUN npx vite build --config vite.shop.config.ts && test -f dist-shop-ssr/ssr.mjs \
+    && npm run build-website && test -f dist-website-ssr/website.mjs
 
 FROM base AS vendor
 COPY --from=mirror.gcr.io/library/composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
@@ -47,7 +49,8 @@ COPY ops/docker/app/fpm.conf /usr/local/etc/php-fpm.d/zz-app.conf
 COPY ops/docker/app/entrypoint.sh /usr/local/bin/app-entrypoint
 COPY --from=vendor --chown=root:root /var/www/html /var/www/html
 COPY --chown=root:root frontend/src/planner/kern /var/www/html/resources/planner/kern
-COPY --from=shop-ssr --chown=root:root /build/dist-shop-ssr/ssr.mjs /var/www/html/resources/shop-ssr/ssr.mjs
+COPY --from=shop-ssr --chown=root:root /build/dist-shop-ssr/ssr.mjs /build/dist-website-ssr/website.mjs /var/www/html/resources/shop-ssr/
+COPY --from=shop-ssr --chown=root:root /build/dist-website/build/manifest.json /var/www/html/public/build/manifest.json
 # Code is read-only for the runtime user; only storage/ and bootstrap/cache/ are writable.
 RUN chmod 0755 /usr/local/bin/app-entrypoint \
     && chown -R www-data:www-data storage bootstrap/cache

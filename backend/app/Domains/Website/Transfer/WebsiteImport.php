@@ -3,6 +3,7 @@
 namespace App\Domains\Website\Transfer;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Website\Pages\PageCache;
 use App\Support\Tenancy\Tenancy;
 use finfo;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -52,6 +53,7 @@ final class WebsiteImport
                     throw new WebsiteRefused("De controle van {$table} klopt niet: wat hier staat is niet gelijk aan de website. Er is niets overgenomen.");
                 }
             }
+            PageCache::clear();
             $this->audit->record('website.imported', null, $counts);
 
             return $counts;

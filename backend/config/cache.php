@@ -39,6 +39,12 @@ return [
             'serialize' => false,
         ],
 
+        // The finished pages of the website (App\Domains\Website\Pages\PageCache): files, so they do not need the database.
+        'website' => [
+            'driver' => env('WEBSITE_CACHE_DRIVER', 'file'),
+            'path' => storage_path('framework/cache/website'),
+        ],
+
         'database' => [
             'driver' => 'database',
             'connection' => env('DB_CACHE_CONNECTION'),

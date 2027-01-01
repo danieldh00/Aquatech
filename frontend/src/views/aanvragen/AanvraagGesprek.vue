@@ -123,6 +123,12 @@ onBeforeUnmount(() => {
       >
         Bestelnummer volgens de klant: {{ inquiry.reference }}
       </p>
+      <p
+        v-if="inquiry.origin"
+        class="muted"
+      >
+        Gekomen via: {{ inquiry.origin }}
+      </p>
       <p v-if="inquiry.photo === 'image/heic'">
         <a
           :href="inquiryPhotoUrl(inquiry.id)"

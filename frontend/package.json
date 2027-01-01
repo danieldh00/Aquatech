@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test:unit": "vitest",
     "build-only": "vite build",
-    "type-check": "vue-tsc --build",
+    "build-website": "vite build --config vite.website.config.ts && vite build --config vite.website.config.ts --ssr src/website/ssr.ts",
+    "type-check": "vue-tsc --build tsconfig.node.json && vue-tsc --build tsconfig.app.json && vue-tsc --build tsconfig.vitest.json && vue-tsc --build tsconfig.e2e.json",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write src/",
     "lint:fix": "eslint . --fix",
@@ -18,8 +19,13 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@fortawesome/fontawesome-free": "^6.4.2",
     "@inertiajs/vue3": "^3.11.0",
+    "animate.css": "^4.1.1",
     "barcode-detector": "3.2.6",
+    "jquery": "^3.7.0",
+    "lightbox2": "^2.11.4",
+    "slick-carousel": "^1.8.1",
     "vue": "^3.5.42",
     "vue-router": "^5.3.1",
     "zod": "^4.6.7"
@@ -28,6 +34,7 @@
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.2",
     "@tsconfig/node24": "^24.0.5",
+    "@types/jquery": "^3.5.34",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.0.8",
