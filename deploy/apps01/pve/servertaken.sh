@@ -327,6 +327,7 @@ HOST_TASK_IDS=(
   045-servertaken-livegang
   046-updates-zonder-onderbreking
   047-website-overnemen
+  048-pakketvolging-toestaan
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -715,6 +716,12 @@ hosttask_047_website_overnemen() {
   if [[ ! -d "${SITE_DIR:-/opt/aquatechservice-site}" ]]; then echo "De website staat niet op deze server; niets te doen."; return 0; fi
   hosttask_039_servertaken_audit_herstel || return 1
   bash "${HUB_ROOT:-/opt/aquatech-hub}/hub-prod/repo/ops/servertaken/0031-website-overnemen.sh" hub-prod --overnemen
+}
+
+# Task 048 (Melding: TAK-0649): the service for track & trace (api.17track.net) is a new allowed host. The alias is in
+# compose.yaml, so the stack needs the new checkout and one switch with it: the same steps as task 036.
+hosttask_048_pakketvolging_toestaan() {
+  hosttask_036_queue_meer_geheugen
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is
