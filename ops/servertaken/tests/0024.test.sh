@@ -9,7 +9,7 @@ export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*
 mkdir -p "$WORK/bin" "$SYSTEMD_DIR" "$WORK/home/x/wpshop" "$HUB_ROOT/hub-test/secrets"
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
-printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *Health.Status*) printf healthy ;; *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf "${FAKE_LOGIN:-200}" ;; *" up "*) echo "size $WP_MEM_MB/$WP_MEMSWAP_MB/$WP_WORKERS" >>"$FAKE_CALLS" ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *Health.Status*) printf healthy ;; *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf "${FAKE_LOGIN:-200}" ;; *" up "*) echo "size $WP_MEM_MB/$WP_MEMSWAP_MB/$WP_WORKERS database $DB_POOL_MB/$DB_MEM_MB/$DB_MEMSWAP_MB" >>"$FAKE_CALLS" ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
 printf '#!/usr/bin/env bash\n' >"$WORK/bin/sleep"
 printf '#!/usr/bin/env bash\necho "setpriv $* in $PWD" >>"$FAKE_CALLS"\nwhile [[ "$1" == --* ]]; do shift; done\nexec "$@"\n' >"$WORK/bin/setpriv"
 # CI is not root, so without the owner.
@@ -121,21 +121,24 @@ if FAKE_HTTP=503 FAKE_LOGIN=503 run --installeren; then fail "503 on every page 
 refused 'antwoordt niet goed'
 echo "ok - tells how the shop sends mail and accepts a shop in maintenance mode"
 ini() { sed -n "s/^$1 *= *\([0-9]*\)M\{0,1\}$/\1/p" "$SHOP/wordpress/php.ini"; }
-size() { # <MB in the server> <memory/with swap/workers>
+size() { # <MB in the server> <memory/with swap/workers> <database: tables in memory/memory/with swap>
   printf 'MemTotal: %s kB\nMemAvailable: 99999999 kB\n' "$(($1 * 1024))" >"$WORK/meminfo"
   MEMINFO="$WORK/meminfo" run --installeren || fail "installeren with $1 MB"
-  grep -qx "size $2" "$FAKE_CALLS" || fail "size for $1 MB: $(grep size "$FAKE_CALLS")"
+  grep -qx "size $2 database $3" "$FAKE_CALLS" || fail "size for $1 MB: $(grep size "$FAKE_CALLS")"
   # Every worker at the memory_limit of PHP plus a full OPcache has to fit, otherwise the kernel stops workers: error 502 for a visitor.
   [[ $(ini memory_limit) && $(ini opcache.memory_consumption) ]] || fail "memory_limit or the OPcache size in php.ini is no number of MB"
   [ $((${2##*/} * $(ini memory_limit) + $(ini opcache.memory_consumption))) -le "${2%%/*}" ] || fail "the workers of $2 do not fit in the memory"
+  # MariaDB itself, 30 connections and their temporary tables took about 155 MB next to the tables (measured, docs/vps-wordpress-shop.md).
+  local pool limit; IFS=/ read -r pool limit _ <<<"$3"
+  [ $((pool + 300)) -le "$limit" ] || fail "the database of $3 does not fit in its memory"
 }
-size 3862 1400/1656/4
+size 3862 1400/1656/4 128/448/576
 grep -q 'curl .*-b controle=1' "$FAKE_CALLS" || fail "the check of a new shop must not be answered by the page cache"
 [ "$(stat -c %a "$SHOP_DIR/cache")" = 700 ] || fail "folder of the page cache"
-size 7900 2600/2856/8
+size 7900 2600/2856/8 512/1024/1152
 printf 'MemTotal: 8089600 kB\nMemAvailable: 2560000 kB\n' >"$WORK/meminfo"
 if MIN_MEM_MB='' MEMINFO="$WORK/meminfo" run --installeren; then fail "2.5 GB free is too little for the larger size"; fi
-refused 'nodig is 3000 MB'
+refused 'nodig is 3384 MB'
 grep -qx 'MaxRequestWorkers  *${WP_WORKERS}' "$SHOP/wordpress/mpm.conf" || fail "Apache takes the number of workers from 0024"
 echo "ok - memory and workers follow the size of the server, and the worst case fits"
 # New settings on a shop with visitors: the old container goes only after the new one answers, and stays when it does not.
@@ -158,7 +161,7 @@ echo "ok - memory and workers follow the size of the server, and the worst case 
 # Every visit goes through the tunnel: a container that works and has the right settings stays.
 # shellcheck disable=SC1090
 (
-  source <(echo 'log() { :; }'; sed -n '/^tunnel_unchanged() {/,/^}/p' "$TASK")
+  source <(echo 'log() { :; }'; sed -n -e '/^same_settings() {/,/^}/p' -e '/^tunnel_unchanged() {/,/^}/p' "$TASK")
   dc() { case "$*" in 'ps -q tunnel') printf '%s\n' "$IDS" ;; 'config --hash tunnel') echo "$WANTED" ;; esac; }
   docker() { case "$1" in inspect) echo abc ;; exec) [ "$READY" = 1 ] ;; esac; }
   IDS=t1 WANTED='tunnel abc' READY=1; tunnel_unchanged || fail "a tunnel with the right settings stays"
@@ -168,6 +171,35 @@ echo "ok - memory and workers follow the size of the server, and the worst case 
   done
 ) || exit 1
 echo "ok - the tunnel is only replaced when its settings changed or it does not work"
+# The database has to stop before the new one starts: only for other settings, and WordPress shows its maintenance page meanwhile.
+# shellcheck disable=SC1090
+(
+  source <(sed -n -e '/^same_settings() {/,/^}/p' -e '/^DB_BUSY=0$/,/^# Tables that/p' "$TASK")
+  page="$SHOP_DIR/site/.maintenance"; mkdir -p "$SHOP_DIR/site"
+  log() { echo "$*" >>"$WORK/said"; }; die() { log "$*"; exit 1; }; sleep() { :; }; database_use() { :; }
+  free_memory() { echo "$FREE"; }; starts() { [ "$STARTS" = 1 ] || [ "$(tail -n 1 "$FAKE_CALLS")" = "up 128/448/576 closed" ]; }
+  shop_answers() { [ ! -e "$page" ] || fail "the shop is still closed"; }
+  docker() { echo "$HASH"; }
+  dc() {
+    case "$*" in 'ps -q db') echo "$ID" ;; 'config --hash db') echo 'db new' ;;
+      *--no-recreate*) ;; 'exec -T db healthcheck.sh '*) starts ;; 'up -d --no-deps -t 60 db') echo "up $DB_POOL_MB/$DB_MEM_MB/$DB_MEMSWAP_MB $([ -e "$page" ] && echo closed)" >>"$FAKE_CALLS" ;; *) fail "dc $*" ;; esac
+  }
+  try() { : >"$FAKE_CALLS"; : >"$WORK/said"; ID=d1 HASH=old FREE=5000 STARTS=1 DB_POOL_MB=512 DB_MEM_MB=1024 DB_MEMSWAP_MB=1152; eval "$1"; replace_db; { grep '^up' "$FAKE_CALLS" || true; } | paste -sd'|'; }
+  [ "$(try :)" = 'up 512/1024/1152 closed' ] || fail "other settings: closed, replaced, open: $(cat "$FAKE_CALLS")"
+  [ ! -e "$page" ] || fail "the maintenance page stays behind"
+  for case in 'HASH=new' 'ID=' 'FREE=900'; do [ -z "$(try "$case")" ] || fail "the database has to stay: $case"; done
+  [ "$(try 'STARTS=0')" = 'up 512/1024/1152 closed|up 128/448/576 closed' ] || fail "a database that does not start goes back: $(cat "$FAKE_CALLS")"
+  echo other >"$page"
+  [ -z "$(try :)" ] && [ "$(cat "$page")" = other ] || fail "the maintenance of somebody else stays"
+  rm "$page"
+) || exit 1
+grep -q "^trap '.*; open_after_db; .*' EXIT$" "$TASK" || fail "a run that was cut off opens the shop again"
+# A restore meets a shop with visitors: it may not replace the database on the way.
+for part in activate undo_restore restore_backup restore_archive; do
+  compose_up="$(sed -n "/^$part() {/,/^}/p" "$TASK" | grep 'dc up ')" || fail "$part starts the shop"
+  if grep -vE -- '--no-deps|--no-recreate' <<<"$compose_up"; then fail "$part can replace the running database"; fi
+done
+echo "ok - the database gets new settings behind the maintenance page, and goes back when it does not start"
 # WordPress that does not work with the new settings never gets a visitor.
 mkdir -p "$SHOP_DIR/site"
 sed -i 's/^case "\$\*" in/case "$*" in "exec wpshop-proef "*) exit "${FAKE_TRIAL:-0}" ;;/' "$WORK/bin/docker"
