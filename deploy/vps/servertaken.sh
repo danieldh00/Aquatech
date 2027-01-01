@@ -188,6 +188,7 @@ vpstask_003_tunnel_token() {
   fi
   [ -n "$token" ] || die "dat is geen geldig tunnel-token; niets opgeslagen"
   # Written in place, never replaced: a tunnel container that already runs has this exact file mounted.
+  [ ! -e "$file" ] || chmod u+w "$file"
   printf '%s' "$token" >"$file"
   chmod 0444 "$file"
   log "tunnel-token opgeslagen"
