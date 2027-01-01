@@ -34,7 +34,7 @@ final class OrderDeliveries
         $deliveredAt = $own->isNotEmpty() && $own->every(static fn (SalesShipment $shipment): bool => $shipment->status === SalesShipment::DELIVERED)
             ? $own->sortByDesc('delivered_at')->first()?->delivered_at : null;
         $result = [];
-        foreach ($this->deliveries->of($order->id, ['sent' => array_keys(array_filter($sent)), 'delivered_at' => $deliveredAt]) as $delivery) {
+        foreach ($this->deliveries->of($order->id, ['ordered' => array_keys($sent), 'sent' => array_keys(array_filter($sent)), 'delivered_at' => $deliveredAt]) as $delivery) {
             $articles = array_flip($delivery['articles']);
             unset($delivery['articles']);
             $rows = [];

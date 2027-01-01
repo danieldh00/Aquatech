@@ -237,6 +237,10 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $shipment = new SalesShipment;
         $shipment->forceFill(['web_order_id' => $order->web_order_id, 'number' => 'LEV-1', 'status' => SalesShipment::DELIVERED, 'transport_mode' => 'eigen', 'delivered_at' => now()->addHour()])->save();
         $this->assertSees($order, 'Bezorgd', 4);
+
+        // An article for our own stock on the same purchase order changes nothing for the customer.
+        $order->lines()->firstOrFail()->replicate()->forceFill(['article_id' => $this->article('B-1'), 'code' => 'B-1', 'position' => 2])->save();
+        $this->assertSees($order, 'Bezorgd', 4);
     }
 
     public function test_an_arrival_set_by_hand_is_not_mistaken_for_an_earlier_delivery_of_other_articles(): void

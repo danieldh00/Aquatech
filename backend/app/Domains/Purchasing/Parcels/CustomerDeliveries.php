@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
  *   delivered is then only "Binnen bij Aquatech", and the customer waits the extra working days of that location;
  * - any other address: Besteld, Onderweg, Bezorgd, where only staff can say that it reached the customer.
  *
- * @phpstan-type Own array{sent: list<string>, delivered_at: CarbonImmutable|null}
+ * @phpstan-type Own array{ordered: list<string>, sent: list<string>, delivered_at: CarbonImmutable|null}
  * @phpstan-type CustomerDelivery array{steps: list<string>, reached: int, expected_on: string|null, window: string, today: bool, sent: bool, pickup: bool, articles: list<string>}
  */
 final class CustomerDeliveries
@@ -25,7 +25,7 @@ final class CustomerDeliveries
     public function __construct(private readonly CustomerOrderSource $orders) {}
 
     /**
-     * @param  Own  $own  our own shipments of the order: the articles that left completely, and when everything was delivered
+     * @param  Own  $own  the articles of the order, and our own shipments of it: the articles that left completely, and when everything was delivered
      * @return list<CustomerDelivery>
      */
     public function of(string $webOrderId, array $own): array
@@ -85,7 +85,9 @@ final class CustomerDeliveries
         $here = $received || self::allArrived($purchase);
         $arrivedAt = ! $here ? null : ($received && $purchase->closed_at !== null ? $purchase->closed_at : $purchase->parcels->map(static fn (Parcel $parcel): ?CarbonImmutable => $parcel->arrivedAt())->filter()->max());
         $articles = self::articles($purchase);
-        $sent = $here && $articles !== [] && array_diff($articles, $own['sent']) === [];
+        // Staff may have put something for our own stock on the same purchase order; that never goes to the customer.
+        $mine = array_intersect($articles, $own['ordered']);
+        $sent = $here && $mine !== [] && array_diff($mine, $own['sent']) === [];
         // An own delivery from before the goods were here was about other articles of the order.
         $delivered = $sent && $own['delivered_at'] !== null && ($arrivedAt === null || $own['delivered_at']->greaterThanOrEqualTo($arrivedAt));
         $last = $pickup ? $sent : $delivered;
