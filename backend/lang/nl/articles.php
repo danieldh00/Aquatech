@@ -34,6 +34,7 @@ return [
     'sub_value_required' => ':option: vul een waarde in.',
     'series_title_missing' => 'Vul de naam van de variant in.',
     'series_value_missing' => 'Vul de optiewaarde van de variant in.',
+    'series_added_already' => 'Deze variant is al toegevoegd. Ververs de pagina.',
     'series_mark_left' => 'Vul eerst in wat tussen [ ] staat.',
     'sub_values_taken' => 'Er is al een subartikel met deze waarde.',
     'has_sub_items' => 'Deze artikelgroep heeft nog subartikelen. Archiveer hem in plaats van te verwijderen.',

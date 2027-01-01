@@ -25,6 +25,8 @@ final class VariantTitle
     public static function from(string $proposal, string $type, string $evidence, array $examples, int $max): string
     {
         $type = self::commas($type);
+        // Brackets always mean that it is not certain, also when the AI forgets the question mark.
+        $proposal = preg_replace('/\[([^\[\]?]*)\]/u', '[$1?]', $proposal) ?? '';
         // The numbers of the type name prove nothing about a power or a voltage: 2 stands in "2/10" too.
         $evidence = str_ireplace($type, ' ', self::commas($evidence));
         $typeParts = self::parts($type);

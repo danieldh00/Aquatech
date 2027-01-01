@@ -755,6 +755,7 @@ watch(previewOptions, (options) => {
       v-model:value="series.draft.value.value"
       :name="series.draft.value.name"
       :example="rows[0]"
+      :option="group.options?.[0]?.name"
       :busy="series.busy.value"
       :error="series.error.value"
       :field-error="series.fieldError"

@@ -21,6 +21,7 @@ use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Articles\Specifications\SpecSchema;
 use App\Domains\Articles\Specifications\SpecValues;
+use App\Domains\Articles\SubItems\SubItemLinks;
 use App\Domains\Planner\Recognition\AiDailyQuota;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\AiModels;
@@ -235,8 +236,10 @@ final class ArticleSpecReading
      */
     private function existingVariants(Article $article): array
     {
+        // By name: the database does not keep the order of the options.
+        $option = SubItemLinks::attributeOf($article);
         $rows = array_values(Article::query()->select(['id', 'code', 'name', 'sub_values'])->where('group_id', $article->id)->orderBy('sub_sort')->orderBy('code')->get()
-            ->map(static fn (Article $variant): array => ['id' => $variant->id, 'code' => $variant->code, 'name' => $variant->name, 'label' => implode(' ', array_map('strval', array_values($variant->sub_values))), 'value' => (string) (array_first($variant->sub_values) ?? '')])->all());
+            ->map(static fn (Article $variant): array => ['id' => $variant->id, 'code' => $variant->code, 'name' => $variant->name, 'label' => implode(' ', array_map('strval', array_values($variant->sub_values))), 'value' => (string) ($variant->sub_values[$option] ?? array_first($variant->sub_values) ?? '')])->all());
         $variants = [];
         foreach ($rows === [] ? [] : $this->targets($article, $rows) as $index => $target) {
             $fields = json_decode($target, true);

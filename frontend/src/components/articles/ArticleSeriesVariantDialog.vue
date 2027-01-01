@@ -20,6 +20,8 @@ const props = defineProps<{
   name: string
   /** An existing sub-article, to compare with. */
   example: Article['sub_items'][number] | undefined
+  /** The option that the value goes in. */
+  option: string | undefined
   busy: boolean
   error: string | null
   fieldError: (field: string) => string | undefined
@@ -31,7 +33,10 @@ const value = defineModel<string>('value', { required: true })
 /** A part that the PDF does not tell, such as "[230V of 400V?]"; the server refuses it too. */
 const hasMark = (text: string): boolean => /\[[^[\]]*\?\]/.test(text)
 const unfinished = computed(() => hasMark(title.value) || hasMark(value.value))
-const exampleValue = computed(() => Object.values(props.example?.sub_values ?? {})[0] ?? '')
+const exampleValue = computed(() => {
+  const values = props.example?.sub_values ?? {}
+  return values[props.option ?? ''] ?? Object.values(values)[0] ?? ''
+})
 const status = (example: string): string | undefined => (example === '' ? undefined : `Bestaand subartikel: ${example}`)
 </script>
 

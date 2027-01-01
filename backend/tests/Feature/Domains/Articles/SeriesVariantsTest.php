@@ -260,7 +260,7 @@ final class SeriesVariantsTest extends TestCase
         $new = Article::query()->whereKey($row['id'])->firstOrFail();
         $this->assertSame([$group->id, null, ['Type' => 'QS4 8/9'], null], [$new->group_id, $new->sale_price_cents, $new->sub_values, $new->cost_price_cents]);
         $this->assertSame(['4/9', '8/15 T 400V', 'QS4 8/9'], $group->refresh()->options[0]['values']);
-        $this->postJson("{$path}/series-variants", self::checked('qs4 8/9', value: 'iets anders'))->assertUnprocessable();
+        $this->postJson("{$path}/series-variants", self::checked('qs4 8/9', value: 'iets anders'))->assertUnprocessable()->assertJsonValidationErrors(['name' => 'Deze variant is al toegevoegd.']);
         $this->assertNotContains('QS4 8/9', array_column((array) $this->postJson("{$path}/documents/variants")->json('missing'), 'name'));
 
         // Not in the webshop with the temporary code, also not with a price.
@@ -383,6 +383,7 @@ final class SeriesVariantsTest extends TestCase
         $this->assertSame('DAB S4 KIT | [?] kW- [?] pk bronpomp 2/10', $title('DAB S4 KIT | kW- pk bronpomp 2/10', $both));
         $this->assertSame('DAB S4 2/10 M KIT 230V | [?] kW- 0,75 pk bronpomp', $title('DAB S4 2/10 M KIT 230V | kW- 0,75 pk bronpomp', $both));
         $this->assertSame('2/10 M [230V?] 0,55 [1?]', VariantTitle::from('2/10 M 230V 0,55 1', 'S4 2/10', 'S4 2/10 0,55', ['8/9 M 230V 1,5 2'], 200));
+        $this->assertSame('DAB S4 2/10 [M?] KIT [230V?]', $title('DAB S4 2/10 [M] KIT [230V]', $both), 'Brackets without a question mark.');
         $this->assertSame('', VariantTitle::from(str_repeat('a', 201), 'S4 2/10', '', $names, 200));
     }
 
@@ -399,6 +400,13 @@ final class SeriesVariantsTest extends TestCase
             // An answer without a proposal, such as one from before, leaves it to the user.
             ->assertJsonPath('missing.1.title', '')->assertJsonPath('missing.1.value', '');
         $this->assertStringContainsString('"optiewaarde":"4/9"', $this->asked['articles'][0]['text'] ?? '');
+        // The first option, also when the database puts the other one in front.
+        $group->forceFill(['options' => [['name' => 'Uitvoering', 'values' => ['4/9']], ['name' => 'Type', 'values' => ['20 m']]]])->save();
+        Article::query()->where('group_id', $group->id)->where('code', 'QS4-9')->update(['sub_values' => json_encode(['Uitvoering' => '4/9', 'Type' => '20 m'])]);
+        $this->postJson("{$path}/documents/variants")->assertOk();
+        $this->assertStringContainsString('"optiewaarde":"4/9"', $this->asked['articles'][0]['text'] ?? '');
+        Article::query()->where('group_id', $group->id)->where('code', 'QS4-9')->update(['sub_values' => json_encode(['Type' => '4/9', 'Kabel' => '20 m'])]);
+        $group->forceFill(['options' => [['name' => 'Type', 'values' => ['4/9', '8/15 T 400V']], ['name' => 'Kabel', 'values' => ['20 m']]]])->save();
 
         foreach (['title' => 'Bronpomp 8/9 [230V of 400V?]', 'value' => '8/9 [?]'] as $field => $text) {
             $this->postJson("{$path}/series-variants", [...self::checked('QS4 8/9'), $field => $text])->assertUnprocessable()->assertJsonValidationErrors([$field => 'Vul eerst in wat tussen [ ] staat.']);

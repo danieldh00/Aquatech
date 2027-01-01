@@ -34,7 +34,10 @@ final class NewSeriesVariant
             // The value goes in the first option; what the others are is not guessed. An older group has its options only at the variants.
             $option = (string) ($locked->options[0]['name'] ?? array_key_first($siblings->first(static fn (Article $sibling): bool => $sibling->sub_values !== [])->sub_values ?? []) ?? SubItemLinks::DEFAULT_ATTRIBUTE);
             $added = SeriesVariant::query()->where('group_id', $locked->id)->whereIn('article_id', $siblings->modelKeys())->whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists();
-            if ($added || $this->links->valueTaken($locked, $option, $value)) {
+            if ($added) {
+                throw ValidationException::withMessages(['name' => [ArticleText::get('series_added_already')]]);
+            }
+            if ($this->links->valueTaken($locked, $option, $value)) {
                 throw ValidationException::withMessages(['value' => [ArticleText::get('sub_values_taken')]]);
             }
             // A value that the main product knows with other capitals keeps that spelling: twice the same value blocks saving it.
