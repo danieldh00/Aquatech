@@ -340,8 +340,27 @@ has "$(site '/pdf/Privacyverklaring%20HVT%20Beregening.pdf' -O /dev/null)" 'loca
 for path in /api/status /up /app/ /app/inloggen /pwa/ /assets/shop.css /zoeken/ /storage/images/x.png; do
   has "$(site "$path" -O /dev/null || true)" 'HTTP/1.[01] 404' || fail "$path must not exist on the website"
 done
+# The contact form with a photo of 9 MB: through the edge, nginx and the memory that a worker of the website has.
+photo_form() {
+  local name
+  for name in first_name last_name message; do printf -- '--smoke\r\nContent-Disposition: form-data; name="%s"\r\n\r\nTest\r\n' "$name"; done
+  printf -- '--smoke\r\nContent-Disposition: form-data; name="email"\r\n\r\ntest@example.com\r\n'
+  printf -- '--smoke\r\nContent-Disposition: form-data; name="photo"; filename="tuin.png"\r\nContent-Type: image/png\r\n\r\n'
+  base64 -d <<<'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  head -c 9000000 /dev/zero
+  printf '\r\n--smoke--\r\n'
+}
+photo_form >"$WORK/form"
+# Raw with nc: busybox wget sends a file as text, up to its first zero byte.
+out="$({
+  printf 'POST /contact/vraag/indienen HTTP/1.1\r\nHost: website.test\r\nAccept: application/json\r\nConnection: close\r\n'
+  printf 'Content-Type: multipart/form-data; boundary=smoke\r\nContent-Length: %s\r\n\r\n' "$(wc -c <"$WORK/form")"
+  cat "$WORK/form"
+  sleep 5
+} | compose exec -T hub-edge nc 127.0.0.1 8080 || true)"
+has "$out" '"redirect"' || fail "the contact form of the website: $out"
 has "$(edge_get "$thanks" -O /dev/null || true)" 'HTTP/1.[01] 404' || fail "pages of the website must not exist on the Hub"
-ok "website: own names, drawn on the server, page cache, built and static files, nothing of the Hub or the shop"
+ok "website: own names, drawn on the server, page cache, built and static files, contact form with a photo, nothing of the Hub or the shop"
 
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }

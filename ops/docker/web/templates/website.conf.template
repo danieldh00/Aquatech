@@ -22,6 +22,8 @@ map $remote_addr $website_visitor {
 map '' $website_everybody { default all; }
 limit_conn_zone $website_visitor zone=website_visitor:1m;
 limit_conn_zone $website_everybody zone=website_answer:1m;
+limit_conn_zone $website_visitor zone=website_sender:1m;
+limit_conn_zone $website_everybody zone=website_form:1m;
 
 server {
     listen 8080;
@@ -82,6 +84,14 @@ server {
     }
 
     location ~ ^/(robots\.txt|favicon\.ico)$ {
+    }
+
+    # The contact form can have a photo of 10 MB. Few at the same time, per visitor and together, so that they cannot fill the disk.
+    location = /contact/vraag/indienen {
+        client_max_body_size 12m;
+        limit_conn website_sender 4;
+        limit_conn website_form 30;
+        include /etc/nginx/website-laravel.conf;
     }
 
     location / {

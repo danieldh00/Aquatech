@@ -29,7 +29,7 @@ const summary = {
   customer_name: null as string | null,
   created_at: '2026-12-30T10:12:00Z',
 }
-const inquiry = { ...summary, email: 'petra@example.com', phone: '06 1234 5678', address: '', reference: '', photo: null, message: 'Past deze sproeier\nop mijn leiding?', note: 'Bel na 17 uur', closed_at: null, lesson: null as object | null, messages: [] as object[] }
+const inquiry = { ...summary, email: 'petra@example.com', phone: '06 1234 5678', address: '', reference: '', origin: '', photo: null, message: 'Past deze sproeier\nop mijn leiding?', note: 'Bel na 17 uur', closed_at: null, lesson: null as object | null, messages: [] as object[] }
 const statuses = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', wacht_op_klant: 'Wacht op klant', afgehandeld: 'Afgehandeld' }
 const kinds = { bestelling: 'Vraag over een bestelling', product: 'Vraag over een product' }
 const detail = { inquiry, people: [{ id: colleague, name: 'Daan' }], statuses, reply_blocked: 'Antwoorden kan zodra de postvakken zijn gekoppeld.' as string | null }

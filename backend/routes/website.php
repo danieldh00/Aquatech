@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Website\Forms\AddressController;
+use App\Domains\Website\Forms\ContactController;
 use App\Domains\Website\Http\HandleInertiaRequests;
 use App\Domains\Website\Pages\DatabasePages;
 use App\Domains\Website\Pages\ImageController;
@@ -36,6 +38,10 @@ Route::get('/'.LocationAddress::OLD_FOLDER.'/{slug}', OldAddressController::clas
 
 // Proof for Google that Search Console may show this site.
 Route::get('/{file}', VerificationFileController::class)->where('file', 'google[\w-]+\.html');
+
+// The contact form and the quote form.
+Route::get(AddressController::PATH, AddressController::class);
+Route::post(ContactController::PATH, ContactController::class);
 
 // What browsers tell about a visit: a page, the answer to the cookie notice, a click on the phone number or WhatsApp.
 Route::post(VisitController::PATH, VisitController::class);

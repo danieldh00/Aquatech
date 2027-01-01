@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Website;
 
+use App\Domains\Inquiries\Inquiry;
 use App\Domains\Website\Pages\PageCache;
 use App\Domains\Website\Statistics\ContactClick;
 use App\Domains\Website\Statistics\CookieAnswer;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\Concerns\WithWebsite;
 use Tests\TestCase;
@@ -34,6 +36,8 @@ final class WebsiteAbuseTest extends TestCase
         'bezoek' => 'test_the_visit_count_does_not_grow_with_made_up_visits',
         'keuze' => 'test_the_cookie_count_does_not_grow_with_made_up_answers',
         'contactwijze' => 'test_the_count_of_calls_does_not_grow_with_made_up_clicks',
+        'contact/vraag/indienen' => 'test_the_contact_form_has_a_limit_for_everybody_together',
+        'contact/adres' => 'test_looking_up_addresses_has_a_limit_for_everybody_together',
         'storage/images/{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
         '{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
         '{anything}' => 'test_made_up_requests_leave_nothing_in_the_cache',
@@ -73,6 +77,26 @@ final class WebsiteAbuseTest extends TestCase
         }
         $this->assertGreaterThan(0, PageView::query()->count());
         $this->assertLessThanOrEqual(count(Source::cases()) + 1, PageView::query()->count());
+    }
+
+    public function test_the_contact_form_has_a_limit_for_everybody_together(): void
+    {
+        Mail::fake();
+        $form = ['first_name' => 'Test', 'last_name' => 'Bezoeker', 'email' => 'bezoeker@example.com', 'message' => 'Vraag'];
+        for ($i = 0; $i < 300; $i++) {
+            $this->visitor($i)->postJson('/contact/vraag/indienen', $form)->assertOk();
+        }
+        $this->visitor(300)->postJson('/contact/vraag/indienen', $form)->assertTooManyRequests();
+        $this->assertSame(300, Inquiry::query()->count());
+    }
+
+    public function test_looking_up_addresses_has_a_limit_for_everybody_together(): void
+    {
+        Http::fake(['https://api.pdok.nl/*' => Http::response(['response' => ['docs' => []]])]);
+        for ($i = 0; $i < 610; $i++) {
+            $this->visitor($i)->getJson('/contact/adres?postcode=1234AB&house_number='.($i + 1))->assertStatus($i < 600 ? 200 : 429);
+        }
+        Http::assertSentCount(600);
     }
 
     public function test_the_cookie_count_does_not_grow_with_made_up_answers(): void
