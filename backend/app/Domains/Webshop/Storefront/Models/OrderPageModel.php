@@ -148,8 +148,10 @@ final class OrderPageModel
         $online = $order['payment'] === 'online' && $pay !== null;
         $paid = $online && $pay['status'] === 'betaald';
         $waiting = $online && ! $paid && $order['status'] === 'nieuw';
-        /** @var array{transfer: string, online: bool}|null $prepaid */
+        /** @var array{transfer: string, online: bool, qr?: array{size: int, path: string}}|null $prepaid */
         $prepaid = $order['prepayment'] ?? null;
+        // Chosen in the shop (Melding: TAK-0660): the thank-you page shows the bank details and the sale counts right away.
+        $transfer = JsValue::truthy($order['bankTransfer'] ?? null);
         /** @var array{number: string, shifted: bool}|null $vat */
         $vat = $order['vat'] ?? null;
         $shifted = $vat !== null && $vat['shifted'];
@@ -167,10 +169,10 @@ final class OrderPageModel
         /** @var array{method: string, label: string, price: float, priceExcl: float, tracking: null, eta: array<string, mixed>|null} $shipping */
         $shipping = $order['shipping'];
         $events = [];
-        if ($options['thanks'] && ! $waiting) {
+        if ($options['thanks'] && ($transfer ? $waiting : ! $waiting)) {
             $events = [['name' => 'purchase', 'params' => [
                 'transaction_id' => JsValue::slice(JsValue::string($order['number']), 60), 'currency' => 'EUR', 'value' => JsValue::money($totals['total']), 'tax' => JsValue::money($tax),
-                'shipping' => JsValue::money($shipping['price']), 'payment_type' => $order['payment'] === 'online' ? 'online' : 'rekening', 'checkout_type' => $order['guest'] ? 'gast' : 'account',
+                'shipping' => JsValue::money($shipping['price']), 'payment_type' => $transfer ? 'overboeking' : ($order['payment'] === 'online' ? 'online' : 'rekening'), 'checkout_type' => $order['guest'] ? 'gast' : 'account',
                 'items' => array_slice(self::analyticsItems($lines, $business), 0, self::MAX_EVENT_ITEMS),
             ]]];
         }
@@ -195,6 +197,7 @@ final class OrderPageModel
         $offer = $options['accountOffer'];
         $thanksText = match (true) {
             $paid => ' We hebben je betaling ontvangen en sturen een bevestiging'.($options['guest'] ? ' met de link naar deze bestelling' : '')." naar {$email}.",
+            $waiting && $transfer => " We sturen een bevestiging met de betaalgegevens naar {$email}. Maak het bedrag over, dan maken we je bestelling klaar zodra je betaling binnen is.",
             $waiting => ' Rond je betaling af, dan bevestigen we je bestelling per mail.',
             default => " We sturen een bevestiging naar {$email}. Je bestelling gaat op rekening: je ontvangt de factuur van ons.",
         };

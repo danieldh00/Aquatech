@@ -13,6 +13,7 @@ use App\Domains\Webshop\Checkout\CheckoutView;
 use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\Orders\PaymentGateway;
+use App\Domains\Webshop\Orders\PrepaymentInstructions;
 use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\Storefront\Models\NativeShopPages;
@@ -44,8 +45,11 @@ final class CheckoutPage
         OnAccount::LIMIT => 'Op rekening bestellen kan nu niet: met deze bestelling kom je boven het afgesproken maximale openstaande bedrag. Je betaalt deze bestelling vooraf.',
     ];
 
+    /** The choice to pay up front by bank transfer (Melding: TAK-0660). */
+    public const string TRANSFER = 'overboeking';
+
     /** There is no way to pay at the moment. */
-    private const string NO_PAYMENT = 'Online betalen is op dit moment niet mogelijk. Probeer het later opnieuw of neem contact met ons op.';
+    private const string NO_PAYMENT = 'Betalen is op dit moment niet mogelijk. Probeer het later opnieuw of neem contact met ons op.';
 
     /**
      * The services are resolved per request (app()): the router keeps controller instances, and these read settings.
@@ -77,19 +81,20 @@ final class CheckoutPage
             'guest' => $asGuest,
             'buyer' => $buyer,
             'approved_vat' => $approved,
-            'payment_options' => $user === null ? ['online'] : self::paymentOptions($customer['id'] ?? null, 0),
+            'payment_options' => self::paymentOptions($customer['id'] ?? null, 0),
             'payment_note' => '',
         ];
     }
 
     /**
      * The payment methods of a customer for an order of this amount: on account only when an administrator allowed it for
-     * this customer and nothing stands in the way (OnAccount, Melding: TAK-0371), and online when it is on and the
-     * provider is set up. Online payment being off never opens on account: then the list is empty.
+     * this customer and nothing stands in the way (OnAccount, Melding: TAK-0371), online when it is on and the provider is
+     * set up, and by bank transfer for everyone while the bank details are filled in (Melding: TAK-0660). Online payment
+     * being off never opens on account.
      *
      * @param  string|null  $customerId  The customer, or null for a visitor.
      * @param  int  $cents  The total of the order incl. VAT.
-     * @return list<string> 'rekening' and/or 'online'.
+     * @return list<string> 'rekening', 'online' and/or 'overboeking'.
      */
     public static function paymentOptions(?string $customerId, int $cents): array
     {
@@ -104,18 +109,26 @@ final class CheckoutPage
     private static function payment(?string $customerId, int $cents): array
     {
         $decision = app(OnAccount::class)->decide($customerId, $cents);
-        $options = [...($decision['allowed'] ? ['rekening'] : []), ...(self::onlineAvailable() ? ['online'] : [])];
+        $options = [...($decision['allowed'] ? ['rekening'] : []), ...(self::onlineAvailable() ? ['online'] : []), ...(self::transferAvailable() ? [self::TRANSFER] : [])];
 
         return ['options' => $options, 'note' => self::ON_ACCOUNT_NOTES[$decision['reason'] ?? ''] ?? ($options === [] ? self::NO_PAYMENT : '')];
     }
 
     /**
-     * Whether a visitor without account may check out as a guest: online payment works and ordering as a guest is on
-     * (module webshop-gast), as the storefront decided it (guestCheckoutAllowed).
+     * Whether a visitor without account may check out as a guest: there is a way to pay up front and ordering as a guest is
+     * on (module webshop-gast).
      */
     public static function guestAllowed(): bool
     {
-        return self::onlineAvailable() && app(Modules::class)->isOn('webshop-gast');
+        return (self::onlineAvailable() || self::transferAvailable()) && app(Modules::class)->isOn('webshop-gast');
+    }
+
+    /**
+     * Whether a customer can pay by bank transfer: the IBAN and the account holder are filled in.
+     */
+    public static function transferAvailable(): bool
+    {
+        return app(PrepaymentInstructions::class)->transferReady();
     }
 
     /**

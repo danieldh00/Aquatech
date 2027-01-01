@@ -48,13 +48,13 @@ final class OrderPaymentReminders
             return 0;
         }
         $holdHours = $this->options->holdHours();
-        $orders = $this->unpaid()->where('source', WebOrder::SOURCE_SHOP)
+        $orders = WebOrder::prepaidSales($this->unpaid(), false)
             ->where('created_at', '<', now()->subMinutes(self::AFTER_MINUTES))
             // Not when the hold is shorter than the wait or the order is about to lapse: the reminder would arrive too late to act on.
             ->where('created_at', '>', now()->subHours($holdHours)->addMinutes(self::AFTER_MINUTES))
             ->orderBy('created_at')->limit(self::BATCH)->get();
-        // Sales orders that are paid up front wait for a bank payment, which takes days (Melding: TAK-0540).
-        $prepaid = $this->unpaid()->where('source', '!=', WebOrder::SOURCE_SHOP)
+        // Orders that are paid up front by bank wait for a bank payment, which takes days (Melding: TAK-0540).
+        $prepaid = WebOrder::prepaidSales($this->unpaid())
             ->whereBetween('created_at', [now()->subDays(self::PREPAID_UNTIL_DAYS), now()->subDays(self::PREPAID_AFTER_DAYS)])
             ->orderBy('created_at')->limit(self::BATCH)->get();
 

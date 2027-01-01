@@ -1,6 +1,6 @@
 # ADR 0173: Returns, paying on account and agreed terms per customer type
 
-Status: accepted (2026-12-22). Melding: TAK-0370, TAK-0371, TAK-0372. Builds on ADR 0046 (webshop orders), 0057 (returns), 0129
+Status: accepted (2026-12-22), extended 2027-01-01 (Melding: TAK-0660, see the addendum). Melding: TAK-0370, TAK-0371, TAK-0372. Builds on ADR 0046 (webshop orders), 0057 (returns), 0129
 (quote to order) and 0154 (checkout page).
 
 ## Context
@@ -46,7 +46,7 @@ shipping and returns were explained on several pages.
 
 ## Consequences
 - After this change every customer pays up front until an administrator ticks the box. Existing orders keep their payment method.
-- Without online payment and without the permission a customer cannot order in the shop.
+- Without online payment and without the permission a customer can only order by bank transfer (addendum).
 - A paid order can be cancelled once its whole payment was paid back through Mollie (Melding: TAK-0529, ADR 0058).
 - An order with a registered bank payment cannot be cancelled in the app; paying the money back by bank is not
   recorded here.
@@ -56,3 +56,12 @@ shipping and returns were explained on several pages.
 - A separate order status "waits for payment": the payment status already says it, and picking already checks it.
 - Deriving "on account" from the customer group: business says nothing about credit.
 - Storing the full texts on every order: the same text thousands of times.
+
+## Addendum 2027-01-01: bank transfer in advance in the shop (Melding: TAK-0660)
+Every customer of the shop, guests included, can choose to pay in advance by bank transfer. Such an order is the prepaid sales order of
+point 5, placed by the customer: a boolean `web_orders.bank_transfer` on an online order, not a third payment method. A third value would
+have to be added at every place that asks "on account or online" (picking, invoice, refunds, reports), while the answer there is the same
+as for online. What differs from an online shop order is only that it does not lapse, holds its stock longer and gets its mail at once.
+
+Because an unpaid order holds stock for days, the number of unpaid orders per visitor, e-mail address and customer is limited.
+The shop hides the choice while the bank details are missing; an order that nobody can pay is worse than one choice less.

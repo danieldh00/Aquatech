@@ -9,6 +9,7 @@ use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Settings\Settings;
 use App\Domains\Suppliers\Supplier;
+use App\Domains\Webshop\Orders\WebOrderPaid;
 use App\Domains\Webshop\Orders\WebOrderPlaced;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -58,6 +59,27 @@ final class CustomerOrderSupplyTest extends TestCase
         DB::table('articles')->where('id', $article)->update(['phase_out' => true]);
         app(PrepareSupplierOrders::class)->handle(new WebOrderPlaced($this->webOrder([[$article, 2]])));
         $this->assertSame(0, PurchaseOrder::query()->count());
+    }
+
+    public function test_a_shop_order_by_bank_transfer_waits_for_its_payment(): void
+    {
+        // Melding: TAK-0660.
+        $this->stockUser();
+        $article = $this->article('A-1');
+        $this->link($article, [[$this->supplier('Bosta'), 250]]);
+        $this->supplierDelivers($article);
+        $id = $this->webOrder([[$article, 2]]);
+        DB::table('web_orders')->where('id', $id)->update(['payment_method' => 'online', 'pay_status' => 'open', 'bank_transfer' => true]);
+        app(PrepareSupplierOrders::class)->handle(new WebOrderPlaced($id));
+        $this->assertSame(0, PurchaseOrder::query()->count());
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald']);
+        event(new WebOrderPaid($id));
+        $this->assertSame(1, PurchaseOrder::query()->count());
+
+        // Any other order had its concepts at placing: its payment makes none again.
+        $online = $this->webOrder([[$article, 1]]);
+        app(PrepareSupplierOrders::class)->handle(new WebOrderPaid($online));
+        $this->assertSame(1, PurchaseOrder::query()->count());
     }
 
     public function test_linking_a_supplier_never_ticks_the_flag(): void

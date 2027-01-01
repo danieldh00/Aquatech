@@ -79,6 +79,12 @@ trait OrderApiMapping
         $prepayment = is_array($order['prepayment'] ?? null) ? $order['prepayment'] : null;
         if ($prepayment !== null) {
             $mapped['prepayment'] = ['transfer' => JsValue::text($prepayment['transfer'] ?? null), 'online' => JsValue::truthy($prepayment['online'] ?? null)];
+            if (is_array($prepayment['qr'] ?? null)) {
+                $mapped['prepayment']['qr'] = $prepayment['qr'];
+            }
+        }
+        if (JsValue::truthy($order['bank_transfer'] ?? null)) {
+            $mapped['bankTransfer'] = true;
         }
         $edit = is_array($order['edit'] ?? null) ? $order['edit'] : null;
         if ($withEdit && $edit !== null) {

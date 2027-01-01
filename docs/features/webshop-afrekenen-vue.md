@@ -6,7 +6,8 @@ Page data, access rules, notices and redirects are built in Laravel (`Storefront
 
 End-to-end test of the money flow (TAK-0302): `backend/tests/Feature/Domains/Webshop/CheckoutMollieFlowTest.php` runs cart, Afrekenen as guest, order with server totals and shipping, `betalen/` to Mollie, the webhook to paid and the thank-you page through the real routes and the real Mollie gateway, with only api.mollie.com faked.
 
-Payment choice (ADR 0173, Melding: TAK-0371): on account only for a customer with the permission; otherwise online. No way to pay = a message and no order.
+Payment choice (ADR 0173, Melding: TAK-0371): on account only for a customer with the permission; otherwise online or by bank transfer in advance. No way to pay = a message and no order.
+Bank transfer in advance (Melding: TAK-0660): "Vooraf overmaken per bank" is there for everybody, guests too, also without a payment provider, as soon as the company of the shop has an IBAN and a name on it (`PrepaymentInstructions::transferReady`). Without those the choice is hidden and the screen Betalen tells the administrator. The order page and the confirmation mail show the amount, IBAN, name and order number; the page also draws an EPC QR code for banking apps (`EpcQr`). What happens after that: `webshop-orders.md`.
 VAT number of a private customer: needs the tick "Ik bestel zakelijk, zonder bedenktijd" (Melding: TAK-0370).
 Terms (Melding: TAK-0372): one required tick for the terms, shipping and returns, and the privacy statement; the server checks it and stores the moment and the version of the texts (`shop_terms_versions`). Staff read them on the order ("Voorwaarden bekijken", `GET /api/webshop/orders/{order}/terms`).
 Address (Melding: TAK-0425): the form starts with the address of the customer card when that is a complete Dutch address, and the cart is priced for it.

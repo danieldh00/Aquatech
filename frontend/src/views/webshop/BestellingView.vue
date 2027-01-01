@@ -121,7 +121,7 @@ const lineColumns = [
 
 /** An order that was cancelled, or that waits for its online payment, has no confirmation to send again. */
 const canResend = computed(() => order.value !== null && order.value.email !== '' && order.value.status !== 'geannuleerd'
-  && (order.value.source !== 'webshop' || order.value.payment_method !== 'online' || order.value.pay_status === 'betaald'))
+  && (order.value.source !== 'webshop' || order.value.bank_transfer || order.value.payment_method !== 'online' || order.value.pay_status === 'betaald'))
 
 const refundColumns = [
   { key: 'created', label: 'Datum' },
@@ -553,7 +553,7 @@ async function confirmRefund(): Promise<void> {
         </p>
         <p>{{ paymentLabel(order) }}</p>
         <OrderPrepayment
-          v-if="detail?.prepayment && order.source !== 'webshop'"
+          v-if="detail?.prepayment"
           :key="order.id"
           :order-id="order.id"
           :prepayment="detail.prepayment"

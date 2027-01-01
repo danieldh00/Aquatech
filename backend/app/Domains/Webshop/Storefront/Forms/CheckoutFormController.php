@@ -17,6 +17,7 @@ use App\Domains\Webshop\Http\Orders\PlaceOrderRequest;
 use App\Domains\Webshop\Orders\OrderPlacer;
 use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\ProfilePageController;
@@ -68,6 +69,9 @@ final class CheckoutFormController
     /** The answer to too many unpaid guest orders. */
     private const string OPEN_ORDERS = 'Je hebt nog bestellingen openstaan die niet betaald zijn. Reken die eerst af (via de bestelpagina of de link in je mail) of probeer het later opnieuw.';
 
+    /** A guest never orders on account. */
+    private const string GUEST_UP_FRONT = 'Een bestelling als gast betaal je vooraf.';
+
     /** The total on the page no longer fits the input. */
     private const string TOTAL_CHANGED = 'Het totaal is bijgewerkt voor je invoer. Controleer het bedrag en plaats je bestelling opnieuw.';
 
@@ -77,8 +81,10 @@ final class CheckoutFormController
     /** The texts of the refusals of OrderPlacer, as the storefront showed them (api-web-orders.js REFUSALS). */
     private const array REFUSALS = [
         'customer_not_found' => 'Je account kon niet worden gevonden. Log opnieuw in en probeer het nog eens.',
-        'guest_online_only' => 'Een bestelling als gast betaal je direct online.',
+        'guest_online_only' => self::GUEST_UP_FRONT,
         'payment_unavailable' => 'Online betalen is nu niet mogelijk. Kies een andere betaalwijze of probeer het later opnieuw.',
+        'transfer_unavailable' => 'Vooraf overmaken per bank is nu niet mogelijk. Kies een andere betaalwijze of neem contact met ons op.',
+        'open_transfers' => self::OPEN_ORDERS,
         'business_vat_invalid' => 'Dit btw-nummer is volgens VIES (de btw-database van de EU) niet geldig. Controleer het nummer, of laat het veld leeg en bestel als particulier.',
         'pickup_is_free' => 'Afhalen is gratis; vernieuw de pagina en probeer het opnieuw.',
         'guest_limit' => self::TOO_MANY_ORDERS,
@@ -235,8 +241,8 @@ final class CheckoutFormController
         if (! in_array($payment, $options, true)) {
             return $this->again($request, $who, $fields, 'Kies hoe je wilt betalen.', 400);
         }
-        if ($who['guest'] && $payment !== 'online') {
-            return $this->again($request, $who, $fields, 'Een bestelling als gast betaal je direct online.', 400);
+        if ($who['guest'] && $payment === 'rekening') {
+            return $this->again($request, $who, $fields, self::GUEST_UP_FRONT, 400);
         }
         $cart = CheckoutPage::cart($request, $who, $method === 'ophalen' ? null : ['country' => $country, 'postcode' => CheckoutPage::destination($placed)['postcode']]);
         if ($cart['lines'] === [] || (! $cart['ok'] && ! self::isReplay($who, $fields)) || in_array(true, array_column($cart['lines'], 'pack_problem'), true)) {
@@ -321,14 +327,14 @@ final class CheckoutFormController
 
     /**
      * The answer after placing: the cart is emptied, a guest's browser remembers the order, and the visitor goes to the
-     * payment (online) or the thank-you page.
+     * payment (online) or the thank-you page (on account, or by bank transfer with the bank details).
      *
      * @param  Who  $who
      */
     private function placed(Request $request, array $who, WebOrder $order, ?string $guestToken, bool $replayed): Response
     {
         $id = (string) $order->id;
-        $response = ProfilePageController::relative($order->payment_method === WebOrder::ONLINE ? "../bestelling/{$id}/?bedankt=1&betalen=1" : "../bestelling/{$id}/?bedankt=1", 303);
+        $response = ProfilePageController::relative($order->payment_method === WebOrder::ONLINE && ! $order->bank_transfer ? "../bestelling/{$id}/?bedankt=1&betalen=1" : "../bestelling/{$id}/?bedankt=1", 303);
         $response->headers->set('Set-Cookie', ShopCart::header($request, []), false);
         // Also for an account without a customer card: its order belongs to no customer, so only the token opens it.
         if ($guestToken !== null && $guestToken !== '') {
@@ -378,11 +384,14 @@ final class CheckoutFormController
             'shipping_method' => $method,
             'shipping_excl_cents' => $method === 'ophalen' ? 0 : (int) round($totals['shipping']['price_excl'] * 100),
             'shipping_vat_cents' => $method === 'ophalen' ? 0 : (int) round(($totals['shipping']['price'] - $totals['shipping']['price_excl']) * 100),
-            'payment_method' => $payment === 'online' ? WebOrder::ONLINE : WebOrder::ON_ACCOUNT,
+            'payment_method' => $payment === 'rekening' ? WebOrder::ON_ACCOUNT : WebOrder::ONLINE,
             'note' => $values['note'] === '' ? null : $values['note'],
             'lines' => $lines,
             'eta' => ['text' => mb_substr($option['lead_text'], 0, 40), 'min' => $option['lead']['min'] ?? null, 'max' => $option['lead']['max'] ?? null, 'day_type' => $option['lead'] === null ? null : ShippingSettings::DAY_TYPE],
         ];
+        if ($payment === CheckoutPage::TRANSFER) {
+            $input['bank_transfer'] = true;
+        }
         if ($proofEmail !== null) {
             $input['dropship_proof_email'] = $proofEmail;
         }
@@ -494,20 +503,21 @@ final class CheckoutFormController
         if ($ids === []) {
             return null;
         }
-        $open = WebOrder::query()->whereIn('id', $ids)->whereNull('customer_id')->where('status', WebOrder::NEW)->where('pay_status', WebOrder::PAY_OPEN)->count();
+        $open = WebOrder::holdingUnpaid(WebOrder::query()->whereIn('id', $ids)->whereNull('customer_id'))->count();
 
         return $open >= self::GUEST_OPEN_PER_VISITOR ? self::OPEN_ORDERS : null;
     }
 
     /**
-     * Remembers that this visitor placed a guest order (for the ceiling on unpaid guest orders per visitor), a day long.
+     * Remembers that this visitor placed a guest order (for the ceiling on unpaid guest orders per visitor), as
+     * long as an order by bank transfer can hold its stock.
      */
     private static function rememberGuestOrder(Request $request, string $orderId): void
     {
         $key = self::guestOrdersKey($request);
         $known = Cache::get($key);
         $ids = is_array($known) ? array_values(array_filter($known, 'is_string')) : [];
-        Cache::put($key, array_slice([...$ids, $orderId], -20), now()->addDay());
+        Cache::put($key, array_slice([...$ids, $orderId], -20), now()->addDays(PaymentOptions::MAX_ACCOUNT_HOLD_DAYS));
     }
 
     /** The cache key of the guest orders of this visitor. */

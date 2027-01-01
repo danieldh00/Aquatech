@@ -4,11 +4,13 @@ namespace App\Domains\Dashboard;
 
 use App\Domains\Invoices\OpenAmount;
 use App\Domains\Quotes\DocumentKind;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Report\SalesReport;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderCosting;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -138,10 +140,16 @@ final class KpiValues
         return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => self::count($row?->unplanned).' nog niet ingepland'];
     }
 
-    /** @return array{value: int, unit: string, detail: string} */
+    /**
+     * A shop order that waits for its bank transfer cannot be shipped yet and is no turnover yet, here and in webRevenue:
+     * anybody can place one and it does not lapse by itself (Melding: TAK-0660).
+     *
+     * @return array{value: int, unit: string, detail: string}
+     */
     private function newWebOrders(bool $amounts): array
     {
         $row = DB::table('web_orders')->where('tenant_id', $this->tenancy->id())->where('status', 'nieuw')
+            ->whereNot(static fn (Builder $query) => WebOrder::awaitingPayment($query)->where('bank_transfer', true))
             ->selectRaw('count(*) as count, coalesce(sum(total_incl_cents), 0) as amount')->first();
 
         return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => $amounts ? self::euros($row?->amount).' incl. btw' : 'nog te verzenden'];
@@ -152,6 +160,7 @@ final class KpiValues
     {
         $row = DB::table('web_orders')->where('tenant_id', $this->tenancy->id())->where('status', '<>', 'geannuleerd')
             ->where('created_at', '>=', $from)->where('created_at', '<', $to)
+            ->whereNot(static fn (Builder $query) => WebOrder::awaitingPayment($query)->where('bank_transfer', true))
             ->selectRaw('count(*) as count, coalesce(sum(total_incl_cents), 0) as amount')->first();
 
         return ['value' => self::cents($row?->amount), 'unit' => 'cents', 'detail' => 'incl. btw, '.self::count($row?->count).' '.self::plural($row?->count, 'bestelling', 'bestellingen').' ('.$label.')'];

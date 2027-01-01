@@ -73,8 +73,8 @@ final class OpenTasks
             $amounts = $user->hasRight('gegevens.projectbedragen');
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => LocalDay::label(Cells::text($row, 'created_at')).($amounts ? ' · € '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.') : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
-            // Phone and mail orders that are paid in advance; an unpaid order of the shop lapses by itself (Melding: TAK-0544).
-            $tasks[] = $this->task('wacht-op-betaling', 'Verkooporders die wachten op betaling', WebOrder::awaitingPayment($this->base('web_orders'))->whereNull('archived_at')->where('source', '!=', WebOrder::SOURCE_SHOP), '/bestellingen?betaling=wacht', ['id', 'number', 'name', 'created_at'],
+            // Orders that are paid in advance by bank; an unpaid online order of the shop lapses by itself (Melding: TAK-0544).
+            $tasks[] = $this->task('wacht-op-betaling', 'Verkooporders die wachten op betaling', WebOrder::prepaidSales(WebOrder::awaitingPayment($this->base('web_orders')))->whereNull('archived_at'), '/bestellingen?betaling=wacht', ['id', 'number', 'name', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Besteld op '.LocalDay::label(Cells::text($row, 'created_at')), 'route' => '/bestellingen/'.Cells::text($row, 'id')], 'created_at');
         }
         if ($user->hasRight('verkooporders.terugbetalen') && $this->modules->isOn('webshop')) {

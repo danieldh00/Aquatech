@@ -291,7 +291,7 @@ final class NativeShopPages
         // A business customer gets the project lists and, from the minimum amount, the quote request (on the API).
         $businessCustomer = $customer !== null && $buyer->isBusiness();
         $model = CartPageModel::of($priced, app(ShippingSettings::class)->config(), ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
-            'paymentOptions' => $customer === null ? (CheckoutPage::onlineAvailable() ? ['online'] : []) : CheckoutPage::paymentOptions($customer['id'], $priced['cart']['totals']['incl_cents']),
+            'paymentOptions' => CheckoutPage::paymentOptions($customer['id'] ?? null, $priced['cart']['totals']['incl_cents']),
             'quoteRequest' => $businessCustomer && $priced['quote_request'],
             'projectList' => $businessCustomer,
             'continuePath' => CartPageModel::lastListPath(ShopVisitor::cookie($request, 'aquatech_laatste_lijst')),

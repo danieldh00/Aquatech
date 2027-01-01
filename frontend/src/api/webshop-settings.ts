@@ -148,13 +148,13 @@ export function parseTiersText(text: string): { bound: number; cents: number }[]
   return tiers
 }
 
-const paymentSchema = z.object({ payment: z.object({ online: z.boolean(), hold_hours: z.number(), payment_reminder: z.boolean(), account_hold_days: z.number() }) })
+const paymentSchema = z.object({ payment: z.object({ online: z.boolean(), hold_hours: z.number(), payment_reminder: z.boolean(), account_hold_days: z.number() }), transfer_ready: z.optional(z.boolean()) })
 
 export type PaymentOptions = z.infer<typeof paymentSchema>['payment']
 
 /** How customers may pay in the shop (Beheer > Koppelingen > Betalen (Mollie)): `/api/webshop/payment`. */
-export async function fetchPaymentOptions(client: ApiClient = api): Promise<PaymentOptions> {
-  return (await client.request('/api/webshop/payment', { schema: paymentSchema })).payment
+export function fetchPaymentOptions(client: ApiClient = api): Promise<z.infer<typeof paymentSchema>> {
+  return client.request('/api/webshop/payment', { schema: paymentSchema })
 }
 
 export async function savePaymentOptions(options: PaymentOptions, client: ApiClient = api): Promise<PaymentOptions> {

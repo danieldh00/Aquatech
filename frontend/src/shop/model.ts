@@ -769,7 +769,7 @@ export interface OrderContent {
   payment:
     | { state: 'paid'; paidOn: string; method: string }
     | { state: 'closed'; cancelled: boolean }
-    | { state: 'open' | 'failed'; error: string; prepay?: { amount_cents: number; transfer: string; online: boolean } }
+    | { state: 'open' | 'failed'; error: string; prepay?: { transfer: string; online: boolean; qr?: { size: number; path: string } } }
     | null
   statusLabel: string
   invoice: string

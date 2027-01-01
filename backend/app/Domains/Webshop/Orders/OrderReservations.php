@@ -40,6 +40,15 @@ final class OrderReservations
     }
 
     /**
+     * The same for an order by bank transfer that a customer placed in the shop. Anybody can place one, so its hold always
+     * ends, also when orders on account keep their stock until they are shipped (Melding: TAK-0660).
+     */
+    public function transferHoldUntil(): CarbonImmutable
+    {
+        return $this->accountHoldUntil() ?? CarbonImmutable::now()->addDays(PaymentOptions::DEFAULT_ACCOUNT_HOLD_DAYS);
+    }
+
+    /**
      * Frees the stock of orders whose hold has passed. An online order with a payment still running keeps it.
      *
      * @return int the number of orders freed
@@ -78,7 +87,7 @@ final class OrderReservations
     public function holdForPayment(WebOrder $order): void
     {
         DB::transaction(function () use ($order): void {
-            $current = WebOrder::query()->whereKey($order->id)->lockForUpdate()->first(['id', 'status', 'created_at', 'reservation_released_at', 'pay_status', 'payment_method', 'source', 'stock_hold_until']);
+            $current = WebOrder::query()->whereKey($order->id)->lockForUpdate()->first(['id', 'status', 'created_at', 'reservation_released_at', 'pay_status', 'payment_method', 'source', 'bank_transfer', 'stock_hold_until']);
             if ($current === null || $current->status !== WebOrder::NEW) {
                 return;
             }

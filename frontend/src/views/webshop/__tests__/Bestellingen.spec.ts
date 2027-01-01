@@ -249,6 +249,16 @@ describe('Bestellingen', () => {
     expect(await show(false)).toBe(false)
   })
 
+  // Melding: TAK-0660.
+  it('offers "Betaling ontvangen" on a shop order by bank transfer', async () => {
+    stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: { ...order, source: 'webshop', payment_method: 'online', pay_status: 'open', bank_transfer: true }, payments: [], prepayment: { due_cents: 2420, covered: false, registered_by: null } }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Betaling ontvangen')).toBe(true)
+  })
+
   it('counts a credited invoice no longer as open once the order is cancelled (Melding: TAK-0449)', async () => {
     await signIn()
     const addition = { id: '0193a1c2-7d4e-7f00-8a00-0000000000e1', number: 'F2026-0002', status: 'definitief', status_label: 'Openstaand', total_cents: 1325, credited_at: null }

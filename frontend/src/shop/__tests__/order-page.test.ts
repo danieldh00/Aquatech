@@ -40,7 +40,9 @@ describe('Checkout page in Vue equals the old page', () => {
   it.each(Object.entries(checkouts))('%s', async (_name, scenario) => {
     // An invalid order key is replaced by a fresh random one on both pages: compare without its value.
     const withoutKey = (html: string): string => html.replace(/name="orderKey" value="[^"]*"/, 'name="orderKey" value=""')
-    expect(normalizeDocument(withoutKey(await newDocument(checkoutModelOf(scenario))))).toBe(normalizeDocument(withoutKey(oldCheckout(scenario))))
+    // A guest may also pay by bank transfer (Melding: TAK-0660), so the text of the old page no longer holds.
+    const upFront = (html: string): string => html.replace('betaalt direct online', 'betaalt vooraf').replace('betaal je direct online', 'betaal je vooraf')
+    expect(normalizeDocument(withoutKey(await newDocument(checkoutModelOf(scenario))))).toBe(normalizeDocument(upFront(withoutKey(oldCheckout(scenario)))))
   })
 })
 
@@ -149,11 +151,25 @@ describe('Checkout and order page behaviour', () => {
   it('tells how to pay a prepaid order by bank and only offers paying online when that is possible', async () => {
     const model = structuredClone(orderModelOf(orderPages['thanks, online waiting with auto pay'] as OrderScenario))
     if (model.page.kind !== 'order') throw new Error('no order')
-    model.page.payment = { state: 'open', error: '', prepay: { amount_cents: 12100, transfer: 'Maak het bedrag over.', online: false } }
+    model.page.payment = { state: 'open', error: '', prepay: { transfer: 'Maak het bedrag over.', online: false } }
     const html = await newDocument(model)
     expect(html).toContain('Maak het bedrag over.')
     expect(html).not.toContain('Nu betalen')
-    model.page.payment = { state: 'open', error: '', prepay: { amount_cents: 12100, transfer: '', online: true } }
+    expect(html).not.toContain('<svg viewBox="-4')
+    model.page.payment = { state: 'open', error: '', prepay: { transfer: 'Maak het bedrag over.', online: false, qr: { size: 2, path: 'M0 0h1v1h-1z' } } }
+    expect(await newDocument(model)).toContain('<svg viewBox="-4 -4 10 10" role="img" aria-label="QR-code met de betaalgegevens"')
+    model.page.payment = { state: 'open', error: '', prepay: { transfer: '', online: true } }
     expect(await newDocument(model)).toContain('Nu betalen')
+  })
+
+  it('offers a bank transfer, alone or next to online payment', async () => {
+    const model = structuredClone(checkoutModelOf(checkouts['guest checkout'] as CheckoutScenario))
+    if (model.page.kind !== 'checkout') throw new Error('no checkout')
+    model.page.payment = { options: ['overboeking'], selected: 'overboeking' }
+    const alone = await newDocument(model)
+    expect(alone).toContain('<input type="hidden" name="paymentMethod" value="overboeking">')
+    expect(alone).toContain('Vooraf overmaken per bank')
+    model.page.payment = { options: ['online', 'overboeking'], selected: 'online' }
+    expect(await newDocument(model)).toContain('<input type="radio" name="paymentMethod" value="overboeking"')
   })
 })
