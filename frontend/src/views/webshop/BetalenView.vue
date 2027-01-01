@@ -159,8 +159,8 @@ async function submit(): Promise<void> {
           </UiField>
           <UiField
             v-slot="{ id, describedBy }"
-            label="Voorraad reserveren bij bestelling op rekening of per bank (dagen)"
-            hint="Daarna komt de voorraad vrij; de bestelling blijft staan. 0 = tot verzenden of annuleren (0 tot 90). Een onbetaalde online bestelling houdt de voorraad 30 minuten vast, tot de klant naar de betaalpagina gaat."
+            label="Voorraad vast zonder betaling (dagen)"
+            hint="Voor bestellingen op rekening en vooraf per bank. Daarna komt de voorraad vrij; de bestelling blijft staan. 0 = tot verzenden of annuleren (0 tot 90); een webshopklant die per bank betaalt, krijgt dan 14 dagen. Een onbetaalde online bestelling houdt de voorraad 30 minuten vast, tot de klant naar de betaalpagina gaat."
           >
             <UiInput
               :id="id"

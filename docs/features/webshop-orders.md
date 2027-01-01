@@ -23,9 +23,11 @@ A sales order that is paid in advance by bank gets one reminder with the bank de
 
 ## Shop orders by bank transfer (Melding: TAK-0660, ADR 0173)
 - `payment_method` stays `online`; `web_orders.bank_transfer` marks the order. `WebOrder::isPrepaidSale()` (and the scope `prepaidSales`) is the one place that says which orders wait for a bank payment: orders of the office and these. They share everything: picking is refused until "Betaling ontvangen", that click makes the paid invoice, the reminder goes after seven days and the order never lapses by itself.
-- The stock is held as long as for an order on account (`account_hold_days`, default 14 days).
+- The stock is held as long as for an order on account (`account_hold_days`, default 14 days). With 0 (until shipped) it still ends after 14 days, because anybody can place such an order.
 - Concept purchase orders for articles the supplier delivers are made at "Betaling ontvangen", not at placing (`PrepareSupplierOrders`). An employee can still make them earlier with "Leveranciersbestelling klaarzetten".
-- Limits on unpaid orders: 2 per e-mail address and 3 per visitor for guests, 10 per customer.
+- Limits on unpaid orders: 2 per e-mail address and 3 per visitor for guests, 10 per customer (`WebOrder::holdingUnpaid`). An order counts until its stock is free again.
+- The note of a guest is not in the mail before the payment: a guest can type any address.
+- An unpaid order that moves to a work order is billed there and never gets "Betaling ontvangen": make its purchase orders with the button.
 
 ## Orders at the office (Melding: TAK-0544)
 - The list filters on period (`from`, `to`: local days in Amsterdam) and on `payment=waiting`: prepaid orders of every source with status Nieuw that are not paid (`WebOrder::awaitingPayment`). Each row has `waiting_days`. The Excel export takes the same filters. The screen opens filtered with `/bestellingen?betaling=wacht`; the dashboard task "Verkooporders die wachten op betaling" links there and counts only orders entered by staff or made from a quote, and shop orders by bank transfer, because an unpaid online shop order lapses by itself.

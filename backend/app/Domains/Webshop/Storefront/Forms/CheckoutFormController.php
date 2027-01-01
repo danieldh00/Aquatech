@@ -502,7 +502,7 @@ final class CheckoutFormController
         if ($ids === []) {
             return null;
         }
-        $open = WebOrder::query()->whereIn('id', $ids)->whereNull('customer_id')->where('status', WebOrder::NEW)->where('pay_status', WebOrder::PAY_OPEN)->count();
+        $open = WebOrder::holdingUnpaid(WebOrder::query()->whereIn('id', $ids)->whereNull('customer_id'))->count();
 
         return $open >= self::GUEST_OPEN_PER_VISITOR ? self::OPEN_ORDERS : null;
     }

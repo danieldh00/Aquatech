@@ -210,7 +210,7 @@ final class OrderPlacer
                 // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
                 'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
                 'stock_hold_until' => match (true) {
-                    $transfer => $this->reservations->accountHoldUntil(),
+                    $transfer => $this->reservations->transferHoldUntil(),
                     $method === WebOrder::ONLINE => now()->addMinutes(OrderReservations::PAY_HOLD_MINUTES),
                     default => null,
                 },
@@ -357,7 +357,7 @@ final class OrderPlacer
         if ((clone $guestOrders)->where('created_at', '>', now()->subHour())->count() >= self::GUEST_PER_HOUR) {
             throw new OrderRefused(429, 'guest_limit');
         }
-        $open = (clone $guestOrders)->where('status', WebOrder::NEW)->where('pay_status', WebOrder::PAY_OPEN)->count();
+        $open = WebOrder::holdingUnpaid(clone $guestOrders)->count();
         if ($open >= self::GUEST_OPEN) {
             throw new OrderRefused(409, 'guest_open_orders');
         }
@@ -371,7 +371,7 @@ final class OrderPlacer
     private function guardTransfers(string $customerId): void
     {
         DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:transfers:'.$this->tenancy->id().':'.$customerId]);
-        if (WebOrder::awaitingPayment(WebOrder::query())->where('customer_id', $customerId)->where('bank_transfer', true)->count() >= self::TRANSFERS_OPEN) {
+        if (WebOrder::holdingUnpaid(WebOrder::query())->where('customer_id', $customerId)->where('bank_transfer', true)->count() >= self::TRANSFERS_OPEN) {
             throw new OrderRefused(409, 'open_transfers');
         }
     }

@@ -202,6 +202,11 @@ final class BankTransferCheckoutTest extends TestCase
         $this->order(['email' => 'c@example.nl'])->assertStatus(429);
         $this->assertSame(3, WebOrder::query()->count());
 
+        // A failed online payment does not take the order out of the count: it still holds its stock.
+        WebOrder::query()->update(['pay_status' => WebOrder::PAY_FAILED]);
+        $this->order(['email' => 'c@example.nl'])->assertStatus(429);
+        $this->assertSame(2, WebOrder::holdingUnpaid(WebOrder::query()->where('email', 'a@example.nl'))->count());
+
         // A customer with an account: a ceiling too.
         $user = User::factory()->withRole('klant')->create();
         $customer = $this->customer('particulier', ['user_id' => $user->id, 'on_account_allowed' => false]);
@@ -212,5 +217,24 @@ final class BankTransferCheckoutTest extends TestCase
             $copy->forceFill(['customer_id' => $customer->id, 'number' => 'WEB-T-'.$number, 'created_at' => now()->subDay()])->save();
         }
         $this->order(['guest' => ''], [$session])->assertStatus(409)->assertSee('Je hebt nog bestellingen openstaan die niet betaald zijn.');
+
+        // Once their stock is free again they no longer count.
+        $this->travel(15)->days();
+        app(OrderReservations::class)->release();
+        $this->assertSame(0, WebOrder::holdingUnpaid(WebOrder::query()->whereNull('customer_id'))->count());
+        $this->order(['email' => 'a@example.nl'])->assertStatus(303);
+    }
+
+    public function test_an_anonymous_order_never_holds_stock_for_good_and_mails_no_free_text(): void
+    {
+        // 0 days = an order on account keeps its stock until it is shipped. That is not for an order anybody can place.
+        app(Settings::class)->set('shopPaymentOptions', ['account_hold_days' => 0]);
+        $this->assertNull(app(OrderReservations::class)->accountHoldUntil());
+        $this->order(['note' => 'Lees dit eens'])->assertStatus(303);
+        $order = WebOrder::query()->sole();
+        $this->assertSame('Lees dit eens', $order->note);
+        $this->assertTrue($order->stock_hold_until?->isSameDay(now()->addDays(14)));
+        Mail::assertQueued(OrderConfirmationMail::class, static fn (OrderConfirmationMail $mail): bool => str_contains(implode("\n", $mail->paragraphs), $order->number)
+            && ! str_contains(implode("\n", $mail->paragraphs), 'Lees dit eens'));
     }
 }

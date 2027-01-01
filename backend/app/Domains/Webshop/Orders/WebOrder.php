@@ -194,6 +194,20 @@ final class WebOrder extends Model
         return $query;
     }
 
+    /**
+     * Narrows a query to the unpaid orders that hold stock without a deal on credit, for the limits at checkout (Melding:
+     * TAK-0660). An order by bank transfer counts until its stock is free again, also after a failed online payment.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public static function holdingUnpaid(Builder $query): Builder
+    {
+        return self::awaitingPayment($query)->where(static fn (Builder $either) => $either
+            ->where(static fn (Builder $online) => $online->where('bank_transfer', false)->where('pay_status', self::PAY_OPEN))
+            ->orWhere(static fn (Builder $transfer) => $transfer->where('bank_transfer', true)->whereNull('reservation_released_at')));
+    }
+
     /** For how many local days the order waits for its payment, or null when it waits for none. */
     public function waitingDays(): ?int
     {

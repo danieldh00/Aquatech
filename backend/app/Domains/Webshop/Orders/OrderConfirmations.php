@@ -200,7 +200,8 @@ final class OrderConfirmations
             'shipping' => ['method' => $order->shipping_method, 'label' => $label, 'excl_cents' => $order->shipping_excl_cents, 'incl_cents' => $order->shipping_excl_cents + $order->shipping_vat_cents],
             'address' => self::place($address),
             'billing_address' => $order->billing_address !== null ? self::place($order->billing_address) : null,
-            'note' => $order->note,
+            // A guest types any address: without a payment their own text is not mailed there (Melding: TAK-0660).
+            'note' => $order->customer_id === null && $order->source === WebOrder::SOURCE_SHOP && ! $paid ? '' : $order->note,
             'link' => $order->customer_id === null ? $this->pageLink($order) : null,
             'eta' => $order->eta,
             'supplier_delivers' => app(PurchasePrices::class)->supplierDeliversAmong(array_values(array_filter(array_map(static fn (WebOrderLine $line): ?string => $line->article_id, $lines), is_string(...)))) !== [],

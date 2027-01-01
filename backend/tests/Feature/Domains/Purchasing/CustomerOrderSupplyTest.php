@@ -73,7 +73,7 @@ final class CustomerOrderSupplyTest extends TestCase
         app(PrepareSupplierOrders::class)->handle(new WebOrderPlaced($id));
         $this->assertSame(0, PurchaseOrder::query()->count());
         DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald']);
-        app(PrepareSupplierOrders::class)->handle(new WebOrderPaid($id));
+        event(new WebOrderPaid($id));
         $this->assertSame(1, PurchaseOrder::query()->count());
 
         // Any other order had its concepts at placing: its payment makes none again.

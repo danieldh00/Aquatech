@@ -35,6 +35,8 @@ final class PlaceOrderRequest extends FormRequest
             'shipping_method' => ['required', 'string', Rule::in(WebOrder::SHIPPING_METHODS)],
             'shipping_excl_cents' => ['required', 'integer', 'min:0', 'max:100000'],
             'payment_method' => ['required', 'string', Rule::in(WebOrder::PAYMENT_METHODS)],
+            // Paid in advance by bank transfer; only with payment method online (Melding: TAK-0660).
+            'bank_transfer' => ['sometimes', 'boolean'],
             'note' => ['sometimes', 'nullable', 'string', 'max:1000'],
             // The shop asks to shift the VAT to the buyer; the API decides (ADR 0092).
             'vat_shift' => ['sometimes', 'boolean'],
