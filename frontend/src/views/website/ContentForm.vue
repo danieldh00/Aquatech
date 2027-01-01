@@ -25,6 +25,7 @@ import { bodyOf, sectionsOf, slugFrom, startOf } from './content-form'
 import ImageChoice from './ImageChoice.vue'
 import PhotoList from './PhotoList.vue'
 import RichField from './RichField.vue'
+import SeoCard from './SeoCard.vue'
 import { siteText } from './site-text'
 
 /** One page, service, project, step or review of the website; the server says which fields it has. `id` null = a new one. */
@@ -263,6 +264,14 @@ onMounted(async () => {
         v-model="photos"
         :texts="form.photo_texts"
         @fail="fail"
+      />
+      <SeoCard
+        v-if="form.seo && form.id"
+        :id="form.id"
+        :key="form.version ?? ''"
+        :kind="part"
+        :seo="form.seo"
+        @fill="(field, text) => { values[field] = text }"
       />
       <div>
         <UiButton

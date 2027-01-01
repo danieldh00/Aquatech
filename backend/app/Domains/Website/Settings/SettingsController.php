@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Domains\Website\Settings;
+
+use App\Domains\Archive\ConfirmIdentity;
+use App\Domains\Audit\AuditLog;
+use App\Domains\Mail\MailAccount;
+use App\Domains\Settings\Spam\CaptchaSettings;
+use App\Domains\Settings\Spam\CaptchaVerifier;
+use App\Domains\Website\Admin\Field;
+use App\Domains\Website\Builder\BuilderRefused;
+use App\Domains\Website\Forms\RecipientsChangedMail;
+use App\Domains\Website\Forms\Turnstile;
+use App\Domains\Website\Transfer\WebsiteImport;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
+
+/** The tab Instellingen of the website: the contact form, the company in the footer, measuring, and Turnstile. */
+final readonly class SettingsController
+{
+    public function __construct(private WebsiteSettings $settings, private SettingsForms $forms, private Turnstile $turnstile, private MailAccount $account, private AuditLog $audit) {}
+
+    /** GET /api/website/settings */
+    public function index(): JsonResponse
+    {
+        return new JsonResponse([
+            ...array_combine(SettingsForms::PARTS, array_map($this->part(...), SettingsForms::PARTS)),
+            'turnstile' => $this->turnstile(),
+            // Without it the aanvragen only show in the Hub.
+            'can_mail' => $this->account->source() !== 'none',
+        ]);
+    }
+
+    /** PUT /api/website/settings/{part} */
+    public function update(SaveSettingsRequest $request, string $part): JsonResponse
+    {
+        WebsiteImport::mustBeDone();
+        if ($request->string('version')->toString() !== $this->part($part)['version']) {
+            throw new BuilderRefused('changed_elsewhere', 'Iemand anders heeft dit intussen aangepast. Laad het opnieuw en voer je wijziging nog een keer in.', 409);
+        }
+        $values = $request->values();
+        $user = self::user($request);
+        $old = $this->settings->recipients();
+        $new = $part === SettingsForms::CONTACT ? WebsiteSettings::addresses($values[WebsiteSettings::RECIPIENTS] ?? '') : $old;
+        $moved = array_diff($old, $new) !== [] || array_diff($new, $old) !== [];
+        // An open session is not enough to take over the aanvragen of visitors, and who got them until now hears about it.
+        if ($moved) {
+            ConfirmIdentity::check($user, $request->string('password')->toString(), $request->string('code')->toString());
+        }
+        $this->settings->save($values);
+        $this->audit->record('website.settings_changed', $user->id, ['part' => $part, 'recipients_changed' => $moved]);
+        if ($moved && $old !== [] && $this->account->source() !== 'none') {
+            Mail::to($old)->queue(new RecipientsChangedMail($user->name, $new));
+        }
+
+        return new JsonResponse($this->part($part));
+    }
+
+    /** PUT /api/website/settings/turnstile: only a secret that Cloudflare knows. The site key proves itself with the first visitor, see Turnstile. */
+    public function saveTurnstile(SaveTurnstileRequest $request, CaptchaVerifier $cloudflare): JsonResponse
+    {
+        WebsiteImport::mustBeDone();
+        $secret = $request->string('secret')->toString();
+        match ($cloudflare->checkSecret(CaptchaSettings::TURNSTILE, $secret)) {
+            'ok' => null,
+            'invalid' => throw ValidationException::withMessages(['secret' => 'Cloudflare kent deze geheime sleutel niet. Kopieer hem opnieuw.']),
+            default => throw ValidationException::withMessages(['secret' => 'Cloudflare geeft nu geen antwoord. Probeer het over een minuut opnieuw.']),
+        };
+        $this->turnstile->save($request->string('key')->toString(), $secret);
+        $this->audit->record('website.settings_changed', self::user($request)->id, ['part' => 'turnstile', 'on' => true]);
+
+        return new JsonResponse($this->turnstile());
+    }
+
+    /** DELETE /api/website/settings/turnstile */
+    public function removeTurnstile(Request $request): JsonResponse
+    {
+        WebsiteImport::mustBeDone();
+        $this->turnstile->save('', '');
+        $this->audit->record('website.settings_changed', self::user($request)->id, ['part' => 'turnstile', 'on' => false]);
+
+        return new JsonResponse($this->turnstile());
+    }
+
+    /** @return array{fields: list<array<string, mixed>>, values: array<string, string>, version: string} */
+    private function part(string $part): array
+    {
+        $fields = $this->forms->fields($part);
+        $values = [];
+        foreach ($fields as $field) {
+            $values[$field->name] = $this->settings->get($field->name);
+        }
+
+        return [
+            'fields' => array_map(static fn (Field $field): array => $field->toArray(false), $fields),
+            'values' => $values,
+            // Goes back with a save, so that nobody undoes what somebody else just changed.
+            'version' => hash('sha256', json_encode($values, JSON_THROW_ON_ERROR)),
+        ];
+    }
+
+    /** @return array{site_key: string, unproven: bool, problem: string|null, hosts: array<array-key, mixed>} The site key is on every page of the website, so it is no secret. */
+    private function turnstile(): array
+    {
+        return [
+            'site_key' => $this->turnstile->siteKey(),
+            'unproven' => $this->turnstile->isUnproven(),
+            'problem' => $this->turnstile->problem(),
+            'hosts' => config()->array('website.real_hosts'),
+        ];
+    }
+
+    private static function user(Request $request): User
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $user;
+    }
+}

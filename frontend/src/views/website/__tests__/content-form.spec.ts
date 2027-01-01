@@ -10,7 +10,7 @@ const form: ContentForm = {
   id: 'p1', name: 'Over ons', singular: 'Pagina', address: '/over-ons', site: null, can_delete: false, version: 'v1', builder: null,
   fields: [field('name', '', true), field('title'), field('text', 'Teksten'), field('title_2')],
   values: { name: 'about', title: 'Over ons', text: null, title_2: '' },
-  photo_texts: true,
+  photo_texts: true, seo: null,
   photos: [{ id: 'f1', image: 'images/a.jpg', text: '<p>Foto</p>' }],
 }
 

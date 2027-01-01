@@ -3,6 +3,7 @@
 namespace App\Domains\Website\Settings;
 
 use App\Domains\Website\Pages\PageCache;
+use App\Domains\Website\Transfer\WebsiteImport;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,9 @@ final class WebsiteSettings
     public const string TURNSTILE_KEY = 'turnstile_key';
 
     public const string TURNSTILE_SECRET = 'turnstile_secret';
+
+    /** '1' as long as no visitor passed with these keys: they can still be of two widgets, see App\Domains\Website\Forms\Turnstile. */
+    public const string TURNSTILE_UNPROVEN = 'turnstile_unproven';
 
     public const string TENANT_ID = 'graph_tenant_id';
 
@@ -157,6 +161,7 @@ final class WebsiteSettings
     {
         // All or nothing: half a connection does not mail.
         DB::transaction(static function () use ($values): void {
+            WebsiteImport::lock();
             foreach ($values as $name => $value) {
                 $isSecret = in_array($name, self::SECRETS, true) && $value !== '';
                 WebsiteSetting::query()->updateOrCreate(['name' => $name], ['value' => $isSecret ? Crypt::encryptString($value) : $value, 'secret' => in_array($name, self::SECRETS, true)]);

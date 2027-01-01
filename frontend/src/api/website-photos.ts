@@ -28,8 +28,9 @@ const photoSchema = z.object({
 })
 export type SitePhoto = z.infer<typeof photoSchema>
 
-export async function fetchPhotos(client: ApiClient = api): Promise<SitePhoto[]> {
-  return (await client.request(`${BASE}/photos`, { schema: z.object({ photos: z.array(photoSchema) }) })).photos
+/** `ai`: whether AI can write an alt text. */
+export function fetchPhotos(client: ApiClient = api): Promise<{ photos: SitePhoto[], ai: boolean }> {
+  return client.request(`${BASE}/photos`, { schema: z.object({ photos: z.array(photoSchema), ai: z.boolean() }) })
 }
 
 /** Gives the alt text as it is stored. */

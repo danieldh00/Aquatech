@@ -8,6 +8,9 @@ namespace App\Domains\Website\Pages;
  */
 final readonly class OldLinks
 {
+    /** Addresses of the old site that only lead to another one. */
+    public const array REDIRECTS = ['/quotation' => '/offerte-aanvragen', '/levering/producten' => '/levering-producten'];
+
     /** A link to an old address, from the start of the value of `href` up to the "?", the "#" or the end. */
     private const string LINK = '(?:https?://(?:www\.)?(?:aquatechservice|hvtberegening)\.nl/|/|(?:\.\./)+)?'.LocationAddress::OLD_FOLDER.'/';
 

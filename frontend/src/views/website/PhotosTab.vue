@@ -18,6 +18,7 @@ import { imageUrl, nameOf } from './site-images'
 
 /** All photos of the website with the pages that show them, also those inside a text. */
 const photos = ref<SitePhoto[] | null>(null)
+const ai = ref(false)
 const error = ref<string | null>(null)
 const search = ref('')
 const filter = ref('alles')
@@ -38,7 +39,7 @@ const reason = (problem: unknown): string => (problem instanceof ApiError ? prob
 async function load(): Promise<void> {
   error.value = null
   try {
-    photos.value = await fetchPhotos()
+    ({ photos: photos.value, ai: ai.value } = await fetchPhotos())
   } catch (problem) {
     error.value = reason(problem)
   }
@@ -217,6 +218,7 @@ onMounted(load)
             v-if="page.alt !== null && can('website.bewerken')"
             :path="photo.path"
             :page="page"
+            :ai="ai"
             @saved="saved(page, $event)"
           />
           <span v-else-if="page.alt">Alt-tekst: {{ page.alt }}</span>
