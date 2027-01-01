@@ -12,6 +12,9 @@ const numberKey = (text: string): string => text.replace(/\s/g, '').toUpperCase(
 /** A type name without spaces and punctuation, except the slash that is part of it. */
 const nameKey = (text: string): string => text.toLowerCase().replace(/[^a-z0-9/]/g, '')
 
+/** A part that the PDF does not tell, such as "[230V of 400V?]"; the server refuses it too. */
+export const hasMark = (text: string): boolean => /\[[^[\]]*\?\]/.test(text)
+
 /** Whether this name holds the whole type, however it is spaced: "DAB S4 4/15" holds "4/15", "DAB S4 14/15" does not. */
 function isNamed(name: string, type: string): boolean {
   const characters = Array.from(nameKey(type))
@@ -20,7 +23,8 @@ function isNamed(name: string, type: string): boolean {
 
 /**
  * What the PDFs of a main product say about its variants, for the Subartikelen list: the variants that are missing (Melding:
- * TAK-0639) and the manufacturer numbers (Melding: TAK-0643). "Toevoegen" opens its name and option value to check, and saving makes the variant, "Niet voeren" keeps it from being
+ * TAK-0639) and the manufacturer numbers (Melding: TAK-0643). "Toevoegen" makes
+ * the variant at once when its name and option value are certain and otherwise asks for them first, "Niet voeren" keeps it from being
  * reported again and "Toch voeren" takes that back. What was found last is kept by the server; `variants` is null until something read the PDFs.
  */
 export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVariants | null>, hooks: {
@@ -38,7 +42,7 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
   const unstocked = computed(() => variants.value?.unstocked ?? [])
   const error = computed(() => acting.fieldError('name') ?? acting.fieldError('title') ?? acting.fieldError('value') ?? acting.error.value)
   /** The missing variant that is being added: its name and option value, to check before it is saved. */
-  const draft = ref<{ name: string; title: string; value: string } | null>(null)
+  const draft = ref<{ name: string; title: string; value: string; doubt: string } | null>(null)
 
   const without = (list: MissingVariant[], name: string): MissingVariant[] => list.filter((variant) => variant.name !== name)
 
@@ -55,8 +59,12 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
 
   const numberOf = (found: SeriesVariants, name: string) => found.numbers.find((item) => item.article === null && nameKey(item.name) === nameKey(name))
 
-  /** "Toevoegen": nothing is saved yet. */
+  /** Nothing to ask: the proposal is complete and the variant does not look like one that is there. */
+  const isCertain = ({ title, value, doubt }: MissingVariant): boolean => title !== '' && value !== '' && doubt === '' && !hasMark(title) && !hasMark(value)
+
+  /** "Toevoegen". */
   async function start(variant: MissingVariant): Promise<void> {
+    const proposal = { name: variant.name, title: variant.title, value: variant.value, doubt: variant.doubt }
     draft.value = null
     await act(variant.name, async (found) => {
       const own = numberOf(found, variant.name)
@@ -64,9 +72,12 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
         notice.value = `Het nummer van ${variant.name} bestaat al. Er is geen nieuw artikel gemaakt; kijk bij de melding in de lijst.`
         return found
       }
-      draft.value = { name: variant.name, title: variant.title, value: variant.value }
+      if (isCertain(variant)) return save(found, proposal)
+      draft.value = proposal
       return found
     })
+    // The server refused the name or the value, for example one that is there already: the user changes it.
+    if (acting.fieldError('title') !== undefined || acting.fieldError('value') !== undefined) draft.value = proposal
   }
 
   function clearError(): void {
@@ -79,17 +90,19 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     clearError()
   }
 
+  async function save(found: SeriesVariants, variant: { name: string; title: string; value: string }): Promise<SeriesVariants> {
+    const own = numberOf(found, variant.name)
+    const row = await addSeriesVariant(groupId(), { name: variant.name, title: variant.title, value: variant.value })
+    draft.value = null
+    notice.value = `${variant.name} is toegevoegd als "${variant.title}". De kenmerken uit de PDF komen bij "Specificaties"; controleer ze daar en klik op "Opslaan".`
+    hooks.added(row, own?.number ?? '')
+    return { ...found, missing: without(found.missing, variant.name), numbers: found.numbers.map((item) => (item === own ? { ...item, article: row.id } : item)) }
+  }
+
   async function add(): Promise<void> {
     if (draft.value === null) return
     const variant = draft.value
-    await act(variant.name, async (found) => {
-      const own = numberOf(found, variant.name)
-      const row = await addSeriesVariant(groupId(), variant)
-      draft.value = null
-      notice.value = `${variant.name} is toegevoegd. De kenmerken uit de PDF komen bij "Specificaties"; controleer ze daar en klik op "Opslaan".`
-      hooks.added(row, own?.number ?? '')
-      return { ...found, missing: without(found.missing, variant.name), numbers: found.numbers.map((item) => (item === own ? { ...item, article: row.id } : item)) }
-    })
+    await act(variant.name, (found) => save(found, variant))
   }
 
   /** What was reported is kept here, so "Toch voeren" puts it back with its source. */
@@ -178,7 +191,9 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
   }
 
   // What was wrong with the text no longer holds once it is changed.
-  watch(() => [draft.value?.title, draft.value?.value], clearError)
+  watch(() => [draft.value?.title, draft.value?.value], (_, [before]) => {
+    if (before !== undefined) clearError()
+  })
 
   watch(groupId, () => {
     notice.value = ''

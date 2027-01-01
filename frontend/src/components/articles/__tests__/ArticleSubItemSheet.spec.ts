@@ -22,6 +22,8 @@ const noPdf: SeriesVariants = { pdf: false, all_read: true, missing: [], unstock
 let readings: string[] = []
 /** What "Toevoegen" sent. */
 let additions: unknown[] = []
+/** What the server answers to "Toevoegen" instead of making the variant. */
+let refusal: Response | null = null
 
 /** Answers the check with one judgement per row and the save with the group or an error. */
 function server(judge: (row: Record<string, unknown>) => SubItemRowCheck, save: () => Response = () => Response.json(group()), pdf: SeriesVariants = noPdf, last: SeriesVariants | null = null) {
@@ -32,6 +34,7 @@ function server(judge: (row: Record<string, unknown>) => SubItemRowCheck, save: 
       return Promise.resolve(Response.json(init.method === 'POST' ? pdf : { variants: last }))
     }
     if (url.endsWith('/series-variants')) additions.push(JSON.parse(init.body as string))
+    if (url.endsWith('/series-variants') && refusal !== null) return Promise.resolve(refusal)
     if (url.endsWith('/series-variants')) return Promise.resolve(Response.json({ row: { id: madeId, code: 'NIEUW-4-20', name: 'DAB S4 4/20', label: '4/20', new: true, values: {} } }, { status: 201 }))
     if (url.endsWith('/unstocked-variants')) return Promise.resolve(Response.json({ id: madeId, name: '4/25' }, { status: 201 }))
     if (url.includes('/unstocked-variants/')) return Promise.resolve(new Response(null, { status: 204 }))
@@ -63,6 +66,7 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     document.cookie = 'XSRF-TOKEN=test'
     readings = []
     additions = []
+    refusal = null
     HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', '') }
     HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open') }
     vi.useFakeTimers()
@@ -241,6 +245,35 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     expect(wrapper.emitted('added')).toHaveLength(1)
     expect(numbers(wrapper)).toEqual(['', '', '777', '888'])
     expect(wrapper.find('button[aria-label="4/25 toevoegen"]').exists()).toBe(false)
+  })
+
+  it('adds a variant with one click when its name and value are certain, and asks when they are not (TAK-0639)', async () => {
+    server(() => answer())
+    const certain = { name: '4/20', source: 'serie.pdf', doubt: '', title: 'DAB S4 4/20 M', value: '4/20 M' }
+    const found = (missing: SeriesVariants['missing']): SeriesVariants => ({ pdf: true, all_read: true, missing, unstocked: [], numbers: [] })
+    const wrapper = await mountIt(found([certain]))
+    const dialog = () => wrapper.findComponent(ArticleSeriesVariantDialog)
+    const add = async (): Promise<void> => {
+      await wrapper.get('button[aria-label="4/20 toevoegen"]').trigger('click')
+      await flushPromises()
+    }
+    await add()
+    expect(dialog().exists()).toBe(false)
+    expect(additions).toEqual([{ name: '4/20', title: 'DAB S4 4/20 M', value: '4/20 M' }])
+    expect(wrapper.emitted('added')).toHaveLength(1)
+    expect(wrapper.text()).toContain('4/20 is toegevoegd als "DAB S4 4/20 M".')
+
+    // It looks like one that is there, or the option value is taken: then it is asked first.
+    await wrapper.setProps({ variants: found([{ ...certain, doubt: 'Lijkt op "4/15".' }]) })
+    await add()
+    expect(dialog().text()).toContain('Controleer: Lijkt op "4/15".')
+    expect(additions).toHaveLength(1)
+    await button(dialog(), 'Annuleren')?.trigger('click')
+    await wrapper.setProps({ variants: found([certain]) })
+    refusal = Response.json({ message: 'Bestaat al.', errors: { value: ['Er is al een subartikel met deze waarde.'] } }, { status: 422 })
+    await add()
+    expect(dialog().text()).toContain('Er is al een subartikel met deze waarde.')
+    expect(wrapper.emitted('added')).toHaveLength(1)
   })
 
   it('refuses a pasted column that is too long', async () => {

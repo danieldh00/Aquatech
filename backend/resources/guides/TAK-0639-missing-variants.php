@@ -9,7 +9,7 @@ return new Guide(
     screens: ['/artikelen'],
     steps: [
         'Open een hoofdproduct met een PDF van de serie en klik bij "Specificaties" op "Informatie ophalen uit PDF of foto".',
-        'De ontbrekende varianten staan onderaan de lijst "Subartikelen", met "Ontbreekt" ervoor. Klik op "Toevoegen" en controleer de naam en de optiewaarde. Die volgen je bestaande subartikelen. Vul in wat tussen [ ] staat, want dat is niet duidelijk uit de PDF, en klik op "Opslaan".',
+        'De ontbrekende varianten staan onderaan de lijst "Subartikelen", met "Ontbreekt" ervoor. Klik op "Toevoegen". De naam en de optiewaarde volgen je bestaande subartikelen. Is iets niet duidelijk uit de PDF, dan opent een venster: vul in wat tussen [ ] staat en klik op "Opslaan".',
         'De kenmerken uit de PDF komen als voorstel bij "Specificaties"; controleer ze en klik op "Opslaan".',
         'Open de nieuwe variant, vul de artikelcode en de prijs in en zet hem aan bij de webshop. Tot die tijd staat hij niet in de webshop.',
         'Verkoop je een variant niet? Klik op "Niet voeren", dan wordt hij bij dit product niet meer gemeld. Met "Toch voeren" draai je dat terug.',
