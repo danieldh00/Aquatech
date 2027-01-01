@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Storefront\Models;
 
 use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Webshop\Checkout\ShippingQuote;
 
 /**
  * Product cards of the shop page models (Melding: TAK-0183): a port of pickItem, cardModelOf and listCardOf in
@@ -116,7 +117,7 @@ final class ShopCards
     public static function stockLabel(array $item): array
     {
         $quantity = array_key_exists('stockQty', $item) ? $item['stockQty'] : null;
-        $own = self::display($item['stockDisplay'] ?? null, $item['stockDisplayDays'] ?? null, $quantity);
+        $own = self::display($item['stockDisplay'] ?? null, $item['stockDisplayDays'] ?? null, $quantity, $item['stockDisplayDaysMin'] ?? null);
         if ($own !== null) {
             return ['text' => $own['text'], 'state' => $own['available'] ? 'in' : 'out'];
         }
@@ -126,16 +127,17 @@ final class ShopCards
     }
 
     /**
-     * The own stock display of an article (displayOf in stock-display.js), null for automatic.
+     * The own stock display of an article (displayOf in stock-display.js), null for automatic. `$daysMin` is the lower bound
+     * when the lead time is a range (Melding: TAK-0633).
      *
      * @return array{text: string, available: bool, ownLead: bool}|null
      */
-    public static function display(mixed $status, mixed $days, mixed $quantity): ?array
+    public static function display(mixed $status, mixed $days, mixed $quantity, mixed $daysMin = null): ?array
     {
         return match ($status) {
             'voorraad' => ['text' => 'Op voorraad', 'available' => true, 'ownLead' => false],
             'aantal' => ['text' => self::atLeastOne($quantity) ? JsValue::string($quantity).' op voorraad' : 'Op voorraad', 'available' => true, 'ownLead' => false],
-            'nalevering' => ['text' => $days === null ? 'In nalevering' : 'In nalevering, levertijd ca. '.JsValue::string($days).' '.($days === 1 ? 'dag' : 'dagen'), 'available' => true, 'ownLead' => true],
+            'nalevering' => ['text' => is_numeric($days) ? ShippingQuote::leadSentence(['min' => is_numeric($daysMin) ? (int) $daysMin : (int) $days, 'max' => (int) $days]) : 'In nalevering', 'available' => true, 'ownLead' => true],
             // Phased out (Melding: TAK-0589): what is left is all there is, so the quantity and the label stand there and no delivery time.
             'uitlopend' => ['text' => self::stockText(self::atLeastOne($quantity), $quantity).self::ENDING, 'available' => self::atLeastOne($quantity), 'ownLead' => true],
             'niet_leverbaar' => ['text' => 'Niet leverbaar', 'available' => false, 'ownLead' => true],

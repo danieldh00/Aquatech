@@ -19,7 +19,7 @@ use App\Support\Money;
  * @phpstan-import-type Shipping from ShippingSettings
  * @phpstan-import-type CheckoutCart from CheckoutCarts
  *
- * @phpstan-type Lead array{min: int, max: int, day_type: string}
+ * @phpstan-type Lead array{min: int, max: int}
  * @phpstan-type Option array{method: string, label: string, price: float, free: bool, free_from: float, available: bool, reason: string, note: string, lead: Lead|null, lead_text: string, shipping_class: string|null}
  * @phpstan-type Country array{code: string, name: string}
  * @phpstan-type Quote array{weight_grams: int, countries: list<Country>, options: list<Option>}
@@ -62,11 +62,10 @@ final class ShippingQuote
             }
         }
         if ($config['pickup']['enabled']) {
-            $options[] = ['method' => 'ophalen', 'label' => $config['pickup']['label'], 'price' => 0.0, 'free' => true, 'free_from' => 0.0, 'available' => true, 'reason' => '', 'note' => $config['pickup']['note'], 'lead' => self::leadOf($config['pickup']), 'lead_text' => '', 'shipping_class' => null];
+            $options[] = ['method' => 'ophalen', 'label' => $config['pickup']['label'], 'price' => 0.0, 'free' => true, 'free_from' => 0.0, 'available' => true, 'reason' => '', 'note' => $config['pickup']['note'], 'lead' => $config['pickup']['lead_days'], 'lead_text' => '', 'shipping_class' => null];
         }
         foreach ($options as $index => $option) {
-            $part = $option['method'] === 'ophalen' ? $config['pickup'] : $config['carriers'][$option['method']];
-            $lead = self::cartLead($cart, $option['lead'], $part['day_type']);
+            $lead = self::cartLead($cart, $option['lead']);
             $options[$index]['lead'] = $lead;
             $options[$index]['lead_text'] = self::leadText($lead);
         }
@@ -175,7 +174,7 @@ final class ShippingQuote
                 break;
             }
         }
-        $option = ['method' => $carrier, 'label' => $part['label'], 'price' => 0.0, 'free' => false, 'free_from' => 0.0, 'available' => false, 'reason' => '', 'note' => '', 'lead' => self::leadOf($part), 'lead_text' => '', 'shipping_class' => null];
+        $option = ['method' => $carrier, 'label' => $part['label'], 'price' => 0.0, 'free' => false, 'free_from' => 0.0, 'available' => false, 'reason' => '', 'note' => '', 'lead' => $part['lead_days'], 'lead_text' => '', 'shipping_class' => null];
         if (isset($blocked[$carrier])) {
             $option['reason'] = $blocked[$carrier];
 
@@ -223,26 +222,14 @@ final class ShippingQuote
     }
 
     /**
-     * The lead time of a method (null = unknown), with its kind of days.
-     *
-     * @param  array{lead_days: array{min: int, max: int}|null, day_type: string}  $part
-     * @return Lead|null
-     */
-    private static function leadOf(array $part): ?array
-    {
-        return $part['lead_days'] === null ? null : ['min' => $part['lead_days']['min'], 'max' => $part['lead_days']['max'], 'day_type' => $part['day_type']];
-    }
-
-    /**
      * The lead time of the whole cart with this method: the slowest line. Everything in the cart is in stock (the shop
      * sells nothing else), so a line takes the method's time, unless its article has an own lead time.
      *
      * @param  CheckoutCart  $cart
      * @param  Lead|null  $method  The lead time of the method (null = unknown).
-     * @param  string  $dayType  The kind of days of the method (also for an article's own lead time).
      * @return Lead|null
      */
-    private static function cartLead(array $cart, ?array $method, string $dayType): ?array
+    private static function cartLead(array $cart, ?array $method): ?array
     {
         if ($cart['lines'] === []) {
             return null;
@@ -253,8 +240,8 @@ final class ShippingQuote
             if ($override === null && $method === null) {
                 return null;
             }
-            $lead = $override !== null ? ['min' => $override['min'], 'max' => $override['max'], 'day_type' => $dayType] : $method;
-            if ($slowest === null || self::calendarMax($lead) > self::calendarMax($slowest)) {
+            $lead = $override ?? $method;
+            if ($slowest === null || $lead['max'] > $slowest['max']) {
                 $slowest = $lead;
             }
         }
@@ -263,17 +250,8 @@ final class ShippingQuote
     }
 
     /**
-     * The longest time in calendar days (working days are longer than calendar days with the same number).
-     *
-     * @param  Lead  $lead
-     */
-    private static function calendarMax(array $lead): int
-    {
-        return $lead['day_type'] === 'working' ? (int) ceil($lead['max'] * 7 / 5) : $lead['max'];
-    }
-
-    /**
-     * The lead time as text: "Direct", "1-2 dagen", "3 werkdagen", or "Levertijd op aanvraag".
+     * The lead time as text: "Direct", "1-2 werkdagen", or "Levertijd op aanvraag". Every lead time of the shop is
+     * in working days (Melding: TAK-0633).
      *
      * @param  Lead|null  $lead
      */
@@ -285,9 +263,20 @@ final class ShippingQuote
         if ($lead['max'] === 0) {
             return 'Direct';
         }
-        $unit = $lead['day_type'] === 'working' ? ($lead['max'] === 1 ? 'werkdag' : 'werkdagen') : ($lead['max'] === 1 ? 'dag' : 'dagen');
+        $unit = $lead['max'] === 1 ? 'werkdag' : 'werkdagen';
 
         return $lead['min'] === $lead['max'] ? "{$lead['max']} {$unit}" : "{$lead['min']}-{$lead['max']} {$unit}";
+    }
+
+    /**
+     * The lead time as the customer reads it everywhere (Melding: TAK-0633): "Leverbaar in 5-10 werkdagen", "Direct" or
+     * "Levertijd op aanvraag".
+     *
+     * @param  Lead|null  $lead
+     */
+    public static function leadSentence(?array $lead): string
+    {
+        return $lead === null || $lead['max'] === 0 ? self::leadText($lead) : 'Leverbaar in '.self::leadText($lead);
     }
 
     /**

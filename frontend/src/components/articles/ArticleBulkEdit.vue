@@ -16,6 +16,7 @@ import { formatCents, formatFactor } from '@/utils/money'
 import { readNumber } from '@/utils/number-input'
 import { resizedImage, shopImages } from '@/utils/resize-image'
 import { shortDay } from '@/utils/day'
+import { inputToWorkingDays, WORKING_DAYS_ERROR } from './submit-errors'
 
 /**
  * Dialog "Bulk bewerken" for the chosen articles (TAK-0014, TAK-0051): prices, offer, brand, category, unit, stock
@@ -54,7 +55,8 @@ const FIELD_LABELS: Record<string, string> = {
   unit: 'Eenheid',
   stock_managed: 'Voorraadbeheer',
   stock_display: 'Voorraadstatus',
-  stock_display_days: 'Dagen nalevering',
+  stock_display_days: 'Levertijd bij nalevering (werkdagen)',
+  stock_display_days_min: 'Levertijd bij nalevering, vanaf (werkdagen)',
   supplier_delivers: 'Laten leveren door leverancier',
   phase_out: 'Uitlopend',
   brand: 'Merk',
@@ -139,9 +141,10 @@ function articleChanges(): { changes: BulkArticleChanges; problem: string | null
   if (stockDisplay.value !== KEEP) {
     changes.stock_display = stockDisplay.value
     if (stockDisplay.value === 'nalevering') {
-      const days = Number(stockDisplayDays.value)
-      if (!Number.isInteger(days) || days < 1 || days > 365) return { changes, problem: 'Voorraadstatus: vul de levertijd in dagen in (1 tot 365).' }
-      changes.stock_display_days = days
+      const days = inputToWorkingDays(stockDisplayDays.value)
+      if (days === null || days === undefined) return { changes, problem: `Voorraadstatus: ${WORKING_DAYS_ERROR}.` }
+      changes.stock_display_days = days.max
+      changes.stock_display_days_min = days.min
     }
   }
   if (brandClear.value) changes.brand_clear = true
@@ -504,7 +507,7 @@ function step(row: { before: number | string | null; after: number | string | nu
           <UiField
             v-if="stockDisplay === 'nalevering'"
             v-slot="{ id, describedBy }"
-            label="Levertijd bij nalevering (dagen)"
+            label="Levertijd bij nalevering (werkdagen)"
           >
             <UiInput
               :id="id"
@@ -561,7 +564,7 @@ function step(row: { before: number | string | null; after: number | string | nu
           <UiField
             v-slot="{ id, describedBy }"
             label="Afbeelding"
-            hint="Een artikel heeft één afbeelding: een bestaande wordt vervangen. Leeg = geen verandering."
+            hint="De afbeelding wordt de hoofdfoto. Bestaande afbeeldingen blijven staan. Leeg = geen verandering."
           >
             <input
               :id="id"
@@ -585,7 +588,7 @@ function step(row: { before: number | string | null; after: number | string | nu
       <UiAlert tone="info">
         {{ changingText }}
         <template v-if="pricePreview?.scheduled && pricePreview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ shortDay(pricePreview.cost_effective_on) }}. De andere wijzigingen gelden meteen. Een nieuwe verkoopprijs op factor staat vanaf die dag bij Prijzen na te kijken.</template>
-        <template v-if="image !== null"> De afbeelding vervangt een bestaande afbeelding.</template>
+        <template v-if="image !== null"> De afbeelding wordt de hoofdfoto; bestaande afbeeldingen blijven staan.</template>
       </UiAlert>
       <UiAlert
         v-if="pricePreview && pricePreview.deviating.items.length > 0"

@@ -31,7 +31,7 @@ export interface HeadOptions {
   productCards: boolean
   /** Whether the page has a cart form outside a product card (then in-winkelwagen.js is loaded without cards too). */
   cartForm?: boolean
-  /** Whether a specification or filter on the page has an explanation behind a "?" (then uitleg.js is loaded). */
+  /** Whether a specification, filter or lead time on the page has an explanation behind a "?" (then uitleg.js is loaded). */
   specHelp?: boolean
   /** Page scripts that come before the common scripts (the old layout's `script`, one or a list). */
   extraScript?: string | string[]

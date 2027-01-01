@@ -55,7 +55,7 @@ final class RouteRightsTest extends TestCase
         'api/admin/mail-templates/{key}', // back to the standard text
         'api/admin/system-update/request', // withdraws the own request
         'api/articles/{article}/documents/{document}',
-        'api/articles/{article}/image',
+        'api/articles/{article}/images/{image}',
         'api/inquiries/{inquiry}/lesson', // the lesson itself stays
         'api/plans/{plan}', // own plans; another's plan needs Volledig (PlanStore)
         'api/purchasing/shipment-documents/{document}',

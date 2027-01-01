@@ -1,4 +1,4 @@
-// The explanation behind the "?" of a specification (Melding: TAK-0632). Opening, closing with Escape and closing with a click
+// The explanation behind the "?" of a specification (Melding: TAK-0632) or a lead time (Melding: TAK-0633). Opening, closing with Escape and closing with a click
 // elsewhere are the browser's own popover. This script puts the text at its "?", opens it for a mouse that hovers and closes it on
 // scrolling. Without this script the text opens in the middle of the screen.
 (function () {
@@ -91,5 +91,18 @@
     });
   }
 
-  document.querySelectorAll('.spec-help').forEach(enhance);
+  /** The buttons that have the mouse and the place already. */
+  var done = new WeakSet();
+
+  function enhanceAll() {
+    document.querySelectorAll('.spec-help').forEach(function (button) {
+      if (done.has(button)) return;
+      done.add(button);
+      enhance(button);
+    });
+  }
+
+  enhanceAll();
+  // Another script replaced a part of the page (the shipping methods at the checkout, the prices with or without VAT).
+  document.addEventListener('shop:updated', enhanceAll);
 })();

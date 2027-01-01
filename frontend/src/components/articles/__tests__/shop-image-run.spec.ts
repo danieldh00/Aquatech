@@ -9,6 +9,7 @@ vi.mock('@/utils/resize-image', () => ({ shopImages: () => Promise.resolve(sizes
 
 const article = '0193a1c2-7d4e-7f00-8a00-0000000e0001'
 const other = '0193a1c2-7d4e-7f00-8a00-0000000e0002'
+const hash = 'a1'.repeat(32)
 const upload = (id: string): string => `PUT /api/articles/${id}/image/thumb`
 
 /** The browser's locks: free, or held by another tab. */
@@ -17,11 +18,11 @@ function stubLocks(free: boolean): void {
 }
 
 function stubServer(uploadStatus = 200) {
-  const media = { image: null, documents: [] }
+  const media = { images: [], inherited: null, documents: [] }
   return stubFetch({
-    'GET /api/articles/image-thumbs': [200, { pending: 2, ids: [article, other], next: null }],
-    [`GET /api/articles/${article}/image`]: [200, {}],
-    [`GET /api/articles/${other}/image`]: [200, {}],
+    'GET /api/articles/image-thumbs': [200, { pending: 2, images: [{ article_id: article, hash }, { article_id: other, hash }], next: null }],
+    [`GET /api/articles/${article}/image?v=${hash}`]: [200, {}],
+    [`GET /api/articles/${other}/image?v=${hash}`]: [200, {}],
     [upload(article)]: [200, media],
     [upload(other)]: [uploadStatus, media],
   })
@@ -87,14 +88,7 @@ describe('makeShopImagesQuietly', () => {
   })
 
   it('says which picture the sizes were made from', async () => {
-    const hash = 'a1'.repeat(32)
     const calls = stubServer()
-    const answer = globalThis.fetch
-    vi.stubGlobal('fetch', async (...request: Parameters<typeof fetch>) => {
-      const response = await answer(...request)
-      response.headers.set('ETag', `"${hash}"`)
-      return response
-    })
     await makeShopImages({ stopped: () => false })
     expect(calls.sent(upload(article))).toMatchObject({ hash })
   })

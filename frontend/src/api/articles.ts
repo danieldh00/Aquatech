@@ -112,7 +112,10 @@ export const articleSchema = z.extend(articleSummarySchema, {
   install_minutes_hundredths: z.optional(z.nullable(z.int())),
   install_minutes_inherited: z.optional(z.nullable(z.int())),
   stock_display: z.string(),
+  /** Working days; the upper bound of a range (Melding: TAK-0633). */
   stock_display_days: z.nullable(z.int()),
+  /** The lower bound; the same number without a range. */
+  stock_display_days_min: z.nullish(z.int()),
   specifications: z.nullable(z.array(specificationSchema)),
   specification_drafts: z.optional(z.array(specDraftSchema)),
   price: z.object({
@@ -344,6 +347,7 @@ export interface ArticleInput {
   /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
   stock_display?: string
   stock_display_days?: number | null
+  stock_display_days_min?: number | null
   /** Left out = unchanged. */
   specifications?: { name: string; value: string }[] | null
   /** The parts of a composed product; an empty list makes it a normal article, left out = unchanged (Melding: TAK-0373). */
@@ -707,6 +711,7 @@ export interface BulkArticleChanges {
   stock_managed?: boolean
   stock_display?: string
   stock_display_days?: number
+  stock_display_days_min?: number
   supplier_delivers?: boolean
   phase_out?: boolean
   brand?: string

@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Sets the same picture on several articles (bulk edit, Melding: TAK-0051). An article has one picture, so an existing
- * one is replaced. An unknown id is reported back, not an error for the rest.
+ * Sets the same picture on several articles (bulk edit, Melding: TAK-0051). It becomes the main
+ * picture and the pictures that are there stay (Melding: TAK-0634). An unknown id is reported back, not an error for the rest.
  */
 final class BulkImageController
 {
@@ -28,14 +28,14 @@ final class BulkImageController
         $sizes = $request->sizedBytes();
 
         $done = 0;
-        $found = Article::query()->select(['id', 'code'])->whereIn('id', $request->ids())->get();
+        $found = Article::query()->select(['id', 'code'])->whereIn('id', $request->ids())->orderBy('id')->get();
         $unknown = count($request->ids()) - $found->count();
         // All or nothing: a refused picture leaves no article half done.
         DB::transaction(function () use ($found, $media, $picture, $sizes, &$done): void {
             foreach ($found as $article) {
-                $problem = $media->setImage($article, $picture['bytes'], $picture['name'], $sizes);
+                $problem = $media->addImage($article, $picture['bytes'], $picture['name'], $sizes, main: true);
                 if ($problem !== null) {
-                    throw ValidationException::withMessages(['image' => [ArticleText::get($problem)]]);
+                    throw ValidationException::withMessages(['image' => [$problem === 'image_limit' ? $article->code.': '.ArticleText::get($problem) : ArticleText::get($problem)]]);
                 }
                 $done++;
             }

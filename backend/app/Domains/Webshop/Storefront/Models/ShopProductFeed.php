@@ -18,7 +18,7 @@ use App\Domains\Webshop\KeywordLists;
  * @phpstan-type Rule array{method: string, minQty: int|float, maxQty: int|float|null}
  * @phpstan-type LeadInfo array{override: array{min: int|float, max: int|float}|null, supplierLeadDays: int|float|null, expectedDate: string, itemRules: list<Rule>}
  * @phpstan-type Lead array{min: int, max: int}
- * @phpstan-type Method array{enabled: bool, label: string, lead: Lead|null, dayType: string, zones: list<array{freeFrom: float, rates: bool}>}
+ * @phpstan-type Method array{enabled: bool, label: string, lead: Lead|null, zones: list<array{freeFrom: float, rates: bool}>}
  * @phpstan-type Shipping array{carriers: array<string, Method>, pickup: Method}
  * @phpstan-type Related array{fits: list<string>, together: list<string>}
  * @phpstan-type ProductFeed array{details: array<string, Details>, lead: array<string, LeadInfo>, related: array<string, Related>, shipping: Shipping, online: bool, specHelp?: SpecHelp}
@@ -31,8 +31,8 @@ final class ShopProductFeed
     /** The labels of the delivery methods without an own label (CARRIER_LABELS). */
     private const array LABELS = ['dpd' => 'Bezorging door DPD', 'pallet' => 'Bezorging per pallet', 'eigen' => 'Eigen transport'];
 
-    /** The standard lead times and kinds of days (DEFAULT_LEADS). */
-    private const array LEADS = ['pickup' => [0, 0, 'calendar'], 'dpd' => [1, 2, 'calendar'], 'pallet' => [3, 5, 'working'], 'eigen' => [5, 10, 'working']];
+    /** The standard lead times in working days (DEFAULT_LEADS). */
+    private const array LEADS = ['pickup' => [0, 0], 'dpd' => [1, 2], 'pallet' => [3, 5], 'eigen' => [5, 10]];
 
     /** The longest description (MAX_DESCRIPTION). */
     private const int MAX_DESCRIPTION = 5000;
@@ -307,14 +307,13 @@ final class ShopProductFeed
                 'enabled' => $given ? ($part['enabled'] ?? null) === true : $carrier === 'dpd',
                 'label' => self::label($part['label'] ?? null, self::LABELS[$carrier]),
                 'lead' => self::lead($given, $part, $carrier),
-                'dayType' => self::dayType($part['day_type'] ?? null, $carrier),
                 'zones' => self::zones($part['zones'] ?? null, $carrier !== 'dpd'),
             ];
         }
 
         return [
             'carriers' => $carriers,
-            'pickup' => ['enabled' => ($pickup['enabled'] ?? null) !== false, 'label' => self::label($pickup['label'] ?? null, 'Afhalen in Nunspeet'), 'lead' => self::lead(true, $pickup, 'pickup'), 'dayType' => self::dayType($pickup['day_type'] ?? null, 'pickup'), 'zones' => []],
+            'pickup' => ['enabled' => ($pickup['enabled'] ?? null) !== false, 'label' => self::label($pickup['label'] ?? null, 'Afhalen in Nunspeet'), 'lead' => self::lead(true, $pickup, 'pickup'), 'zones' => []],
         ];
     }
 
@@ -326,7 +325,7 @@ final class ShopProductFeed
      */
     private static function standard(string $method, bool $enabled, array $zones): array
     {
-        return ['enabled' => $enabled, 'label' => self::LABELS[$method] ?? 'Afhalen in Nunspeet', 'lead' => ['min' => self::LEADS[$method][0], 'max' => self::LEADS[$method][1]], 'dayType' => self::LEADS[$method][2], 'zones' => $zones];
+        return ['enabled' => $enabled, 'label' => self::LABELS[$method] ?? 'Afhalen in Nunspeet', 'lead' => ['min' => self::LEADS[$method][0], 'max' => self::LEADS[$method][1]], 'zones' => $zones];
     }
 
     /** A label (text(label, 60) || fallback). */
@@ -361,12 +360,6 @@ final class ShopProductFeed
         }
 
         return ['min' => (int) $min, 'max' => (int) $max];
-    }
-
-    /** The kind of days of a method (sanitizeDayType). */
-    private static function dayType(mixed $value, string $method): string
-    {
-        return in_array($value, ['calendar', 'working'], true) ? $value : self::LEADS[$method][2];
     }
 
     /**

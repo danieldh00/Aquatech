@@ -1,5 +1,6 @@
 import { downloadImage, fetchPendingThumbs, uploadSizes } from '@/api/articleMedia'
 import { ApiError } from '@/api/errors'
+import { patiently, rest } from '@/utils/patiently'
 import { shopImages } from '@/utils/resize-image'
 
 /** How a run stands; `pending` is what is still to do. */
@@ -18,11 +19,6 @@ export interface ShopImageRunOptions {
   pause?: number
 }
 
-/** At most this often in a row for one request; the server names the seconds itself. */
-const MAX_WAITS = 5
-
-const rest = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds))
-
 /**
  * Makes the smaller versions for the webshop (cards and product page) of every picture that misses one, portion by
  * portion in the browser, because the server has no image library (ADR 0041). Running it again does only what is still
@@ -33,26 +29,14 @@ export async function makeShopImages({ stopped, onProgress, onWaiting, pause = 0
   let failed = 0
   let unanswered = 0
 
-  /** Runs a request; when the server says it is asked too often, waits as long as it says and tries again. */
-  async function patiently<T>(request: () => Promise<T>): Promise<T> {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await request()
-      } catch (caught) {
-        if (!(caught instanceof ApiError) || caught.status !== 429 || attempt >= MAX_WAITS || stopped()) throw caught
-        onWaiting?.(true)
-        await rest((caught.retryAfter ?? 10) * 1000)
-        onWaiting?.(false)
-      }
-    }
-  }
+  const patient = { stopped, ...(onWaiting === undefined ? {} : { onWaiting }) }
 
-  async function makeOne(articleId: string): Promise<boolean> {
+  async function makeOne(articleId: string, hash: string): Promise<boolean> {
     try {
-      const picture = await patiently(() => downloadImage(articleId))
-      const sizes = await shopImages(picture.blob)
+      const picture = await patiently(() => downloadImage(articleId, hash), patient)
+      const sizes = await shopImages(picture)
       if (sizes === null) return false
-      await patiently(() => uploadSizes(articleId, sizes, picture.hash))
+      await patiently(() => uploadSizes(articleId, sizes, hash), patient)
       return true
     } catch (caught) {
       // Refused by the server: the same picture gets the same answer. Anything else can go well later.
@@ -63,13 +47,13 @@ export async function makeShopImages({ stopped, onProgress, onWaiting, pause = 0
 
   for (let after: string | null = ''; after !== null;) {
     const from: string = after
-    const part = await patiently(() => fetchPendingThumbs(from))
+    const part = await patiently(() => fetchPendingThumbs(from), patient)
     // The list counts what the server still misses: what was made is gone from it, what failed is still in it.
     let pending = Math.max(0, part.pending - failed)
     onProgress?.({ pending, made, failed })
-    for (const id of part.ids) {
+    for (const image of part.images) {
       if (stopped()) return 'stopped'
-      if (await makeOne(id)) made += 1
+      if (await makeOne(image.article_id, image.hash)) made += 1
       else failed += 1
       pending = Math.max(0, pending - 1)
       onProgress?.({ pending, made, failed })

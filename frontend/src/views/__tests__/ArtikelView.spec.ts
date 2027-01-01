@@ -305,11 +305,30 @@ describe('ArtikelView', () => {
     await select?.setValue('nalevering')
     expect(wrapper.text()).toContain('Levertijd bij nalevering')
     const label = wrapper.findAll('label').find((candidate) => candidate.text().includes('Levertijd bij nalevering'))
-    await wrapper.get(`#${label?.attributes('for') ?? 'none'}`).setValue('x')
+    await wrapper.get(`#${label?.attributes('for') ?? 'none'}`).setValue('10-5')
     await wrapper.findAll('form').find((candidate) => candidate.text().includes('Naam'))?.trigger('submit')
     await flushPromises()
-    expect(wrapper.text()).toContain('Geen geldig aantal dagen')
+    expect(wrapper.text()).toContain('Vul een aantal werkdagen in, of een bereik zoals 5-10')
     expect(calls.some((call) => call.startsWith('PUT'))).toBe(false)
+  })
+
+  it('saves and shows a range of working days (Melding: TAK-0633)', async () => {
+    const { wrapper } = await mountWith({
+      [`GET /api/articles/${articleId}`]: [200, article({ stock_display: 'nalevering', stock_display_days: 5, stock_display_days_min: 5 })],
+      [`PUT /api/articles/${articleId}`]: [200, article({ stock_display: 'nalevering', stock_display_days: 10, stock_display_days_min: 5 })],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const field = (): HTMLInputElement => {
+      const label = wrapper.findAll('label').find((candidate) => candidate.text().includes('Levertijd bij nalevering (werkdagen)'))
+      return wrapper.get<HTMLInputElement>(`#${label?.attributes('for') ?? 'none'}`).element
+    }
+    expect(field().value).toBe('5')
+    await wrapper.get(`#${field().id}`).setValue('5 tot 10')
+    await wrapper.findAll('form').find((candidate) => candidate.text().includes('Naam'))?.trigger('submit')
+    await flushPromises()
+    const body = fetchSpy.mock.calls.map(([, init]) => init).find((init) => init?.method === 'PUT')?.body
+    expect(JSON.parse(body as string)).toMatchObject({ stock_display_days: 10, stock_display_days_min: 5 })
+    expect(field().value).toBe('5-10')
   })
 
   it('rejects an invalid amount before sending', async () => {

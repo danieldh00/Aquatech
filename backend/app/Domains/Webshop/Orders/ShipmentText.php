@@ -13,7 +13,7 @@ use App\Domains\Mail\MailTexts;
  * "met DPD" for every carrier; pallet and own delivery have no track & trace, so their mail leaves DPD and the
  * promised code out. `tests/Unit/Pariteit/VerzendmailTest.php` holds it to the old output.
  *
- * @phpstan-type ShippedOrder array{number: string, name: string, carrier: string, tracking_code: ?string, tracking_url: ?string, partial: bool, only_shipment: bool, business: bool, order_lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, shipped: list<array{qty: int, name: string, code: string}>, backorder: list<array{qty: int, name: string, code: string, expected: ?string}>, pickup_address: string, link: ?string}
+ * @phpstan-type ShippedOrder array{number: string, name: string, carrier: string, tracking_code: ?string, tracking_url: ?string, partial: bool, only_shipment: bool, business: bool, order_lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, shipped: list<array{qty: int, name: string, code: string}>, backorder: list<array{qty: int, name: string, code: string, expected: ?string, lead?: ?string}>, pickup_address: string, link: ?string}
  */
 final class ShipmentText
 {
@@ -48,7 +48,7 @@ final class ShipmentText
             $body = str_replace('{volgcode}: {volglink}', '{volgcode}', $body);
         }
         $backorder = implode("\n", array_map(static fn (array $line): string => $line['qty'].' × '.$line['name'].' ('.$line['code'].')'
-            .($line['expected'] !== null ? ', verwacht '.self::date($line['expected']) : ''), $order['backorder']));
+            .($line['expected'] !== null ? ', verwacht '.self::date($line['expected']) : (($line['lead'] ?? null) !== null ? ', '.mb_lcfirst($line['lead']) : '')), $order['backorder']));
         $values = [
             'klant' => $order['name'],
             'nummer' => $order['number'],

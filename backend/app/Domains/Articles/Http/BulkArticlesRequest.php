@@ -42,6 +42,7 @@ final class BulkArticlesRequest extends FormRequest
             'stock_managed' => ['nullable', 'boolean'],
             'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
             'stock_display_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'stock_display_days_min' => ['nullable', 'integer', 'min:1', 'max:365', 'lte:stock_display_days'],
             'supplier_delivers' => ['nullable', 'boolean'],
             'phase_out' => ['nullable', 'boolean'],
             'brand' => ['nullable', 'string', 'max:60'],
@@ -170,6 +171,7 @@ final class BulkArticlesRequest extends FormRequest
             $display = $this->string('stock_display')->toString();
             $changes['stock_display'] = $display;
             $changes['stock_display_days'] = $display === 'nalevering' ? $this->integer('stock_display_days') : null;
+            $changes['stock_display_days_min'] = $display === 'nalevering' ? ArticleFields::lowerBound($this) : null;
         }
         if ($this->has('supplier_delivers') && $this->input('supplier_delivers') !== null) {
             $changes['supplier_delivers'] = $this->boolean('supplier_delivers');

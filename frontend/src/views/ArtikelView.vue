@@ -65,6 +65,7 @@ import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 import { centsToInput, inputToCents, inputToFactor, numberToInput } from '@/utils/money'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import { keepTyped } from '@/utils/keep-typed'
+import { inputToWorkingDays, leadRangeToInput, WORKING_DAYS_ERROR } from '@/components/articles/submit-errors'
 import { inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
@@ -181,7 +182,7 @@ function blankArticle(unit: string): Article {
     id: '', code: '', name: '', unit, ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null, sub_items_count: 0,
     cost_price_cents: null, sale_price_cents: null, price_mode: 'vast', archived: false, description: null, notes: null, main_group_id: null,
     options: null, sub_values: {}, vat_rate: 21, revenue_group: null, business_price_cents: null, price_factor: null, weight_grams: null,
-    unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: [],
+    unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, stock_display_days_min: null, specifications: [],
     price: { factor: null, source: null, factor_price_cents: null, margin_pct: null }, group: null, aliases: [], suppliers: [], packagings: [],
     stock_split: [], stock_loose: null, sub_items: [],
   }
@@ -224,7 +225,7 @@ function formOf(source: Article): ArticleFormState {
     phaseOut: source.phase_out ?? false,
     noCustomerDiscount: source.no_customer_discount ?? false,
     stockDisplay: source.stock_display,
-    stockDisplayDays: source.stock_display_days === null ? '' : String(source.stock_display_days),
+    stockDisplayDays: leadRangeToInput(source.stock_display_days_min ?? null, source.stock_display_days),
     description: source.description ?? '',
     notes: source.notes ?? '',
     cost: centsToInput(source.cost_price_cents),
@@ -422,8 +423,9 @@ async function saveForm(): Promise<void> {
   const sale = inputToCents(values.sale)
   const business = inputToCents(values.business)
   const weight = inputToInt(values.weight)
-  const displayDays = inputToInt(values.stockDisplayDays)
-  if (displayDays === undefined) priceErrors.value.displayDays = 'Geen geldig aantal dagen'
+  const displayDays = inputToWorkingDays(values.stockDisplayDays)
+  // An empty field with another status is fine; with "In nalevering" the server asks for the days.
+  if (displayDays === undefined) priceErrors.value.displayDays = WORKING_DAYS_ERROR
   if (cost === undefined) priceErrors.value.cost = 'Geen geldig bedrag'
   if (transport === undefined) priceErrors.value.transport = 'Geen geldig bedrag'
   if (sale === undefined) priceErrors.value.sale = 'Geen geldig bedrag'
@@ -465,7 +467,8 @@ async function saveForm(): Promise<void> {
     no_customer_discount: values.noCustomerDiscount,
     install_minutes_hundredths: installMinutes,
     stock_display: values.stockDisplay,
-    stock_display_days: values.stockDisplay === 'nalevering' ? displayDays : null,
+    stock_display_days: values.stockDisplay === 'nalevering' ? displayDays?.max ?? null : null,
+    stock_display_days_min: values.stockDisplay === 'nalevering' ? displayDays?.min ?? null : null,
     ...parts,
   }
   if (isNew.value) {
@@ -608,7 +611,7 @@ async function startDraft(): Promise<void> {
   const sale = inputToCents(values.sale)
   const business = inputToCents(values.business)
   const weight = inputToInt(values.weight)
-  const displayDays = inputToInt(values.stockDisplayDays)
+  const displayDays = inputToWorkingDays(values.stockDisplayDays)
   // A half-typed price waits: Opslaan shows the message.
   const installMinutes = inputToCents(values.installMinutes)
   const unitContent = inputToQuantity(values.unitContent)
@@ -625,7 +628,8 @@ async function startDraft(): Promise<void> {
     cost_price_cents: cost ?? null, transport_cost_cents: transport ?? null, sale_price_cents: sale ?? null, business_price_cents: business ?? null,
     price_mode: values.priceMode, price_factor: inputToFactor(values.priceFactor), weight_grams: weight ?? null, unit_content: unitContent,
     stock_managed: values.stockManaged, supplier_delivers: !isGroup.value && values.supplierDelivers, no_customer_discount: values.noCustomerDiscount,
-    install_minutes_hundredths: installMinutes ?? null, stock_display: values.stockDisplay, stock_display_days: values.stockDisplay === 'nalevering' ? displayDays ?? null : null, specifications: [], ...parts,
+    install_minutes_hundredths: installMinutes ?? null, stock_display: values.stockDisplay, stock_display_days: values.stockDisplay === 'nalevering' ? displayDays?.max ?? null : null,
+    stock_display_days_min: values.stockDisplay === 'nalevering' ? displayDays?.min ?? null : null, specifications: [], ...parts,
   }
   const result: { article: Article | null } = { article: null }
   draftKey = metaKey()

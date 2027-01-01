@@ -11,7 +11,8 @@ vi.mock('@/utils/resize-image', () => ({ shopImages: makeThumb }))
 const first = '0193a1c2-7d4e-7f00-8a00-0000000e0001'
 const second = '0193a1c2-7d4e-7f00-8a00-0000000e0002'
 const sizes = { thumb: new File(['x'], 'thumb.webp', { type: 'image/webp' }), medium: new File(['xx'], 'medium.webp', { type: 'image/webp' }) }
-const media = { image: null, documents: [] }
+const media = { images: [], inherited: null, documents: [] }
+const entry = (id: string) => ({ article_id: id, hash: 'a1'.repeat(32) })
 
 describe('ArticleThumbsCard', () => {
   afterEach(() => {
@@ -23,10 +24,10 @@ describe('ArticleThumbsCard', () => {
   it('makes the missing small pictures portion by portion and reports the result', async () => {
     makeThumb.mockResolvedValueOnce(sizes).mockResolvedValueOnce(null)
     const calls = stubFetch({
-      'GET /api/articles/image-thumbs': [200, { pending: 2, ids: [first], next: first }],
-      [`GET /api/articles/image-thumbs?after=${first}`]: [200, { pending: 2, ids: [second], next: null }],
-      [`GET /api/articles/${first}/image`]: [200, {}],
-      [`GET /api/articles/${second}/image`]: [200, {}],
+      'GET /api/articles/image-thumbs': [200, { pending: 2, images: [entry(first)], next: first }],
+      [`GET /api/articles/image-thumbs?after=${first}`]: [200, { pending: 2, images: [entry(second)], next: null }],
+      [`GET /api/articles/${first}/image?v=${'a1'.repeat(32)}`]: [200, {}],
+      [`GET /api/articles/${second}/image?v=${'a1'.repeat(32)}`]: [200, {}],
       [`PUT /api/articles/${first}/image/thumb`]: [200, media],
     })
     const wrapper = mount(ArticleThumbsCard, { attachTo: document.body })
@@ -35,7 +36,7 @@ describe('ArticleThumbsCard', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(calls).toContain(`PUT /api/articles/${first}/image/thumb`)
-    expect(Object.keys(calls.sent(`PUT /api/articles/${first}/image/thumb`) as object)).toEqual(['thumb', 'medium'])
+    expect(Object.keys(calls.sent(`PUT /api/articles/${first}/image/thumb`) as object)).toEqual(['thumb', 'medium', 'hash'])
     expect(calls).not.toContain(`PUT /api/articles/${second}/image/thumb`)
     expect(wrapper.text()).toContain('Klaar: 1 afbeelding verkleind, 1 niet gelukt')
   })
@@ -43,8 +44,8 @@ describe('ArticleThumbsCard', () => {
   it('counts a failing download or upload as failed and says when nothing is pending', async () => {
     makeThumb.mockResolvedValue(sizes)
     stubFetch({
-      'GET /api/articles/image-thumbs': [200, { pending: 1, ids: [first], next: null }],
-      [`GET /api/articles/${first}/image`]: [200, {}],
+      'GET /api/articles/image-thumbs': [200, { pending: 1, images: [entry(first)], next: null }],
+      [`GET /api/articles/${first}/image?v=${'a1'.repeat(32)}`]: [200, {}],
       [`PUT /api/articles/${first}/image/thumb`]: [422, { message: 'Nee' }],
     })
     const wrapper = mount(ArticleThumbsCard, { attachTo: document.body })
@@ -55,7 +56,7 @@ describe('ArticleThumbsCard', () => {
     expect(wrapper.text()).toContain('Klaar: 0 afbeeldingen verkleind, 1 niet gelukt')
 
     vi.unstubAllGlobals()
-    stubFetch({ 'GET /api/articles/image-thumbs': [200, { pending: 0, ids: [], next: null }] })
+    stubFetch({ 'GET /api/articles/image-thumbs': [200, { pending: 0, images: [], next: null }] })
     const empty = mount(ArticleThumbsCard, { attachTo: document.body })
     await flushPromises()
     expect(empty.text()).toContain('Alle afbeeldingen hebben miniaturen.')
@@ -68,7 +69,7 @@ describe('ArticleThumbsCard', () => {
       makeThumb.mockResolvedValue(sizes)
       let uploads = 0
       vi.stubGlobal('fetch', vi.fn((path: string, init?: RequestInit) => {
-        if (init?.method !== 'PUT') return Promise.resolve(Response.json(path.includes('image-thumbs') ? { pending: 1, ids: [first], next: null } : {}))
+        if (init?.method !== 'PUT') return Promise.resolve(Response.json(path.includes('image-thumbs') ? { pending: 1, images: [entry(first)], next: null } : {}))
         uploads += 1
         return Promise.resolve(uploads === 1 ? Response.json({ message: 'Too Many Attempts.' }, { status: 429, headers: { 'Retry-After': '42' } }) : Response.json(media))
       }))

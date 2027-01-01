@@ -1,7 +1,13 @@
 # Artikelinhoud: afbeeldingen, PDF's, kenmerken
-Articles have an image, downloadable PDFs and attributes looked up by AI with a source and links to related articles.
-Where: frontend/src/components/articles/ArticleMedia.vue, frontend/src/components/articles/ArticleSpecRunCard.vue, frontend/src/components/articles/ArticleRelated.vue, backend/app/Domains/Articles/Media/, backend/app/Domains/Articles/Specs/
+Articles have images, downloadable PDFs and attributes looked up by AI with a source and links to related articles.
+Where: frontend/src/components/articles/ArticleMedia.vue, frontend/src/components/articles/ArticleImages.vue, frontend/src/components/articles/ArticleSpecRunCard.vue, frontend/src/components/articles/ArticleRelated.vue, backend/app/Domains/Articles/Media/, backend/app/Domains/Articles/Specs/
 ADR: 0041, 0146
+
+Images (Melding: TAK-0634): an article has at most 20 images (`article_images`, unique per article and content hash). The one with the lowest `position` is the main image ("Hoofdfoto") and comes first everywhere; without it the next one takes its place. `POST /api/articles/{article}/image` always adds, `PUT …/images/order` with `ids` puts those first (one id = make it the main image) and `DELETE …/images/{image}` removes one. `GET …/image?v=<hash>` gives one image, without `v` the main one; `size=thumb` the small version. The bulk action adds its image as the main one.
+- Shop: the feed has `image` (main) and `images`; `ShopCatalogue` and the product page model carry `images` only when there is more than one. `ProductPhotos.vue` draws the large photo with the row of small ones, `productfotos.js` changes the large one; the structured data for search engines names them all.
+- A sub-article without its own images shows those of its main product, live: `ShopCatalogue::withGroupImages`, and `inherited` in `ArticleMedia::describe` for the article screen. Nothing is copied when it is added or linked. A sub-article that moves follows its new main product; when that has no images, or it becomes a loose article, it gets copies, so it does not lose its photos (`SubItemInheritance::keepImages`).
+- The AI that reads specifications gets at most five images of the article itself and the main image of each variant, as long as they fit in one request (`ArticleSpecReading::files`).
+- Filling a new Hub from an old one (`StartData`) copies every image. There is no import of products or photos from the old WordPress shop.
 
 Public PDFs (Melding: TAK-0311, audit S-06): an upload is only screened (PdfCheck). When a PDF is set to "in de webshop", it is first rebuilt from its pages only (`ArticleMedia::setPublic`, `App\Support\Pdf\PdfRebuild`, the same as a packing slip): links, actions, forms, attachments and metadata stay behind, and the rebuilt file replaces the stored one (new size and hash). A PDF that cannot be rebuilt stays private with the reason (422 on `public`). PDFs that were already public before this change keep their file until they are switched off and on again.
 

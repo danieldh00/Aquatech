@@ -15,7 +15,7 @@ use App\Domains\Settings\Settings;
  * @phpstan-type Zone array{country: string, name: string, free_from_cents: int, tiers: list<array{up_to_grams: int, price_cents: int}>, qty_tiers: list<array{up_to_qty: int, price_cents: int}>}
  * @phpstan-type Carrier array{enabled: bool, label: string, lead_days: Lead|null, day_type: string, zones: list<Zone>}
  * @phpstan-type Pickup array{enabled: bool, label: string, note: string, lead_days: Lead|null, day_type: string}
- * @phpstan-type Shipping array{pickup: Pickup, default_weight_grams: int, carriers: array<string, Carrier>}
+ * @phpstan-type Shipping array{pickup: Pickup, default_weight_grams: int, lead_help: string, carriers: array<string, Carrier>}
  */
 final class ShippingSettings
 {
@@ -24,7 +24,13 @@ final class ShippingSettings
     /** The delivery methods, in the order of the choice list (pickup always comes last). */
     public const array CARRIERS = ['dpd', 'pallet', 'eigen'];
 
-    public const array DAY_TYPES = ['calendar', 'working'];
+    /** Every lead time counts working days (Melding: TAK-0633). Older settings and pages may still say calendar days: the same number, now read as working days. */
+    public const string DAY_TYPE = 'working';
+
+    /** The explanation behind the "?" at every lead time in the shop, until someone writes another one. */
+    public const string LEAD_HELP = 'Dit is de verwachte levertijd in werkdagen onder normale omstandigheden.';
+
+    public const int MAX_LEAD_HELP = 300;
 
     public const int MAX_ZONES = 30;
 
@@ -42,7 +48,7 @@ final class ShippingSettings
 
     private const array LABELS = ['dpd' => 'Bezorging door DPD', 'pallet' => 'Bezorging per pallet', 'eigen' => 'Eigen transport'];
 
-    private const array LEADS = ['dpd' => [1, 2, 'calendar'], 'pallet' => [3, 5, 'working'], 'eigen' => [5, 10, 'working']];
+    private const array LEADS = ['dpd' => [1, 2], 'pallet' => [3, 5], 'eigen' => [5, 10]];
 
     public function __construct(private readonly Settings $settings) {}
 
@@ -94,8 +100,8 @@ final class ShippingSettings
     {
         $carriers = [];
         foreach (self::CARRIERS as $carrier) {
-            [$min, $max, $dayType] = self::LEADS[$carrier];
-            $carriers[$carrier] = ['enabled' => $carrier === 'dpd', 'label' => self::LABELS[$carrier], 'lead_days' => ['min' => $min, 'max' => $max], 'day_type' => $dayType, 'zones' => []];
+            [$min, $max] = self::LEADS[$carrier];
+            $carriers[$carrier] = ['enabled' => $carrier === 'dpd', 'label' => self::LABELS[$carrier], 'lead_days' => ['min' => $min, 'max' => $max], 'day_type' => self::DAY_TYPE, 'zones' => []];
         }
         $carriers['dpd']['zones'] = [[
             'country' => 'NL', 'name' => 'Nederland', 'free_from_cents' => 15000,
@@ -107,8 +113,9 @@ final class ShippingSettings
         ]];
 
         return [
-            'pickup' => ['enabled' => false, 'label' => 'Afhalen in Nunspeet', 'note' => '', 'lead_days' => ['min' => 0, 'max' => 0], 'day_type' => 'calendar'],
+            'pickup' => ['enabled' => false, 'label' => 'Afhalen in Nunspeet', 'note' => '', 'lead_days' => ['min' => 0, 'max' => 0], 'day_type' => self::DAY_TYPE],
             'default_weight_grams' => 1000,
+            'lead_help' => self::LEAD_HELP,
             'carriers' => $carriers,
         ];
     }
@@ -133,6 +140,8 @@ final class ShippingSettings
                 ...self::leadOf($pickup, $standard['pickup']),
             ],
             'default_weight_grams' => is_int($weight) && $weight >= 0 && $weight <= 100000 ? $weight : $standard['default_weight_grams'],
+            // Empty brings the standard text back: every lead time keeps its explanation.
+            'lead_help' => self::text($input['lead_help'] ?? null, self::MAX_LEAD_HELP) ?: self::LEAD_HELP,
             'carriers' => [],
         ];
         $carriers = is_array($input['carriers'] ?? null) ? $input['carriers'] : [];
@@ -184,7 +193,7 @@ final class ShippingSettings
         $dpd = is_array($old['dpd'] ?? null) ? $old['dpd'] : [];
         $weight = $old['defaultWeightGrams'] ?? $dpd['defaultWeightGrams'] ?? null;
         $input = [
-            'pickup' => ['enabled' => ($pickup['enabled'] ?? true) !== false, 'label' => $pickup['label'] ?? null, 'note' => $pickup['note'] ?? null, 'day_type' => $pickup['dayType'] ?? null, ...$leadOf($pickup)],
+            'pickup' => ['enabled' => ($pickup['enabled'] ?? true) !== false, 'label' => $pickup['label'] ?? null, 'note' => $pickup['note'] ?? null, ...$leadOf($pickup)],
             'default_weight_grams' => is_numeric($weight) ? (int) round((float) $weight) : null,
             'carriers' => [],
         ];
@@ -206,7 +215,6 @@ final class ShippingSettings
             $input['carriers'][$carrier] = [
                 'enabled' => $carrier === 'dpd' ? ($part['enabled'] ?? true) !== false : ($part['enabled'] ?? false) === true,
                 'label' => $part['label'] ?? null,
-                'day_type' => $part['dayType'] ?? null,
                 ...$leadOf($part),
                 'zones' => $zones,
             ];
@@ -216,7 +224,7 @@ final class ShippingSettings
     }
 
     /**
-     * The lead time and the kind of days of a method. A missing field keeps the standard; an explicit null means
+     * The lead time of a method. A missing field keeps the standard; an explicit null means
      * "lead time unknown".
      *
      * @param  array<mixed>  $part
@@ -225,18 +233,17 @@ final class ShippingSettings
      */
     private static function leadOf(array $part, array $standard): array
     {
-        $dayType = in_array($part['day_type'] ?? null, self::DAY_TYPES, true) ? $part['day_type'] : $standard['day_type'];
         if (! array_key_exists('lead_days', $part)) {
-            return ['lead_days' => $standard['lead_days'], 'day_type' => $dayType];
+            return ['lead_days' => $standard['lead_days'], 'day_type' => self::DAY_TYPE];
         }
         $lead = $part['lead_days'];
         if (! is_array($lead) || ! is_int($lead['min'] ?? null)) {
-            return ['lead_days' => null, 'day_type' => $dayType];
+            return ['lead_days' => null, 'day_type' => self::DAY_TYPE];
         }
         $min = max(0, min(self::MAX_LEAD_DAYS, $lead['min']));
         $max = is_int($lead['max'] ?? null) ? max($min, min(self::MAX_LEAD_DAYS, $lead['max'])) : $min;
 
-        return ['lead_days' => ['min' => $min, 'max' => $max], 'day_type' => $dayType];
+        return ['lead_days' => ['min' => $min, 'max' => $max], 'day_type' => self::DAY_TYPE];
     }
 
     /**

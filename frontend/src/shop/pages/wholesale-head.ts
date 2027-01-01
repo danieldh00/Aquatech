@@ -1,6 +1,7 @@
 // The head of the wholesale window: what the old wholesalePage() passes to layout() besides the body (script groothandel.js, noindex).
 import type { WholesalePageModel } from '../model'
 import { renderHead } from '../head'
+import { mayShowLeadTime } from '../lead-time'
 
 /**
  * The head HTML and body tag of the wholesale window.
@@ -13,6 +14,7 @@ export function wholesalePageHead(model: WholesalePageModel, rootPrefix = ''): {
     subItemScript: model.scripts.subItems,
     productCards: model.scripts.productCards,
     extraScript: model.scripts.extra,
+    specHelp: mayShowLeadTime(model),
     canonical: model.canonical,
   })
 }

@@ -63,7 +63,7 @@ final class CatalogueFeed
         // sub-article is found through the keywords of its group, and no page shows them. A group also has its own brand and
         // texts for search engines (Melding: TAK-0462).
         $groupTerms = ShopArticleTerms::query()->select(['article_id', 'keywords', 'brand', 'seo_title', 'seo_description'])->whereIn('article_id', $groupIds)->get()->keyBy('article_id');
-        // Picture (its hash: the shop fetches the bytes once per hash) and public PDFs (ADR 0060).
+        // Pictures (their hashes: the shop fetches the bytes once per hash) and public PDFs (ADR 0060).
         $media = $this->media->shopMedia([...$ids, ...$groupIds]);
         // Delivery methods and lead time facts per article (ADR 0093); the shop computes the indicative lead time.
         $delivery = $this->delivery->forArticles($ids);
@@ -137,7 +137,9 @@ final class CatalogueFeed
                 // The category whose filter settings apply: the article's own, for a sub-article its artikelgroep's.
                 'spec_category_id' => ($groups[$article['group_id'] ?? '']['category_id'] ?? null) ?? $article['category_id'],
                 'aliases' => [...($aliases[$article['id']] ?? []), ...self::keywordList($terms->keywords)],
-                'image' => $media[$article['id']]['image'] ?? null,
+                // The main picture and all pictures, the main one first (Melding: TAK-0634).
+                'image' => $media[$article['id']]['images'][0] ?? null,
+                'images' => $media[$article['id']]['images'] ?? [],
                 'documents' => $media[$article['id']]['documents'] ?? [],
                 'related' => $manual[$article['id']] ?? [],
                 'bought_together' => $together[$article['id']] ?? [],
@@ -154,7 +156,7 @@ final class CatalogueFeed
                 'business' => ShopPricer::businessPrice($article, $promo, $today),
                 'wholesale' => ['pack_size' => $wholesale->packSize, 'minimum' => $wholesale->minimum(), 'tiers' => $wholesale->tiers],
                 'packagings' => $packagings[$article['id']] ?? [],
-                'stock' => ['managed' => $article['stock_managed'], 'available' => $available, 'display' => $displays[$article['id']]['display'] ?? 'auto', 'display_days' => $displays[$article['id']]['days'] ?? null],
+                'stock' => ['managed' => $article['stock_managed'], 'available' => $available, 'display' => $displays[$article['id']]['display'] ?? 'auto', 'display_days' => $displays[$article['id']]['days'] ?? null, 'display_days_min' => $displays[$article['id']]['days_min'] ?? null],
                 'delivery' => $delivery[$article['id']] ?? ['rules' => [], 'lead_days' => null, 'supplier_lead_days' => null, 'expected_on' => null],
             ];
         }
@@ -162,7 +164,7 @@ final class CatalogueFeed
         $groupRows = [];
         foreach ($groups as $group) {
             $ownTerms = $groupTerms->get($group['id']);
-            $groupRows[] = [...$group, 'brand' => $ownTerms?->brand, 'seo_title' => $ownTerms?->seo_title, 'seo_description' => $ownTerms?->seo_description, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($ownTerms?->keywords)], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? [], 'related' => $manual[$group['id']] ?? [], 'fitted_by' => $fittedBy[$group['id']] ?? []];
+            $groupRows[] = [...$group, 'brand' => $ownTerms?->brand, 'seo_title' => $ownTerms?->seo_title, 'seo_description' => $ownTerms?->seo_description, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($ownTerms?->keywords)], 'image' => $media[$group['id']]['images'][0] ?? null, 'images' => $media[$group['id']]['images'] ?? [], 'documents' => $media[$group['id']]['documents'] ?? [], 'related' => $manual[$group['id']] ?? [], 'fitted_by' => $fittedBy[$group['id']] ?? []];
         }
 
         return [

@@ -3,6 +3,22 @@
 // verversen. Zonder dit script werkt de knop Kies (de pagina laadt opnieuw).
 
 /**
+ * Shows the stock text of the choice, with the "?" only behind a lead time (Melding: TAK-0633).
+ * @param {HTMLElement} row The card.
+ * @param {HTMLOptionElement} option The chosen option.
+ * @returns {void}
+ */
+function showStock(row, option) {
+  const stock = row.querySelector('[data-sub-item-stock]');
+  const text = option.dataset.stockLabel || (option.dataset.stock === 'in' ? 'Op voorraad' : 'Niet op voorraad');
+  stock.className = `stock ${option.dataset.stockState || option.dataset.stock}`;
+  // Only a card with a lead time at one of its choices has the inner parts.
+  (stock.querySelector('[data-stock-text]') || stock).textContent = text;
+  const help = stock.querySelector('[data-stock-help]');
+  if (help) help.hidden = !/\bwerkdag(en)?\b/.test(text);
+}
+
+/**
  * Past één productkaart aan op de gekozen uitvoering.
  * @param {HTMLElement} row De kaart (data-sub-item-row).
  * @returns {void}
@@ -21,9 +37,7 @@ function showChosenSubItem(row) {
     promo.querySelector('[data-promo-old]').textContent = option.dataset.promoOld || '';
     promo.querySelector('[data-promo-badge]').textContent = option.dataset.promoBadge || '';
   }
-  const stock = row.querySelector('[data-sub-item-stock]');
-  stock.className = `stock ${option.dataset.stockState || option.dataset.stock}`;
-  stock.textContent = option.dataset.stockLabel || (option.dataset.stock === 'in' ? 'Op voorraad' : 'Niet op voorraad');
+  showStock(row, option);
   for (const link of row.querySelectorAll('[data-sub-item-link]')) link.setAttribute('href', option.dataset.href);
   const orderCode = row.querySelector('[data-order-code]');
   if (orderCode) {
@@ -49,9 +63,7 @@ function showChosenPackaging(row) {
   note.hidden = !option.dataset.per;
   row.querySelector('[data-pack-per]').textContent = option.dataset.per || '';
   row.querySelector('[data-pack-benefit]').textContent = option.dataset.benefit || '';
-  const stock = row.querySelector('[data-sub-item-stock]');
-  stock.className = `stock ${option.dataset.stockState || option.dataset.stock}`;
-  stock.textContent = option.dataset.stockLabel || (option.dataset.stock === 'in' ? 'Op voorraad' : 'Niet op voorraad');
+  showStock(row, option);
   const orderCode = row.querySelector('[data-order-code]');
   orderCode.value = option.dataset.code;
   const inStock = option.dataset.stock === 'in';

@@ -3,13 +3,10 @@ import { onMounted, ref, watch } from 'vue'
 
 import {
   deleteDocument,
-  deleteImage,
   downloadDocument,
   fetchMedia,
-  imageUrl,
   setDocumentPublic,
   uploadDocument,
-  uploadImage,
   type ArticleMediaState,
 } from '@/api/articleMedia'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -17,14 +14,13 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { resizedImage, shopImages } from '@/utils/resize-image'
 import { saveFile } from '@/utils/save-file'
 
+import ArticleImages from './ArticleImages.vue'
 import { allMessages } from './submit-errors'
 
 /**
- * Card "Afbeelding en PDF's": one picture per article (resized in the browser, cleaned by the server) and up to five
- * PDFs, each of which can be shown as a download on the product page. Loaded lazily with the article screen.
+ * Card "Afbeelding en PDF's": the pictures of the article (ArticleImages) and up to five PDFs, each of which can be shown as a download on the product page. Loaded lazily with the article screen.
  */
 
 const props = defineProps<{ articleId: string; specifications?: ReadonlyArray<{ name: string; value: string }> }>()
@@ -34,7 +30,7 @@ const media = ref<ArticleMediaState | null>(null)
 const submit = useSubmit()
 
 onMounted(() => { void load() })
-watch(media, (state) => { if (state !== null) emit('image', state.image !== null) })
+watch(media, (state) => { if (state !== null) emit('image', state.images.length > 0) })
 
 async function load(): Promise<void> {
   await submit.run(async () => {
@@ -47,21 +43,6 @@ function chosen(event: Event): File | null {
   const file = input.files?.[0] ?? null
   input.value = ''
   return file
-}
-
-async function pickImage(event: Event): Promise<void> {
-  const file = chosen(event)
-  if (file === null) return
-  await submit.run(async () => {
-    media.value = await uploadImage(props.articleId, await resizedImage(file), await shopImages(file))
-  })
-}
-
-async function removeImage(): Promise<void> {
-  await submit.run(async () => {
-    await deleteImage(props.articleId)
-    media.value = media.value === null ? null : { ...media.value, image: null }
-  })
 }
 
 async function pickDocument(event: Event): Promise<void> {
@@ -111,47 +92,11 @@ function size(bytes: number): string {
         {{ message }}
       </UiAlert>
 
-      <section class="media__block">
-        <h3 class="media__title">
-          Afbeelding
-        </h3>
-        <img
-          v-if="media?.image"
-          class="media__image"
-          :src="imageUrl(articleId, media.image.hash)"
-          :alt="`Afbeelding van het artikel (${media.image.name})`"
-          :width="media.image.width"
-          :height="media.image.height"
-        >
-        <p
-          v-else
-          class="media__empty"
-        >
-          Nog geen afbeelding.
-        </p>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Afbeelding kiezen"
-          hint="JPEG, PNG of WebP. Een grote foto wordt verkleind."
-        >
-          <input
-            :id="id"
-            class="media__file"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            :aria-describedby="describedBy"
-            @change="pickImage"
-          >
-        </UiField>
-        <div v-if="media?.image">
-          <UiButton
-            :busy="submit.busy.value"
-            @click="removeImage"
-          >
-            Afbeelding verwijderen
-          </UiButton>
-        </div>
-      </section>
+      <ArticleImages
+        v-if="media"
+        v-model="media"
+        :article-id="articleId"
+      />
 
       <section class="media__block">
         <h3 class="media__title">
@@ -232,6 +177,7 @@ function size(bytes: number): string {
 <style scoped>
 .media {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 
@@ -243,16 +189,6 @@ function size(bytes: number): string {
 .media__title {
   margin: 0;
   font-size: 1rem;
-}
-
-.media__image {
-  max-width: 100%;
-  height: auto;
-  max-height: 240px;
-  object-fit: contain;
-  justify-self: start;
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
 }
 
 .media__empty {

@@ -53,7 +53,9 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
   tried in a container without visitors (`wpshop-proef`), then a new container starts next to the old one, which stops only after the new one answers and running requests are done (up to a minute). When the new one does not start, the old one stays.
   The new nginx also has to show a page before anything is replaced. The files of the last version that worked wait in `stack.werkend` until the new ones are accepted, so they also
   come back after a run that was cut off (at once, or at the next run). After `--stoppen` a shop that does not work with the new settings starts on the old ones.
-  The names then get another number (`wpshop-wordpress-2`). Settings of the database itself only change after `--stoppen`, at a quiet moment.
+  The names then get another number (`wpshop-wordpress-2`). The database cannot run twice on the same files, so when its
+  settings change it is replaced at the end, behind the maintenance page of WordPress: about 15 seconds, with an answer 503. Pages from the page cache go on as always. Choose a quiet moment; when the
+  database does not start, it goes back to the smallest size by itself.
   Never from an older version, except on purpose as the way back: that puts the old settings back.
 
 **Updating WooCommerce:** `aquatech-servertaken taak 0028 --klein`, at a quiet moment. It brings WooCommerce to 10.3.9, the last version of its present series (security fixes, no database steps),
@@ -80,6 +82,25 @@ already broken does not stop the update, a new fault does.
 memory next to its limit; `docker inspect -f '{{.State.OOMKilled}}' <container>` says `true`. The script sets the limit to the size of the server
 (at the top of 0024): 1400 MB and 4 workers on 4 GB, 2600 MB and 8 workers from 8 GB. The rule: workers x `memory_limit` (256 MB) + OPcache
 (320 MB) fits in the limit; `0024.test.sh` guards it. So keep the three together when one changes. More visitors at once than workers wait for their turn. Outside this sum: Imagick, while it makes the sizes of an uploaded photo.
+
+**Memory:** the sizes are at the top of 0024 and follow the server. From 8 GB (about 7,900 MB usable) the sum is, in MB:
+
+| Part | Limit together | Expected at a busy moment |
+|---|---|---|
+| Debian and Docker | none | 600 |
+| Shop: WordPress 2600, database 1024, nginx, tunnel and warm-up 192 | 3816 | 2000 (most ever: 3816) |
+| Hub, test stand | 2784 | 1000 |
+| Hub, production (`hub-prod`, still to start) | 2784 | 1000 |
+| aquatechservice.nl | 832 | 400 |
+| Update of one Hub: two versions side by side | 832 | 140 to 832 |
+
+The second column is an estimate from the limits and the sandbox, except the 140 (measured); `--diagnose` shows the real use of all containers. Expected together about 5,800 MB, and 7,650 MB with the shop at its limit,
+so it fits, but there is no room to give WordPress more. Nor would that help: 8 requests of 94 MB plus OPcache is about 1.1 GB. A build of aquatechservice.nl and an update of a Hub wait by themselves when there is too little.
+When the server is full after all, the kernel stops a worker of WordPress first, then the database, and the Hub last (`oom_score_adj`).
+
+The database did have to grow: its buffer pool was still 128 MB, and MariaDB does not use the file cache of Linux for its tables. Measured 2027-01-01 in the sandbox with 263 MB of tables and
+1 CPU, the same 15 heavy visits after a warm-up: 9.1 seconds and 113,000 reads from the disk with 128 MB, 2.4 seconds and 183 reads with 512 MB. The highest use, with 28 visits at once and a dump, was 417 MB, of which 263 MB tables. How large the
+tables of the real shop are was not known then: `--diagnose` and `--installeren` show it. When they fit in 128 MB the gain is small; when they outgrow 512 MB, look at the sum above first.
 
 **Slow admin:** look in WordPress at Tools > Site Health > Info > Server. "Opcode cache" full, or its strings at 100%, means PHP compiles part of the code again at every click; visitors notice little,
 because of the page cache. The sizes are in `ops/wpshop/wordpress/php.ini` and go live with `--installeren`. They count for the 1400 MB of the container, so first measure (2026-12-30, sandbox, WordPress 7.2 with 35 of the

@@ -235,17 +235,17 @@ final class ArticleDirectory
      * article group the sub-article belongs to.
      *
      * @param  list<string>  $ids
-     * @return array<string, array{display: string, days: int|null}>
+     * @return array<string, array{display: string, days: int|null, days_min: int|null}>
      */
     public function stockDisplays(array $ids): array
     {
         if ($ids === []) {
             return [];
         }
-        $articles = Article::query()->select(['id', 'group_id', 'stock_display', 'stock_display_days', 'phase_out'])->whereIn('id', $ids)->get();
+        $articles = Article::query()->select(['id', 'group_id', 'stock_display', 'stock_display_days', 'stock_display_days_min', 'phase_out'])->whereIn('id', $ids)->get();
         $groupIds = $articles->pluck('group_id')->filter(fn ($groupId): bool => is_string($groupId))->unique()->values()->all();
         /** @var array<string, Article> $groups */
-        $groups = $groupIds === [] ? [] : Article::query()->select(['id', 'stock_display', 'stock_display_days'])->whereIn('id', $groupIds)->get()->keyBy('id')->all();
+        $groups = $groupIds === [] ? [] : Article::query()->select(['id', 'stock_display', 'stock_display_days', 'stock_display_days_min'])->whereIn('id', $groupIds)->get()->keyBy('id')->all();
         $result = [];
         foreach ($articles as $article) {
             $source = $article;
@@ -258,8 +258,8 @@ final class ArticleDirectory
             // What is left is all there is, so no other text and no delivery time may stand there (Melding: TAK-0589). Only what
             // staff blocked for sale stays blocked.
             $result[$article->id] = $article->phase_out && $source->stock_display !== 'niet_leverbaar'
-                ? ['display' => self::PHASE_OUT, 'days' => null]
-                : ['display' => $source->stock_display, 'days' => $source->stock_display_days];
+                ? ['display' => self::PHASE_OUT, 'days' => null, 'days_min' => null]
+                : ['display' => $source->stock_display, 'days' => $source->stock_display_days, 'days_min' => $source->stock_display_days === null ? null : min($source->stock_display_days_min ?? $source->stock_display_days, $source->stock_display_days)];
         }
 
         return $result;
@@ -384,9 +384,10 @@ final class ArticleDirectory
 
     /**
      * Delivery terms of these articles for the webshop (ADR 0093): the rules that apply (the article's own, otherwise
-     * those of its article group; empty = none, the category may still have rules), the own lead time and the lead time
+     * those of its article group; empty = none, the category may still have rules), the own lead time (first the one of "In
+     * nalevering", which the shop shows at the article; Melding: TAK-0633) and the lead time
      * of the supplier (preferred supplier first, then the shortest), and the category for the category rules (the
-     * article's own, otherwise that of its group). Three queries, whatever the number of articles.
+     * article's own, otherwise that of its group). A fixed number of queries, whatever the number of articles.
      *
      * @param  list<string>  $articleIds
      * @return array<string, array{category_id: string|null, rules: list<array{method: string, min_qty: int, max_qty: int|null}>, lead_days: array{min: int, max: int}|null, supplier_lead_days: int|null}>
@@ -414,13 +415,16 @@ final class ArticleDirectory
             $supplierDays[$link->article_id] ??= $link->lead_days;
         }
 
+        $displays = $this->stockDisplays($articleIds);
         $terms = [];
         foreach ($articles as $article) {
+            $display = $displays[$article->id] ?? null;
             $own = DeliveryRules::clean($article->delivery_rules);
             $terms[$article->id] = [
                 'category_id' => $article->category_id ?? ($groupCategory[$article->group_id ?? ''] ?? null),
                 'rules' => $own !== [] ? $own : ($groupRules[$article->group_id ?? ''] ?? []),
-                'lead_days' => $article->lead_days_min === null || $article->lead_days_max === null ? null : ['min' => $article->lead_days_min, 'max' => $article->lead_days_max],
+                'lead_days' => $display !== null && $display['display'] === 'nalevering' && $display['days'] !== null ? ['min' => $display['days_min'] ?? $display['days'], 'max' => $display['days']]
+                    : ($article->lead_days_min === null || $article->lead_days_max === null ? null : ['min' => $article->lead_days_min, 'max' => $article->lead_days_max]),
                 'supplier_lead_days' => $supplierDays[$article->id] ?? null,
             ];
         }

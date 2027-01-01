@@ -30,16 +30,19 @@ services:
       MARIADB_PASSWORD_FILE: /run/secrets/db_password
       TZ: Europe/Amsterdam
     # The defaults (150 connections, performance schema) are for a bigger server than the share this stack gets.
+    # 0024 sets the memory to the size of the server. The buffer pool holds the tables; what does not fit comes from the disk every time.
     command:
-      - --innodb-buffer-pool-size=128M
+      - --innodb-buffer-pool-size=${DB_POOL_MB:-128}M
       - --max-connections=30
       - --max-allowed-packet=128M
       - --performance-schema=OFF
     secrets: [db_root_password, db_password]
     volumes: ['db:/var/lib/mysql']
     networks: [data]
-    mem_limit: 448m
-    memswap_limit: 576m
+    mem_limit: ${DB_MEM_MB:-448}m
+    memswap_limit: ${DB_MEMSWAP_MB:-576}m
+    # Without the database there is no shop at all, so on a full server one worker of WordPress goes first, and still before the Hub.
+    oom_score_adj: 200
     cpus: 1.0
     healthcheck:
       test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']

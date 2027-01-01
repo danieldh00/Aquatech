@@ -3,11 +3,12 @@
 namespace App\Domains\Articles\Media;
 
 use App\Support\Tenancy\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * The picture of an article (ADR 0041). `data` holds the encrypted bytes: load it only when the picture itself is
+ * A picture of an article (ADR 0041); an article can have several (Melding: TAK-0634). `data` holds the encrypted bytes: load it only when the picture itself is
  * served, never in a list.
  *
  * @property string $id
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $size_bytes
  * @property string $content_hash
  * @property string $data
+ * @property int $position
  */
 final class ArticleImage extends Model
 {
@@ -30,4 +32,14 @@ final class ArticleImage extends Model
 
     /** @var list<string> */
     protected $fillable = [];
+
+    /**
+     * The pictures in the order the shop shows them: the first one is the main picture.
+     *
+     * @return Builder<self>
+     */
+    public static function inOrder(): Builder
+    {
+        return self::query()->orderBy('position')->orderBy('id');
+    }
 }
