@@ -36,8 +36,9 @@ final class ShopCustomers
      * invited here: no mail, archived or anonymised).
      *
      * @param  array{name: string, email: string, password: string, phone: string|null, company_name: string|null, kvk_number: string|null, vat_number: string|null}  $input
+     * @param  bool  $canMail  Whether the shop can mail now; the account itself always starts unconfirmed.
      */
-    public function register(array $input, bool $verified): User|string
+    public function register(array $input, bool $canMail): User|string
     {
         $roleId = $this->roles->idByKey(self::CUSTOMER_ROLE);
         if ($roleId === null || User::query()->where('email', $input['email'])->exists()) {
@@ -45,7 +46,7 @@ final class ShopCustomers
         }
 
         try {
-            $outcome = DB::transaction(function () use ($input, $roleId, $verified): User|Customer|string {
+            $outcome = DB::transaction(function () use ($input, $roleId, $canMail): User|Customer|string {
                 // At most one row: customers_tenant_email_unique is on (tenant_id, lower(email)) (migration 0110).
                 $existing = Customer::query()
                     ->whereRaw('lower(email) = ?', [$input['email']])
@@ -55,7 +56,7 @@ final class ShopCustomers
                     if ($existing->user_id !== null) {
                         return 'email_taken';
                     }
-                    if ($verified || $existing->archived_at !== null || $existing->anonymized_at !== null) {
+                    if (! $canMail || $existing->archived_at !== null || $existing->anonymized_at !== null) {
                         return 'customer_exists';
                     }
 
@@ -70,7 +71,8 @@ final class ShopCustomers
                     'role_id' => $roleId,
                     'password' => $input['password'],
                     'must_change_password' => false,
-                    'email_verified_at' => $verified ? now() : null,
+                    // Only a link from a mail proves the address (Melding: TAK-0652), also when the shop cannot mail yet.
+                    'email_verified_at' => null,
                 ])->save();
 
                 $business = $input['company_name'] !== null;

@@ -486,9 +486,9 @@ final class NativeShopPages
         if (preg_match(ShopVisitor::ORDER_ID, $id) !== 1 || preg_match('/^(gst_[A-Za-z0-9]{40}|[A-Za-z0-9_-]{43})$/', $token) !== 1) {
             return false;
         }
-        $order = WebOrder::query()->select(['id', 'customer_id', 'guest_token_hash'])->find($id);
+        $order = WebOrder::query()->select(['id', 'customer_id', 'guest_token_hash', 'created_at'])->find($id);
 
-        return $order !== null && $order->customer_id === null && $order->guest_token_hash !== null && hash_equals((string) $order->guest_token_hash, WebOrder::hashToken($token));
+        return $order !== null && $order->opensWithGuestToken($token);
     }
 
     /**

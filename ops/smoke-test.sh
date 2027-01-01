@@ -59,6 +59,11 @@ for host in $(grep -rhoE 'https://[a-zA-Z0-9.-]+\.[a-z]{2,}' "$ROOT/backend/app"
   case " $not_called " in *" $host "*) continue ;; esac
   grep -qx "$host" <<<"$map_hosts" || fail "backend calls https://$host, which is not in egress.conf + aliases of uitgang"
 done
+# Called by Laravel itself (the password rule uncompromised()), so the search above does not find it. Without this host every
+# leaked password passes unnoticed, because an unreachable check lets a password through (ADR 0013, Melding: TAK-0652).
+for list in egress.conf egress.test.conf; do
+  grep -qE '^ +api\.pwnedpasswords\.com ' "$OPS/docker/web/$list" || fail "api.pwnedpasswords.com is not in $list: leaked passwords would be accepted"
+done
 ok "allowlist: egress.conf and the aliases of uitgang match, and cover every host the backend calls"
 
 # Next to the checks below, because both take minutes and hardly any CPU.

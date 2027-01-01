@@ -70,7 +70,8 @@ class UserFactory extends Factory
 
     /**
      * A staff member with an own role that has exactly these rights (plus what they need). A locked right (purchasing,
-     * margins, costing) only exists for the fixed role beheerder, so asking for one gives an administrator.
+     * margins, costing) only exists for the fixed role beheerder, so asking for one gives an administrator. With 2FA when
+     * these rights ask for it (ADR 0198); `withoutTwoFactor()` after it gives someone who still has to set it up.
      */
     public function withRights(string ...$rights): static
     {
@@ -78,13 +79,20 @@ class UserFactory extends Factory
             return $this->admin();
         }
 
-        return $this->state(function (array $attributes) use ($rights): array {
+        $factory = Rights::requireTwoFactor(Rights::ofRole($rights)) ? $this->withTwoFactor() : $this;
+
+        return $factory->state(function (array $attributes) use ($rights): array {
             $key = 'rol-'.Str::lower(Str::random(8));
             $role = new Role;
             $role->forceFill(['key' => $key, 'name' => $key, 'kind' => 'medewerker', 'rights' => $rights, 'locked' => false, 'is_default' => false])->save();
 
             return ['role_id' => $role->id];
         });
+    }
+
+    public function withoutTwoFactor(): static
+    {
+        return $this->state(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null]);
     }
 
     /**

@@ -10,7 +10,7 @@
 - **Standaardrollen** (`is_default`) zijn niet te verwijderen. Een eigen rol alleen als geen gebruiker hem heeft.
 - **`needs`:** een recht dat een ander recht nodig heeft, neemt dat mee, over de hele keten.
 - **Toegang per route:** middleware `right:<sleutel>`. De volgorde is vast: uitgeschakeld account (401), verplichte 2FA (403), recht (403), en pas daarna het opzoeken van een id (404).
-- **2FA:** verplicht voor wie het recht `beheer` heeft. Andere medewerkers mogen zonder 2FA werken en mogen dan ook "Ingelogd blijven" gebruiken. Dit vult ADR 0013 in.
+- **2FA:** verplicht voor wie het recht `beheer` heeft. Andere medewerkers mogen zonder 2FA werken en mogen dan ook "Ingelogd blijven" gebruiken. Dit vult ADR 0013 in. *Sinds 2027-01-01 geldt ADR 0198: ook verplicht met een recht op klanten, offertes, verkooporders of facturen.*
 - **Nieuwe gebruiker:** de beheerder vult naam, e-mailadres en rol in. De gebruiker krijgt een mail "wachtwoord instellen" met een eenmalige link, zeven dagen geldig. Er zijn geen tijdelijke wachtwoorden; een beheerder kent nooit het wachtwoord van een ander.
 - **Uitschakelen** in plaats van verwijderen: inloggen wordt geweigerd, open sessies en "Ingelogd blijven" vervallen.
 - **Laatste beheerder:** de laatste actieve gebruiker met `beheer` is niet uit te schakelen en houdt een rol met `beheer`. Niemand schakelt zijn eigen account uit.

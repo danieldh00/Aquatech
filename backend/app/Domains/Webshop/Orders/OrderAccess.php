@@ -27,7 +27,6 @@ final class OrderAccess
 
         $token = $request->header(self::GUEST_HEADER);
 
-        return $order->guest_token_hash !== null && is_string($token) && $token !== ''
-            && hash_equals($order->guest_token_hash, WebOrder::hashToken($token));
+        return $order->opensWithGuestToken(is_string($token) ? $token : null);
     }
 }

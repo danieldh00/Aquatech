@@ -232,6 +232,9 @@ vpstask_013_updates_zonder_onderbreking() {
 # Melding: TAK-0649: the service for track & trace (api.17track.net) is a new allowed host, with its alias in compose.yaml.
 vpstask_014_pakketvolging_toestaan() { vpstask_004_stack_starten; }
 
+# Melding: TAK-0652: the check on leaked passwords (api.pwnedpasswords.com) is a new allowed host, with its alias in compose.yaml.
+vpstask_015_wachtwoordcontrole_toestaan() { vpstask_004_stack_starten; }
+
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
 mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")
@@ -276,7 +279,7 @@ show_list() {
 }
 
 # Tasks that only restart the stack with newer server files. A stack that was just started has them (Melding: TAK-0625).
-RESTART_ONLY=" 008-kaartdienst-toestaan 009-back-ups-en-bewaking-herstellen 010-updates-zonder-wachttijd 013-updates-zonder-onderbreking 014-pakketvolging-toestaan "
+RESTART_ONLY=" 008-kaartdienst-toestaan 009-back-ups-en-bewaking-herstellen 010-updates-zonder-wachttijd 013-updates-zonder-onderbreking 014-pakketvolging-toestaan 015-wachtwoordcontrole-toestaan "
 
 case "$ACTION" in
   status) show_list ;;

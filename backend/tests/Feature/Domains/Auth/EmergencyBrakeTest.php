@@ -7,6 +7,8 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Session;
+use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Tests\TestCase;
 
 final class EmergencyBrakeTest extends TestCase
@@ -47,6 +49,23 @@ final class EmergencyBrakeTest extends TestCase
         $this->assertNull($fresh?->two_factor_confirmed_at);
         $this->assertSame(0, DB::table('sessions')->count());
         $this->assertTrue(AuditEntry::query()->where('event', '2fa.reset')->exists());
+    }
+
+    /** Melding: TAK-0653: a sign-in with the password alone does not survive the set-up of 2FA. */
+    public function test_setting_up_2fa_ends_the_other_sign_ins(): void
+    {
+        $user = User::factory()->create();
+        $user->forceFill(['remember_token' => 'oud'])->save();
+        $this->insertSession('s1', $user->id);
+        $this->insertSession(Session::getId(), $user->id);
+        $this->insertSession('other', null);
+
+        event(new TwoFactorAuthenticationConfirmed($user));
+
+        $this->assertSame(1, DB::table('sessions')->where('user_id', $user->id)->count());
+        $this->assertTrue(DB::table('sessions')->where('id', Session::getId())->exists());
+        $this->assertSame(2, DB::table('sessions')->count());
+        $this->assertNotSame('oud', $user->fresh()?->getRememberToken());
     }
 
     public function test_unknown_account_fails(): void

@@ -93,7 +93,7 @@ export function forgetUser(): void {
 /** The API says 2FA is missing although the local session thinks otherwise: align it, so /beveiliging offers the setup. */
 export function markTwoFactorMissing(): void {
   if (user.value !== null) {
-    user.value = { ...user.value, two_factor_enabled: false }
+    user.value = { ...user.value, two_factor_enabled: false, two_factor_missing: true }
   }
 }
 

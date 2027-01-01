@@ -94,12 +94,28 @@ final class RightsTest extends TestCase
         $this->assertSame(['plannen.bewerken', 'plannen'], Rights::forRoute('plannen', 'POST'));
     }
 
-    public function test_two_factor_is_needed_for_beheer_settings_and_system(): void
+    public function test_two_factor_is_needed_for_customers_sales_invoices_and_the_system(): void
     {
-        foreach (['beheer', 'instellingen.inzien', 'systeem.volledig'] as $right) {
-            $this->assertTrue(Rights::requiresTwoFactor($right), $right);
+        foreach (['beheer', 'instellingen.inzien', 'systeem.volledig', 'klanten.inzien', 'offertes.inzien', 'verkooporders.inzien', 'facturen.inzien', 'mobiel.facturen'] as $right) {
+            $this->assertTrue(Rights::requireTwoFactor(Rights::withNeeds([$right])), $right);
         }
-        $this->assertFalse(Rights::requiresTwoFactor('klanten.volledig'));
+        $this->assertFalse(Rights::requireTwoFactor([]));
+        $this->assertFalse(Rights::requireTwoFactor(Rights::withNeeds(['werkorders.volledig', 'planning.volledig', 'magazijn.volledig', 'voorraad.correctie', 'artikelen.volledig', 'nieuws.bewerken'])));
+    }
+
+    public function test_a_fitter_may_view_customers_without_two_factor_but_nothing_more(): void
+    {
+        $fitter = ['werkorders.uitvoerder', 'klanten.inzien', 'mobiel.klanten'];
+        $this->assertFalse(Rights::requireTwoFactor(Rights::withNeeds($fitter)));
+        foreach (['klanten.bewerken', 'offertes.inzien', 'verkooporders.inzien', 'facturen.inzien', 'instellingen.inzien'] as $extra) {
+            $this->assertTrue(Rights::requireTwoFactor(Rights::withNeeds([...$fitter, $extra])), $extra);
+        }
+    }
+
+    public function test_the_templates_for_fitter_and_picker_do_not_ask_for_two_factor_and_the_office_does(): void
+    {
+        $asks = array_map(Rights::requireTwoFactor(...), array_column(RoleTemplates::all(), 'rights', 'key'));
+        $this->assertSame(['verkoop' => true, 'installateur' => false, 'planner' => true, 'magazijn' => false, 'boekhouding' => true], $asks);
     }
 
     public function test_templates_are_complete_and_the_picker_sees_no_cost_or_margin(): void

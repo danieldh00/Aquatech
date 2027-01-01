@@ -43,6 +43,7 @@ interface Me {
   id: string
   name: string
   email: string
+  two_factor_missing?: boolean
   rights: string[]
   modules?: Record<string, boolean>
   news_unread?: number
@@ -113,6 +114,10 @@ async function loadMe(): Promise<OldMe | null> {
   }
   if (!response.ok) throw new Error(statusMessage(response.status))
   const me = (await response.json()) as Me
+  if (me.two_factor_missing) {
+    window.location.replace('/app/beveiliging')
+    return null
+  }
   if (!me.rights.includes('plannen.inzien')) {
     window.location.replace('/app/')
     return null

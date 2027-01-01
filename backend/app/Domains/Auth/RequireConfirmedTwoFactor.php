@@ -10,9 +10,9 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * 2FA is mandatory for users with the right `beheer` or any right on settings or the system (ASVS 2.x, ADR 0013,
- * 0020 and 0168): such a user without
- * confirmed TOTP only reaches the routes needed to set it up. Other staff may use the app without 2FA.
+ * 2FA is mandatory for users with the right `beheer` or any right on settings, the system, customers, quotes, sales
+ * orders or invoices (ASVS 2.x, ADR 0013 and 0198, Rights::requireTwoFactor): such a user without confirmed TOTP only
+ * reaches the routes needed to set it up. Other staff may use the app without 2FA.
  * Runs on the whole `api` group, so every new route is protected by default.
  * Fortify's /api/auth/* routes are in the `web` group and are not affected.
  *
@@ -46,6 +46,6 @@ final class RequireConfirmedTwoFactor
      */
     public static function isMissingFor(User $user): bool
     {
-        return $user->two_factor_confirmed_at === null && array_any($user->rights(), Rights::requiresTwoFactor(...));
+        return $user->two_factor_confirmed_at === null && Rights::requireTwoFactor($user->rights());
     }
 }

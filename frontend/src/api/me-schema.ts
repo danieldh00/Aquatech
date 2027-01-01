@@ -12,6 +12,8 @@ export const meSchema = z.object({
   /** Start page of Mijn profiel (first segment of a path, e.g. `facturen`); empty for the overview. */
   start_page: z.optional(z.string()),
   two_factor_enabled: z.boolean(),
+  /** 2FA is mandatory with the rights of this user and not set up yet (ADR 0198): only the set-up is open. */
+  two_factor_missing: z.optional(z.boolean()),
   /** The role of the user (ADR 0020); null for an account without a role. */
   role: z.nullable(z.object({ key: z.string(), name: z.string(), kind: z.string() })),
   /** Rights of the role, for showing and hiding only: the API checks them itself (`right:<key>`). */

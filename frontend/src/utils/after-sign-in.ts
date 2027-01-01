@@ -11,7 +11,7 @@ import { safeRedirect } from './safe-redirect'
  */
 export async function openAfterSignIn(router: Router, back: unknown): Promise<void> {
   const user = await refreshSession()
-  const target = user?.two_factor_enabled === false ? '/beveiliging' : safeRedirect(back)
+  const target = user?.two_factor_missing ? '/beveiliging' : safeRedirect(back)
   // The planner is its own page next to the SPA (ADR 0077): a full page load, not a route.
   if (target === '/beregening' || target.startsWith('/beregening/')) {
     window.location.assign(`/app${target}`)

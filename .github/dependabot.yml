@@ -1,0 +1,39 @@
+# Keeps the base images and the GitHub Actions up to date (Melding: TAK-0654): both are pinned to a digest or SHA, so without
+# this nothing tells that a newer one exists. Composer and npm are not here: .github/workflows/pakketten.yml does those.
+# How such a pull request gets merged: docs/afhankelijkheden.md. GitHub reads this file from master.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories: ["/ops/docker/*"]
+    target-branch: develop
+    schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Amsterdam }
+    # A version that is a few days old has had time to be withdrawn when something is wrong with it.
+    cooldown: { default-days: 5 }
+    labels: [geen-releasenotes]
+    groups:
+      images: { patterns: ["*"] }
+    ignore:
+      # A new main version of a database or runtime is a decision of its own (PostgreSQL: docs/postgres-versiewissel.md).
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "*php*", update-types: ["version-update:semver-minor"] }
+
+  - package-ecosystem: docker-compose
+    directories: ["/ops", "/ops/wpshop"]
+    target-branch: develop
+    schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Amsterdam }
+    cooldown: { default-days: 5 }
+    labels: [geen-releasenotes]
+    groups:
+      compose-images: { patterns: ["*"] }
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "*mariadb*", update-types: ["version-update:semver-minor"] }
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: develop
+    schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Amsterdam }
+    cooldown: { default-days: 5 }
+    labels: [geen-releasenotes]
+    groups:
+      actions: { patterns: ["*"] }

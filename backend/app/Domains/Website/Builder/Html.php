@@ -39,6 +39,8 @@ final class Html
 
     private const array STYLES = [
         'color', 'background', 'background-color', 'text-align', 'text-decoration', 'font-weight', 'font-style', 'font-family', 'font-size', 'line-height',
+        // The indent button of the old editor.
+        'padding-left',
     ];
 
     /** @throws BuilderRefused */

@@ -127,7 +127,7 @@ final class InstallationOverviewTest extends TestCase
         $role = new Role;
         $role->forceFill(['key' => 'rol-'.count($rights), 'name' => 'Rol '.count($rights), 'kind' => 'medewerker', 'rights' => $rights])->save();
 
-        return User::factory()->create(['role_id' => $role->id]);
+        return User::factory()->withTwoFactor()->create(['role_id' => $role->id]);
     }
 
     /**

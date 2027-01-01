@@ -262,6 +262,15 @@ final class PushTest extends TestCase
             ->handle(app(Push::class), app(PushDevices::class), app(VapidKeys::class));
     }
 
+    /** Melding: TAK-0653. */
+    public function test_nobody_gets_a_notification_before_the_mandatory_2fa_is_set_up(): void
+    {
+        $factory = User::factory()->withRights('mobiel.app', 'offertes.inzien');
+
+        $this->assertTrue(app(Push::class)->available($factory->create(), PushTopic::Test));
+        $this->assertFalse(app(Push::class)->available($factory->withoutTwoFactor()->create(), PushTopic::Test));
+    }
+
     public function test_a_new_melding_goes_to_the_staff_who_handle_meldingen(): void
     {
         Queue::fake();
