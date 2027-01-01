@@ -4,11 +4,11 @@ import { ref, watch } from 'vue'
 import { saveSite, type ContentView } from '@/api/webshop-content'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
-import CheckField from './CheckField.vue'
+import CheckField from '@/page-builder/CheckField.vue'
 import { workingSite } from './content-model'
 import PartActions from './PartActions.vue'
 import PartStatus from './PartStatus.vue'
-import TextField from './TextField.vue'
+import TextField from '@/page-builder/TextField.vue'
 import { usePartActions } from './use-part-actions'
 
 /**

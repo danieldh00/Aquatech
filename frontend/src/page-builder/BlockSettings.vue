@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import CheckField from '../CheckField.vue'
+import { inject } from 'vue'
+
 import BlockFields from './BlockFields.vue'
-import { BLOCK_KINDS, type EditorBlock, type EditorLook } from './editor-blocks'
+import { kindOf, type EditorBlock, type EditorLook } from './blocks'
+import { BUILDER_KEY } from './builder-key'
+import CheckField from './CheckField.vue'
 import EditorIcon from './EditorIcon.vue'
 
 /** Panel "Instellingen": the fields of the selected block and its look (background, space, where it shows). */
 defineProps<{ block: EditorBlock | undefined, open?: string }>()
 const emit = defineEmits<{ change: [path: string, value: unknown], look: [look: Partial<EditorLook>] }>()
 
-const BACKGROUNDS: [EditorLook['bg'], string][] = [['', 'Geen'], ['wit', 'Wit'], ['groen', 'Groen'], ['navy', 'Navy']]
+const builder = inject(BUILDER_KEY)
+if (builder === undefined) throw new Error('BlockSettings stands outside the page builder')
+const { set } = builder
+
 const SPACES: [EditorLook['space'], string][] = [['klein', 'Klein'], ['', 'Normaal'], ['ruim', 'Ruim']]
 
 /** Says where a hidden block still shows: the page shows only one screen at a time. */
@@ -21,17 +27,17 @@ function hiddenNote({ pc, phone }: EditorLook): string {
 <template>
   <div class="live-pane">
     <template v-if="block">
-      <h2><EditorIcon :name="BLOCK_KINDS[block.type].icon" />{{ BLOCK_KINDS[block.type].label }}</h2>
+      <h2><EditorIcon :name="kindOf(set, block.type).icon" />{{ kindOf(set, block.type).label }}</h2>
       <BlockFields
         :key="block.uid"
-        :fields="BLOCK_KINDS[block.type].fields"
+        :fields="kindOf(set, block.type).fields"
         :data="block.data"
         :open="open"
         @change="(path, value) => emit('change', path, value)"
       />
       <h3>Opmaak</h3>
       <div
-        v-if="BLOCK_KINDS[block.type].band"
+        v-if="kindOf(set, block.type).band"
         class="live-field"
         role="group"
         aria-label="Achtergrond"
@@ -39,7 +45,7 @@ function hiddenNote({ pc, phone }: EditorLook): string {
         <span class="live-label">Achtergrond</span>
         <span class="live-swatches">
           <button
-            v-for="[value, label] in BACKGROUNDS"
+            v-for="[value, label] in set.backgrounds"
             :key="value"
             type="button"
             :aria-pressed="block.look.bg === value"

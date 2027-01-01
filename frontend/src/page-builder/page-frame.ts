@@ -1,15 +1,22 @@
 /**
- * The document of the live page (ADR 0177): an iframe without an address of its own (`srcdoc`), with the stylesheets of the
- * shop. So the page gets the real screen width of a pc or phone, and the app's styles stay outside. The iframe has the
- * same origin and the same content security policy as the app; the public shop pages stay closed for iframes.
+ * The document of the page in the page builder (ADR 0177): an iframe without an address of its own (`srcdoc`), with the stylesheets of
+ * the shop or the website. So the page gets the real screen width of a pc or phone, and the app's styles stay outside. The iframe has
+ * the same origin and the same content security policy as the app; the public pages stay closed for iframes.
  */
+export interface PageFrame {
+  /** The document (frameDocument); empty until it is known. */
+  source: string
+  /** What a screen reader calls the frame. */
+  title: string
+  /** Selector of the part of the page below which the first block comes. */
+  above: string
+  /** Nothing on the page reacts to a click by itself. */
+  still?: boolean
+}
 
-/** The stylesheets: those of the shop, and the marks of the editor (served next to them, no visitor loads that one). */
-const STYLES = ['brand.css', 'winkel.css', 'pagina-bewerken.css']
-
-/** The empty document; the shop's page is drawn into its body (Teleport). */
-export function frameDocument(version: string): string {
-  const links = STYLES.map((name) => `<link rel="stylesheet" href="/assets/${name}?v=${encodeURIComponent(version)}">`).join('')
+/** The empty document; the page is drawn into its body (Teleport). */
+export function frameDocument(styles: readonly string[]): string {
+  const links = styles.map((url) => `<link rel="stylesheet" href="${url.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`).join('')
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Voorbeeld van de pagina</title>${links}</head><body></body></html>`
 }
 
@@ -17,8 +24,8 @@ export function frameDocument(version: string): string {
 export const DEVICES = { pc: ['Pc', 1280], tablet: ['Tablet', 820], phone: ['Telefoon', 390] } as const
 export type Device = keyof typeof DEVICES
 
-/** The text of an editable element: its own text, with a line break for every <br>. */
-export function textOf(element: Element): string {
+/** The text of an editable element; only a `long` text keeps its line breaks. */
+export function textOf(element: Element, long: boolean): string {
   const parts: string[] = []
   const walk = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) parts.push(node.nodeValue ?? '')
@@ -26,7 +33,9 @@ export function textOf(element: Element): string {
     else node.childNodes.forEach(walk)
   }
   element.childNodes.forEach(walk)
-  return parts.join('').replace(/\u00a0/g, ' ').replace(/\n$/, '')
+  const text = parts.join('').replace(/\u00a0/g, ' ')
+  // A template may have line breaks around a text, which a browser does not show.
+  return long ? text.replace(/\n$/, '') : text.replace(/\s+/g, ' ').trim()
 }
 
 export interface Box { left: number, top: number, width: number, height: number }

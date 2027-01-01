@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { BLOCK_KINDS, blockName, type EditorBlock } from './editor-blocks'
+import { inject } from 'vue'
+
+import { blockName, kindOf, type EditorBlock } from './blocks'
+import { BUILDER_KEY } from './builder-key'
 import EditorIcon from './EditorIcon.vue'
 
 /** The blocks of the page as a list ("Opbouw"): choose one, or change the order. On a phone this replaces dragging. */
 defineProps<{ blocks: EditorBlock[], selected: number | null }>()
 const emit = defineEmits<{ choose: [uid: number], move: [uid: number, place: number] }>()
+
+const builder = inject(BUILDER_KEY)
+if (builder === undefined) throw new Error('BlockTree stands outside the page builder')
+const { set } = builder
 </script>
 
 <template>
@@ -28,13 +35,13 @@ const emit = defineEmits<{ choose: [uid: number], move: [uid: number, place: num
           :aria-current="block.uid === selected ? 'true' : undefined"
           @click="emit('choose', block.uid)"
         >
-          <EditorIcon :name="BLOCK_KINDS[block.type].icon" /><span>{{ blockName(block) }}</span>
+          <EditorIcon :name="kindOf(set, block.type).icon" /><span>{{ blockName(set, block) }}</span>
         </button>
         <button
           type="button"
           class="live-mini"
           :disabled="index === 0"
-          :aria-label="`${blockName(block)} omhoog`"
+          :aria-label="`${blockName(set, block)} omhoog`"
           @click="emit('move', block.uid, index - 1)"
         >
           <EditorIcon name="up" />
@@ -43,7 +50,7 @@ const emit = defineEmits<{ choose: [uid: number], move: [uid: number, place: num
           type="button"
           class="live-mini"
           :disabled="index === blocks.length - 1"
-          :aria-label="`${blockName(block)} omlaag`"
+          :aria-label="`${blockName(set, block)} omlaag`"
           @click="emit('move', block.uid, index + 2)"
         >
           <EditorIcon name="down" />

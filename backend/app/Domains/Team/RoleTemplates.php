@@ -8,7 +8,7 @@ namespace App\Domains\Team;
  */
 final class RoleTemplates
 {
-    private const array DOMAINS = ['plannen', 'offertes', 'klanten', 'verkooporders', 'werkorders', 'planning', 'artikelen', 'voorraad', 'inkoop', 'magazijn', 'facturen', 'rapportages', 'webshop', 'nieuws', 'instellingen', 'systeem'];
+    private const array DOMAINS = ['plannen', 'offertes', 'klanten', 'verkooporders', 'werkorders', 'planning', 'artikelen', 'voorraad', 'inkoop', 'magazijn', 'facturen', 'rapportages', 'webshop', 'website', 'nieuws', 'instellingen', 'systeem'];
 
     /**
      * Levels per domain in the order of DOMAINS (0 Geen, 1 Inzien, 2 Bewerken, 3 Volledig), then the other rights.
@@ -16,18 +16,18 @@ final class RoleTemplates
      * @var array<string, array{label: string, levels: list<int>, extra: list<string>}>
      */
     private const array TEMPLATES = [
-        'verkoop' => ['label' => 'Verkoop', 'levels' => [2, 3, 2, 3, 1, 1, 1, 1, 0, 1, 1, 1, 2, 1, 0, 0], 'extra' => [
+        'verkoop' => ['label' => 'Verkoop', 'levels' => [2, 3, 2, 3, 1, 1, 1, 1, 0, 1, 1, 1, 2, 0, 1, 0, 0], 'extra' => [
             'plannen.alle', 'offertes.alle', 'offertes.versturen', 'verkooporders.retour', 'gegevens.artikelprijzen', 'gegevens.projectbedragen', 'gegevens.klantcontact',
         ]],
-        'installateur' => ['label' => 'Installateur', 'levels' => [2, 0, 1, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0], 'extra' => [
+        'installateur' => ['label' => 'Installateur', 'levels' => [2, 0, 1, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], 'extra' => [
             'werkorders.uitvoerder', 'gegevens.artikelprijzen', 'gegevens.klantcontact', 'mobiel.werkorders', 'mobiel.planning', 'mobiel.klanten', 'mobiel.artikelen',
         ]],
-        'planner' => ['label' => 'Planner', 'levels' => [0, 1, 1, 0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], 'extra' => ['offertes.alle', 'gegevens.klantcontact']],
-        'magazijn' => ['label' => 'Picker / Magazijn', 'levels' => [0, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 0], 'extra' => [
+        'planner' => ['label' => 'Planner', 'levels' => [0, 1, 1, 0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], 'extra' => ['offertes.alle', 'gegevens.klantcontact']],
+        'magazijn' => ['label' => 'Picker / Magazijn', 'levels' => [0, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0], 'extra' => [
             'magazijn.labels', 'gegevens.artikelprijzen', 'mobiel.artikelen', 'mobiel.magazijn',
         ]],
         // Without purchasing, purchase prices and margins: those stay with Beheerder (Melding: TAK-0350).
-        'boekhouding' => ['label' => 'Boekhouding', 'levels' => [0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 3, 1, 0, 1, 1, 0], 'extra' => [
+        'boekhouding' => ['label' => 'Boekhouding', 'levels' => [0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 3, 1, 0, 0, 1, 1, 0], 'extra' => [
             'offertes.alle', 'facturen.crediteren', 'facturen.boekhouding', 'gegevens.artikelprijzen', 'gegevens.projectbedragen', 'gegevens.klantcontact',
         ]],
     ];

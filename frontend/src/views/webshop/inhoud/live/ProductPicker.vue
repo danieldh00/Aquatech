@@ -5,7 +5,7 @@ import UiHelp from '@/components/ui/UiHelp.vue'
 import { fetchShopProducts, searchShopProducts, type PickedProduct } from '@/api/webshop-content'
 import { formatPrice, productImageSrc } from '@/shop/format'
 
-import EditorIcon from './EditorIcon.vue'
+import EditorIcon from '@/page-builder/EditorIcon.vue'
 
 /**
  * Picks articles of the webshop by name, picture and price instead of typing codes (ADR 0177). The chosen ones stand on top

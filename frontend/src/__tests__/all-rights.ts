@@ -13,6 +13,7 @@ export const ALL_RIGHTS: readonly string[] = [
   'facturen.inzien', 'facturen.bewerken', 'facturen.volledig', 'facturen.crediteren', 'facturen.boekhouding',
   'rapportages.inzien', 'rapportages.bewerken', 'rapportages.volledig',
   'webshop.inzien', 'webshop.bewerken', 'webshop.volledig', 'webshop.publiceren',
+  'website.inzien', 'website.bewerken', 'website.volledig', 'website.publiceren',
   'nieuws.inzien', 'nieuws.bewerken', 'nieuws.volledig',
   'instellingen.inzien', 'instellingen.bewerken', 'instellingen.volledig',
   'systeem.inzien', 'systeem.bewerken', 'systeem.volledig',

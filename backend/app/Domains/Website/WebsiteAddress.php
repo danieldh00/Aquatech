@@ -18,6 +18,14 @@ final class WebsiteAddress
         return in_array($request->getHost(), self::hosts(), true);
     }
 
+    /** Where visitors see the website of this Hub; null when it does not show it. */
+    public static function site(): ?string
+    {
+        $host = self::hosts()[0] ?? null;
+
+        return $host === null ? null : "https://{$host}";
+    }
+
     /** The real site; any other address is for trying out. */
     public static function isReal(Request $request): bool
     {

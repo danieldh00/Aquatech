@@ -336,7 +336,7 @@
 
 .live-swatches {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
   gap: 6px;
 }
 
@@ -365,6 +365,8 @@
 }
 
 .live-swatches .tint-wit { background: var(--color-inverse-text); }
+.live-swatches .tint-grijs { background: var(--color-bg); }
+.live-swatches .tint-blauw { background: color-mix(in srgb, var(--at-teal) 25%, transparent); }
 .live-swatches .tint-groen { background: var(--at-green-soft); }
 .live-swatches .tint-navy { background: var(--at-navy); }
 
@@ -594,6 +596,7 @@
 }
 
 .live-rich {
+  min-width: 0;
   flex: none;
   padding: 6px 10px;
   border-bottom: 1px solid var(--color-border);

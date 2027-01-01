@@ -10,14 +10,14 @@ use Illuminate\Console\Command;
 /** Reads aquatechservice.nl from stdin, from `website:exporteren` in the container of the website (ADR 0196). */
 final class ImportWebsiteCommand extends Command
 {
-    protected $signature = 'website:inlezen';
+    protected $signature = 'website:inlezen {--overschrijven : Ook als de website al in deze Hub is aangepast; die wijzigingen gaan dan weg}';
 
     protected $description = 'Neem de inhoud, instellingen, cijfers en afbeeldingen van aquatechservice.nl over van stdin; vervangt wat er van de website staat, alles of niets';
 
     public function handle(WebsiteImport $import): int
     {
         try {
-            $counts = $import->read($this->lines());
+            $counts = $import->read($this->lines(), (bool) $this->option('overschrijven'));
         } catch (WebsiteRefused $refused) {
             $this->error($refused->getMessage());
 
