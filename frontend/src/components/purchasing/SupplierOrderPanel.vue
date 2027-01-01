@@ -242,9 +242,7 @@ async function send(): Promise<void> {
             v-if="customer.missing.length > 0"
             tone="warning"
           >
-            Op klantorder {{ customer.number }} is dit niet ingevuld: {{ customer.missing.map((field) => ADDRESS_LABELS[field] ?? field).join(', ') }}. Vul het hier aan, of <RouterLink :to="{ name: 'order', params: { id: order.web_order_id } }">
-              pas het adres aan op de klantorder
-            </RouterLink>.
+            Op klantorder {{ customer.number }} is dit niet ingevuld: {{ customer.missing.map((field) => ADDRESS_LABELS[field] ?? field).join(', ') }}. Vul het hier aan, of <RouterLink :to="{ name: 'order', params: { id: order.web_order_id } }">pas het adres aan op de klantorder</RouterLink>.
           </UiAlert>
           <div
             v-else-if="differs"
