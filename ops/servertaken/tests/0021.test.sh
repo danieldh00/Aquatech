@@ -208,6 +208,11 @@ ln "$DUMP_DIR/hub-20260101-010000.dump.enc" "$STACK_DIR/backups/hub-20260101-010
 old_key="$(sha256sum <"$KEY")"; old_base="$(newest_physical)"; cp "$WORK/segment" "$SPOOL/000000010000000000000007"
 if FAKE_DUMP_FAILS=1 run hub-test --sleutel-overnemen hub-prod; then fail "a failed dump is an error"; fi
 grep -q 'de nieuwe dump mislukte; draai dit commando opnieuw' "$WORK/out" || fail "failed dump: message"
+# A WAL file that cannot be written is not reported as done.
+mkdir "$STACK_DIR/backups/wal/wal-000000010000000000000007.gz.enc.bezig"
+if run hub-test --sleutel-overnemen hub-prod; then fail "a failed WAL round is an error"; fi
+grep -q 'het WAL-archief bijwerken mislukte' "$WORK/out" || fail "failed WAL round: message"
+rmdir "$STACK_DIR/backups/wal/wal-000000010000000000000007.gz.enc.bezig" 2>/dev/null || true
 run hub-test --sleutel-overnemen hub-prod || fail "take over after a failed first run"
 cmp -s "$KEY" "$OTHER_KEY" && [ "$(stat -c %a "$KEY")" = 400 ] || fail "the key of the other stack, 0400"
 aside="$(echo "$STACK_DIR"/server/oude-sleutel-*)"

@@ -323,7 +323,8 @@ case "$ACTION" in
   controle)
     [ -f "$ENV_FILE" ] || die "er is nog geen stack $STACK; draai eerst de openstaande taken"
     # From the work directory, so looking never moves the checkout.
-    [ -f "$WORK/ops/back-up-lib.sh" ] || { mkdir -p "$WORK/ops"; fetch ops/servertaken/back-up-lib.sh "$WORK/ops/back-up-lib.sh"; }
+    mkdir -p "$WORK/ops"
+    for lib in back-up-lib.sh switch-lib.sh; do [ -f "$WORK/ops/$lib" ] || fetch "ops/servertaken/$lib" "$WORK/ops/$lib"; done
     fetched_task 0025-livegang-controle.sh "$STACK"
     ;;
   taak)

@@ -142,7 +142,7 @@ take_over_key() { # <other stack>
   log "nieuwe volledige back-up maken (kan enkele minuten duren)"
   OLD_APP_DIR="$OLD_APP_DIR" bash "$TASK_DIR/0009-back-ups-beheren.sh" "$STACK" --timer || true
   prod_psql -c 'SELECT pg_switch_wal()' >/dev/null 2>&1 || true
-  run_timer || true
+  run_timer || die "het WAL-archief bijwerken mislukte; los de fout hierboven op en draai dit commando opnieuw"
   OLD_APP_DIR="$OLD_APP_DIR" bash "$TASK_DIR/0005-back-ups-zichtbaar.sh" "$STACK" || log "LET OP: de lijst met back-ups in de app is nog niet bijgewerkt; dat gebeurt binnen een uur vanzelf"
 
   # Proof, not trust: every kind of backup that is in use now must open with the key that is in place now.
