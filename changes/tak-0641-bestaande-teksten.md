@@ -8,4 +8,4 @@ titel: Specificaties: ook bestaande teksten in het Nederlands
 
 ## Changelog
 Teksten op het scherm naar het Nederlands als voorstel (`SpecDutch`, POST `/api/articles/{article}/specs/dutch`), en een compacte bronregel in het raster. (Melding: TAK-0641)
-Het nog niet uitgebrachte kenmerktype "Bereik" is weer verwijderd; migratie 0702 maakt er een tekst van met behoud van de waarden. (Melding: TAK-0640)
+Het nog niet uitgebrachte kenmerktype "Bereik" is weer verwijderd; migratie 0704 maakt er een tekst van met behoud van de waarden. (Melding: TAK-0640)

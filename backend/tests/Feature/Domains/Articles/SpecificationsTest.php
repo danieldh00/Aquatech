@@ -435,7 +435,7 @@ final class SpecificationsTest extends TestCase
     public function test_a_range_of_before_becomes_a_text_without_losing_a_number(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $migration = require database_path('migrations/0702_turn_range_spec_attributes_into_text.php');
+        $migration = require database_path('migrations/0704_turn_range_spec_attributes_into_text.php');
         $this->assertInstanceOf(Migration::class, $migration);
         $this->assertTrue(method_exists($migration, 'down') && method_exists($migration, 'up'));
         $migration->down();
