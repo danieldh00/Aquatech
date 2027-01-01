@@ -4,6 +4,7 @@ namespace App\Domains\Website\Admin\Kinds;
 
 use App\Domains\Website\Admin\ContentKind;
 use App\Domains\Website\Admin\Field;
+use App\Domains\Website\Locations\LocationCopies;
 use App\Domains\Website\Models\Page;
 use App\Domains\Website\Pages\DatabasePages;
 use App\Domains\Website\Pages\LocationAddress;
@@ -82,19 +83,10 @@ final class Pages extends ContentKind
             $slug = LocationAddress::slug($stored);
             if ($slug === '') {
                 $fail('Gebruik letters of cijfers: de naam bepaalt het adres.');
-            } elseif (self::isTaken($stored)) {
+            } elseif (LocationCopies::isTaken($stored)) {
                 $fail("Op het adres /beregening/{$slug} staat al een pagina of een concept.");
             }
         }]];
-    }
-
-    /** Whether a page or a draft already has the address that this name makes. */
-    public static function isTaken(string $name): bool
-    {
-        $slug = LocationAddress::slug($name);
-
-        return Page::withDrafts()->pluck('name')->contains(static fn (mixed $other): bool => is_string($other)
-            && ($other === $name || LocationAddress::slug($other) === $slug));
     }
 
     public function fields(): array

@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+
+import { describePhoto, type PhotoPlace } from '@/api/website-photos'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
+
+/** The alt text of a photo in the texts of one page. */
+const props = defineProps<{ path: string, page: PhotoPlace }>()
+const emit = defineEmits<{ saved: [alt: string] }>()
+
+const alt = ref(props.page.alt ?? '')
+const { busy, error, fieldError, run } = useSubmit()
+const { dirty, markClean } = useDirtyBlock('alt-teksten', () => alt.value)
+markClean()
+
+async function save(): Promise<void> {
+  await run(async () => {
+    alt.value = await describePhoto({ kind: props.page.kind, id: props.page.id, path: props.path, alt: alt.value })
+    markClean()
+    emit('saved', alt.value)
+  })
+}
+</script>
+
+<template>
+  <form
+    class="site-alt"
+    novalidate
+    @submit.prevent="save"
+  >
+    <UiField
+      v-slot="{ id, describedBy, invalid }"
+      label="Alt-tekst"
+      :error="fieldError('alt') ?? error ?? undefined"
+    >
+      <UiInput
+        :id="id"
+        v-model="alt"
+        maxlength="300"
+        placeholder="Beschrijf kort wat je ziet"
+        :described-by="describedBy"
+        :invalid="invalid"
+      />
+    </UiField>
+    <UiButton
+      v-if="dirty"
+      type="submit"
+      variant="primary"
+      :busy="busy"
+      :aria-label="`Alt-tekst opslaan voor ${page.label}`"
+    >
+      Opslaan
+    </UiButton>
+  </form>
+</template>
+
+<style scoped>
+.site-alt {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+  justify-items: start;
+}
+
+.site-alt > :first-child {
+  width: 100%;
+}
+</style>

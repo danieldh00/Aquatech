@@ -12,6 +12,9 @@ return new Guide(
         'Klik op een regel, pas de tekst of foto aan en klik op Opslaan. Bezoekers zien het meteen.',
         'Bij een pagina kun je ook op "Bewerken in paginabouwer" klikken. Sleep blokken naar de pagina en typ in de tekst zelf.',
         'De paginabouwer bewaart een concept. Bezoekers zien het pas na Publiceren, en je kunt altijd terug naar de gewone pagina.',
+        'Onder Afbeeldingen zie je waar elke foto staat. Kies "Zware foto\'s" en klik op "Lichter maken" als een pagina traag is, of vul de alt-tekst in.',
+        'Een pagina voor meer plaatsen maak je onder Concepten met "Plaatspagina\'s maken". Controleer de lijst, bekijk een voorbeeld en zet de concepten online.',
+        'Iets verwijderd? Onder Archief zet je het terug.',
     ],
     rights: ['website.inzien'],
 );

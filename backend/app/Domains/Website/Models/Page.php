@@ -4,6 +4,7 @@ namespace App\Domains\Website\Models;
 
 use App\Domains\Website\Pages\LocationAddress;
 use App\Support\Tenancy\BelongsToTenant;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * Only a draft can go to the archive (LocationCopies::discard()); the database refuses it for a page that is online.
  *
  * @property string $id
+ * @property CarbonInterface|null $created_at
+ * @property CarbonInterface|null $deleted_at
  * @property string $name
  * @property string|null $meta_title
  * @property string|null $meta_description
