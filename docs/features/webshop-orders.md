@@ -26,6 +26,7 @@ A sales order that is paid in advance by bank gets one reminder with the bank de
 - The stock is held as long as for an order on account (`account_hold_days`, default 14 days). With 0 (until shipped) it still ends after 14 days, because anybody can place such an order.
 - Concept purchase orders for articles the supplier delivers are made at "Betaling ontvangen", not at placing (`PrepareSupplierOrders`). An employee can still make them earlier with "Leveranciersbestelling klaarzetten".
 - Limits on unpaid orders: 2 per e-mail address and 3 per visitor for guests, 10 per customer (`WebOrder::holdingUnpaid`). An order counts until its stock is free again.
+- The KPIs "Te verzenden bestellingen" and "Webshop-omzet" leave out a shop order by bank transfer until it is paid.
 - The note of a guest is not in the mail before the payment: a guest can type any address.
 - An unpaid order that moves to a work order is billed there and never gets "Betaling ontvangen": make its purchase orders with the button.
 

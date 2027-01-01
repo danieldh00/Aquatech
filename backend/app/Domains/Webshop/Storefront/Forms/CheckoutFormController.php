@@ -17,6 +17,7 @@ use App\Domains\Webshop\Http\Orders\PlaceOrderRequest;
 use App\Domains\Webshop\Orders\OrderPlacer;
 use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\ProfilePageController;
@@ -508,15 +509,15 @@ final class CheckoutFormController
     }
 
     /**
-     * Remembers that this visitor placed a guest order (for the ceiling on unpaid guest orders per visitor), a month
-     * long: an order by bank transfer holds its stock for weeks.
+     * Remembers that this visitor placed a guest order (for the ceiling on unpaid guest orders per visitor), as
+     * long as an order by bank transfer can hold its stock.
      */
     private static function rememberGuestOrder(Request $request, string $orderId): void
     {
         $key = self::guestOrdersKey($request);
         $known = Cache::get($key);
         $ids = is_array($known) ? array_values(array_filter($known, 'is_string')) : [];
-        Cache::put($key, array_slice([...$ids, $orderId], -20), now()->addDays(30));
+        Cache::put($key, array_slice([...$ids, $orderId], -20), now()->addDays(PaymentOptions::MAX_ACCOUNT_HOLD_DAYS));
     }
 
     /** The cache key of the guest orders of this visitor. */

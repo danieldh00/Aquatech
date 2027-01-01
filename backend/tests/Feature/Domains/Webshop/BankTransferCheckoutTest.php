@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Dashboard\KpiSettings;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\ShopSessions;
@@ -158,8 +159,17 @@ final class BankTransferCheckoutTest extends TestCase
         $this->assertSame(WebOrder::NEW, $order->refresh()->status);
         $this->assertNotNull($order->reservation_released_at);
 
+        // Without the money it is no turnover and nothing to ship; after the payment it is.
+        $figures = function (): array {
+            $tiles = collect((array) $this->getJson('/api/kpis')->assertOk()->json('kpis'));
+
+            return [data_get($tiles->firstWhere('key', 'webshop_nieuw'), 'value'), data_get($tiles->firstWhere('key', 'webshop_omzet'), 'value')];
+        };
+        app(Settings::class)->set(KpiSettings::KEY, ['items' => [['key' => 'webshop_nieuw', 'enabled' => true], ['key' => 'webshop_omzet', 'enabled' => true]], 'period' => 'jaar']);
+        $this->assertSame([0, 0], $figures());
         $this->assertSame(0, Invoice::query()->count());
         $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 1905])->assertOk()->assertJsonPath('order.pay_status', 'betaald');
+        $this->assertSame([1, 1905], $figures());
         $this->assertSame(Invoice::PAID, Invoice::query()->where('web_order_id', $order->id)->sole()->status);
         $this->postJson('/api/orderpick/orders/'.$order->id.'/pick', $pick)->assertCreated();
     }
