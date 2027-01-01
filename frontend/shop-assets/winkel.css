@@ -861,6 +861,7 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .pump-curve-axis { stroke: var(--at-muted); stroke-width: 1; }
 .pump-curve-line { stroke: var(--at-chart-rest); stroke-width: 1.5; }
 .pump-curve-line.current { stroke: var(--at-chart-line); stroke-width: 3; }
+.pump-curve-leader { stroke: var(--at-chart-rest); stroke-width: 1; stroke-dasharray: 2 2; }
 .pump-curve-dot { fill: var(--at-chart-line); stroke: var(--at-white); stroke-width: 2; }
 .pump-curve-guide { stroke: var(--at-chart-line); stroke-width: 1; stroke-dasharray: 4 3; }
 .pump-curve-tip { position: absolute; z-index: 2; width: max-content; max-width: 100%; padding: 6px 10px; border-radius: 8px; background: var(--at-shop-navy-dark); color: var(--at-white); font-size: 0.85rem; font-weight: 600; pointer-events: none; }
