@@ -305,8 +305,8 @@ final class SeriesVariantsTest extends TestCase
         $this->addPdf($group);
         $this->travel(1)->minutes();
         $this->answer = [self::named('S4 8/9'), self::named('S4 4/14'), self::named('S4 1/22')];
-        $this->numbers = [['number' => '60141234', 'name' => 'S4 4/9', 'article' => 'a1', 'source' => 'b1', 'quote' => 'S4 4/9 60141234']];
-        $read = $this->postJson("{$path}/documents/variants")->assertOk()->assertJsonPath('all_read', true)->assertJsonCount(1, 'numbers')->json();
+        $this->numbers = [['number' => '60141234', 'name' => 'S4 4/9', 'article' => 'a1', 'source' => 'b1', 'quote' => 'S4 4/9 60141234'], ['number' => '60141235', 'name' => 'S4 8/9', 'article' => '', 'source' => 'b1', 'quote' => 'S4 8/9 60141235']];
+        $read = $this->postJson("{$path}/documents/variants")->assertOk()->assertJsonPath('all_read', true)->assertJsonCount(2, 'numbers')->assertJsonPath('numbers.1.article', null)->json();
         $this->asked = null;
 
         // Opened again: the same answer.
@@ -316,10 +316,14 @@ final class SeriesVariantsTest extends TestCase
         $id = $this->postJson("{$path}/series-variants", ['name' => 'S4 8/9'])->assertCreated()->json('row.id');
         Article::query()->whereKey($id)->update(['name' => 'Andere naam', 'code' => 'EIGEN', 'sub_values' => json_encode(['Type' => 'Klein'])]);
         $stored = $this->postJson("{$path}/unstocked-variants", ['name' => 'S4 4/14'])->assertCreated()->json('id');
-        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing.*.name', ['S4 1/22'])->assertJsonPath('variants.unstocked.*.name', ['S4 4/14']);
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing.*.name', ['S4 1/22'])->assertJsonPath('variants.unstocked.*.name', ['S4 4/14'])->assertJsonPath('variants.numbers.1.article', $id);
         $this->assertIsString($stored);
         $this->deleteJson("{$path}/unstocked-variants/{$stored}")->assertNoContent();
         $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing.*.name', ['S4 4/14', 'S4 1/22'])->assertJsonPath('variants.missing.0.source', 'serie.pdf');
+
+        // A variant that is gone is no longer the one of its number.
+        Article::query()->where('code', 'QS4-9')->delete();
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.numbers.0.article', null);
 
         // A PDF that came later was not read; without the PDF of the list there is no list.
         $this->travel(1)->minutes();
@@ -329,6 +333,10 @@ final class SeriesVariantsTest extends TestCase
         $this->answer = [self::named('S4 1/22')];
         $this->postJson("{$path}/documents/variants")->assertOk();
         $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.all_read', true)->assertJsonPath('variants.missing.*.name', ['S4 1/22']);
+        // Another PDF with the same name is not the one that was read.
+        ArticleDocument::query()->where('article_id', $group->id)->where('name', 'serie.pdf')->delete();
+        ArticleDocument::query()->where('article_id', $group->id)->update(['name' => 'serie.pdf']);
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing', []);
         ArticleDocument::query()->where('article_id', $group->id)->delete();
         $this->getJson("{$path}/documents/variants")->assertExactJson(['variants' => null]);
 

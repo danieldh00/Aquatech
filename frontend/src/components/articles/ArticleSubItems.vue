@@ -101,7 +101,7 @@ const series = useSeriesVariants(() => props.group.id, variants, {
 
 /** After saving, "Specificaties" gets a proposal from the PDF, once it is known that there is one. */
 async function afterNumbers(groupId: string, articleIds: string[]): Promise<void> {
-  if (series.comparing.value) await series.compare()
+  await series.compared()
   if (articleIds.length > 0 && groupId === props.group.id && variants.value?.pdf === true) emit('numbered', articleIds)
 }
 

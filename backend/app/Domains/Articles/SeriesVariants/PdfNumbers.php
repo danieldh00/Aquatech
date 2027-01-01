@@ -18,10 +18,12 @@ final class PdfNumbers
      * @param  array<mixed>  $answer  of the AI
      * @param  array<string, string>  $files  name of each PDF by its key
      * @param  array<string, string>  $articles  article id by the key the AI knows it by
+     * @param  array<string, string>  $added  name in the PDF by the id of the article that was made for it after the reading
      * @return list<PdfNumber>
      */
-    public static function from(array $answer, array $files, array $articles): array
+    public static function from(array $answer, array $files, array $articles, array $added = []): array
     {
+        $made = array_flip(array_map(self::plain(...), $added));
         $found = [];
         foreach (is_array($answer['numbers'] ?? null) ? $answer['numbers'] : [] as $row) {
             $field = static fn (string $name): string => is_array($row) && is_scalar($row[$name] ?? null) ? trim((string) $row[$name]) : '';
@@ -30,7 +32,7 @@ final class PdfNumbers
             if ($key === '' || $field('name') === '' || ! isset($files[$field('source')]) || mb_strlen($field('number')) > ManufacturerNumber::MAX || ! self::stands($field('number'), $field('quote'))) {
                 continue;
             }
-            $number = ['number' => ManufacturerNumber::clean($field('number')), 'name' => mb_substr($field('name'), 0, SeriesVariant::MAX_NAME), 'article' => $articles[$field('article')] ?? null];
+            $number = ['number' => ManufacturerNumber::clean($field('number')), 'name' => mb_substr($field('name'), 0, SeriesVariant::MAX_NAME), 'article' => $articles[$field('article')] ?? $made[self::plain($field('name'))] ?? null];
             // The same number at two variants proves nothing about either of them.
             if (! array_key_exists($key, $found)) {
                 $found[$key] = $number;
@@ -62,8 +64,12 @@ final class PdfNumbers
         if ($one['article'] !== null && $other['article'] !== null) {
             return $one['article'] === $other['article'];
         }
-        $plain = static fn (string $name): string => (string) preg_replace('/[^a-z0-9\/]+/', '', mb_strtolower($name));
 
-        return $plain($one['name']) === $plain($other['name']);
+        return self::plain($one['name']) === self::plain($other['name']);
+    }
+
+    private static function plain(string $name): string
+    {
+        return (string) preg_replace('/[^a-z0-9\/]+/', '', mb_strtolower($name));
     }
 }

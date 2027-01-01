@@ -161,7 +161,7 @@ final class ArticleSpecReading
         $files = $this->files($article, [], withPictures: false);
         $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets));
         $this->usage->record('varianten_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
-        $reading = SeriesReading::query()->updateOrCreate(['group_id' => $article->id], ['answer' => $read['answer'], 'files' => array_column($files, 'name', 'key'), 'articles' => $articles, 'read_at' => $started]);
+        $reading = SeriesReading::query()->updateOrCreate(['group_id' => $article->id], ['answer' => $read['answer'], 'files' => array_column($files, 'name', 'key'), 'documents' => array_column($files, 'document', 'key'), 'articles' => $articles, 'read_at' => $started]);
 
         return $this->variantsNow($article, $reading, $reading->files);
     }
@@ -178,9 +178,8 @@ final class ArticleSpecReading
         if ($reading === null) {
             return null;
         }
-        $documents = ArticleDocument::query()->select(['name', 'created_at'])->where('article_id', $article->id)->get();
-        $names = array_values($documents->map(static fn (ArticleDocument $document): string => $document->name)->all());
-        $files = array_filter($reading->files, static fn (string $name): bool => in_array($name, $names, true));
+        $documents = ArticleDocument::query()->select(['id', 'created_at'])->where('article_id', $article->id)->get();
+        $files = array_intersect_key($reading->files, array_filter($reading->documents, static fn (string $id): bool => $documents->contains('id', $id)));
 
         return $files === [] ? null : [...$this->variantsNow($article, $reading, $files), 'all_read' => $documents->every(static fn (ArticleDocument $document): bool => $document->created_at <= $reading->read_at)];
     }
@@ -198,7 +197,8 @@ final class ArticleSpecReading
         $added = SeriesVariant::query()->select(['article_id', 'name'])->where('group_id', $article->id)->whereNotNull('article_id')->get()->keyBy('article_id');
         $keys = array_flip($reading->articles);
         $existing = [];
-        foreach ($this->existingVariants($article) as $id => $variant) {
+        $variants = $this->existingVariants($article);
+        foreach ($variants as $id => $variant) {
             $existing[$keys[$id] ?? 'n'.count($existing)] = ['label' => $variant['label'], 'text' => trim($variant['text'].' '.($added->get($id)->name ?? ''))];
         }
 
@@ -207,7 +207,8 @@ final class ArticleSpecReading
             'all_read' => true,
             'missing' => MissingVariants::from($reading->answer, $files, $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : '')),
             'unstocked' => $unstocked,
-            'numbers' => PdfNumbers::from($reading->answer, $files, $reading->articles),
+            'numbers' => PdfNumbers::from($reading->answer, $files, array_filter($reading->articles, static fn (string $id): bool => isset($variants[$id])),
+                array_intersect_key($added->map(static fn (SeriesVariant $variant): string => $variant->name)->all(), $variants)),
         ];
     }
 
@@ -495,7 +496,7 @@ final class ArticleSpecReading
             foreach ($documents as $document) {
                 if (($document->article_id === $article->id) === $shared) {
                     $files[] = ['key' => 'b'.(count($files) + 1), 'kind' => SpecProposals::PDF, 'name' => $document->name, 'article' => $owner($document->article_id),
-                        'media_type' => 'application/pdf', 'base64' => base64_encode($this->media->documentBytes($document))];
+                        'media_type' => 'application/pdf', 'base64' => base64_encode($this->media->documentBytes($document)), 'document' => $document->id];
                 }
             }
             foreach ($images as $image) {

@@ -77,16 +77,13 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
     await paste(wrapper, 0, '777\n778')
     expect(wrapper.text()).toContain('Volgens PDF hoort dit bij 4/20.')
     expect(readings).toHaveLength(0)
-    wrapper.unmount()
 
-    // A PDF that came later was not in it: pasting numbers reads again.
+    // A PDF that is added while the article is open was not in it: pasting numbers reads again.
     server(() => answer(), undefined, { ...last, missing: [] }, { ...last, all_read: false })
-    const later = await mountIt()
-    await flushPromises()
-    expect(later.find('button[aria-label="4/20 toevoegen"]').exists()).toBe(true)
-    await paste(later, 0, '777\n778')
+    expect(wrapper.find('button[aria-label="4/20 toevoegen"]').exists()).toBe(true)
+    await paste(wrapper, 0, '777\n778')
     expect(readings).toHaveLength(1)
-    expect(later.find('button[aria-label="4/20 toevoegen"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="4/20 toevoegen"]').exists()).toBe(false)
   })
 
   it('takes the first column of a pasted block and keeps empty cells in their place', () => {

@@ -20,6 +20,7 @@ return new class extends Migration
             $table->foreignUuid('group_id')->constrained('articles')->cascadeOnDelete();
             $table->jsonb('answer');
             $table->jsonb('files');
+            $table->jsonb('documents');
             $table->jsonb('articles');
             $table->timestampTz('read_at');
             $table->timestampsTz();

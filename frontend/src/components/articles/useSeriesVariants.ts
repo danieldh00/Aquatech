@@ -87,42 +87,51 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     })
   }
 
-  let loading: Promise<void> = Promise.resolve()
-
-  /** What was found before is there at once. When that fails the list stays away, as before a reading. */
-  async function loadLast(): Promise<void> {
-    const group = groupId()
+  /** What the last reading says now. An error is no reason to stop: then it is as if nothing was read yet. */
+  async function last(group: string): Promise<SeriesVariants | null> {
     try {
-      const last = await fetchLastVariants(group)
-      if (group === groupId()) variants.value ??= last
+      return await fetchLastVariants(group)
     } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught
+      if (caught instanceof ApiError) return null
+      throw caught
     }
   }
 
   let running: Promise<void> | null = null
 
-  /** Reads the PDFs once, to compare pasted numbers with them; every reading is an AI request, so not when the last one still counts. */
+  /** Makes sure that pasted numbers are compared with every PDF. A reading is an AI request, so only when the last one missed a PDF or there was none. */
   function compare(): Promise<void> {
-    if (variants.value?.all_read === true || compareError.value !== null) return running ?? Promise.resolve()
-    running ??= loading.then(() => (variants.value?.all_read === true ? undefined : read()))
-    return running
+    if (running !== null) return running
+    if (compareError.value !== null) return Promise.resolve()
+    const mine = read().finally(() => {
+      if (running === mine) running = null
+    })
+    running = mine
+    return mine
   }
 
   async function read(): Promise<void> {
     const group = groupId()
-    comparing.value = true
-    try {
-      const found = await readMissingVariants(group)
-      // Another main product is on the screen by now, or "Specificaties" read the files meanwhile.
-      if (group === groupId() && variants.value?.all_read !== true) variants.value = found
-    } catch (caught) {
-      if (group === groupId()) compareError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
-    } finally {
-      comparing.value = false
-      running = null
+    // Asked again: a PDF may have been added or removed since the article was opened.
+    let found = await last(group)
+    if (group !== groupId()) return
+    if (found?.all_read !== true) {
+      comparing.value = true
+      try {
+        found = await readMissingVariants(group)
+      } catch (caught) {
+        if (group === groupId()) compareError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+        return
+      } finally {
+        comparing.value = false
+      }
     }
+    // Another main product may be on the screen by now.
+    if (group === groupId()) variants.value = found
   }
+
+  /** Waits for a comparison that is going on. */
+  const compared = (): Promise<void> => running ?? Promise.resolve()
 
   /** What the PDFs say against this number at this row; empty when they agree or say nothing. */
   function remark(number: string, row: SubRow | null, name: string): string {
@@ -144,8 +153,11 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     compareError.value = null
     running = null
     reported.clear()
-    loading = loadLast()
+    const group = groupId()
+    void last(group).then((found) => {
+      if (group === groupId()) variants.value ??= found
+    })
   }, { immediate: true })
 
-  return { missing, unstocked, error, busy: acting.busy, busyWith, notice, comparing, compareError, add, skip, restore, compare, remark }
+  return { missing, unstocked, error, busy: acting.busy, busyWith, notice, comparing, compareError, add, skip, restore, compare, compared, remark }
 }

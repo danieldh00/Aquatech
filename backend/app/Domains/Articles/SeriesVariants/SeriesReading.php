@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property string $group_id the main product
  * @property array<mixed> $answer
  * @property array<string, string> $files name of each PDF by its key in the answer
+ * @property array<string, string> $documents id of each PDF by its key in the answer
  * @property array<string, string> $articles article id by its key in the answer
  * @property Carbon $read_at when the reading started: a PDF that is newer was not in it
  */
@@ -26,8 +27,8 @@ final class SeriesReading extends Model
     protected $table = 'series_readings';
 
     /** @var list<string> */
-    protected $fillable = ['group_id', 'answer', 'files', 'articles', 'read_at'];
+    protected $fillable = ['group_id', 'answer', 'files', 'documents', 'articles', 'read_at'];
 
     /** @var array<string, string> */
-    protected $casts = ['answer' => 'array', 'files' => 'array', 'articles' => 'array', 'read_at' => 'datetime'];
+    protected $casts = ['answer' => 'array', 'files' => 'array', 'documents' => 'array', 'articles' => 'array', 'read_at' => 'datetime'];
 }
