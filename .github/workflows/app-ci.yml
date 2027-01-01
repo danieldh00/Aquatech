@@ -71,7 +71,9 @@ jobs:
             if [ "$waarde" = true ] && [ "$EVENT" = push ] && bash .github/scripts/al-getest.sh "$4" "$3"; then waarde=false; fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
-          deel backend backend '^backend/' backend
+          # Backend tests also read these files outside backend/ (base_path('../...')), so a change to one of them runs the tests too.
+          buiten='^ops/docker/web/nginx\.conf$|^deploy/vps/servertaken\.sh$|^frontend/src/(api/parcels|views/website/builder/site-blocks|page-builder/blocks)\.ts$'
+          deel backend backend "^backend/|$buiten" backend
           deel frontend frontend '^frontend/' frontend
 
   # Pint and PHPStan/Larastan, next to the tests: together about 3 minutes.
@@ -161,7 +163,7 @@ jobs:
           name: backend-dekking-${{ matrix.deel }}
           path: ${{ runner.temp }}/${{ matrix.deel }}.cov
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7 # "Re-run failed jobs" still finds the parts that had passed
           overwrite: true # a second attempt of this part
 
   # The outcome of the whole backend, under the name that al-getest.sh looks up: every part green and together at least 80% coverage.

@@ -4,4 +4,6 @@
 - Pint still checks everything. It runs next to the tests now, so its one and a half minutes no longer count.
 - An empty `.env` in the test jobs: without it every test had a warning in the log.
 - More parts: change the list `deel` in the workflow, nothing else.
-- Builds on the change of PR 1429 (limit of 45 minutes). The owner merges that one first, then this one.
+- First run: the slowest part 5.5 minutes, the whole backend 6 minutes; 3797 tests and 95.1% coverage, the same as in one job.
+- The backend job now also starts for the five files outside `backend/` that its tests read, such as `ops/docker/web/nginx.conf`.
+- Replaces PR 1429 (limit of 45 minutes). The owner merges this pull request.
