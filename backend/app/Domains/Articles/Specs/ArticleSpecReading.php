@@ -317,11 +317,10 @@ final class ArticleSpecReading
     /**
      * The Dutch text for values on the screen, also saved ones: reading leaves a filled field alone, so an English text from
      * before would stay (Melding: TAK-0641). Without a text that needs the AI there is no request.
+     * When the AI fails, what needs no AI still comes back, with the reason in `problem`.
      *
      * @param  list<Text>  $texts  `attribute` is an id
-     * @return list<Change>
-     *
-     * @throws OrderDocumentFailed
+     * @return array{changes: list<Change>, problem: string}
      */
     public function dutch(Article $article, array $texts): array
     {
@@ -337,13 +336,17 @@ final class ArticleSpecReading
             $questions[] = ['key' => 't'.($index + 1), 'attribute' => $names[$row['attribute']], 'text' => $row['text']];
         }
         if ($questions === []) {
-            return SpecDutch::changes($texts, []);
+            return ['changes' => SpecDutch::changes($texts, []), 'problem' => ''];
         }
-        $apiKey = $this->apiKey('Vertalen');
-        $read = $this->ask(fn (): array => $this->translator->translate($apiKey, AiModels::LIGHT, $questions));
+        try {
+            $apiKey = $this->apiKey('Vertalen');
+            $read = $this->ask(fn (): array => $this->translator->translate($apiKey, AiModels::LIGHT, $questions));
+        } catch (OrderDocumentFailed $error) {
+            return ['changes' => SpecDutch::changes($texts, []), 'problem' => $error->getMessage()];
+        }
         $this->usage->record('kenmerken_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
 
-        return SpecDutch::changes($texts, $read['answer']);
+        return ['changes' => SpecDutch::changes($texts, $read['answer']), 'problem' => ''];
     }
 
     /**

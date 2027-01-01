@@ -191,12 +191,16 @@ export async function lookUpArticleSpecs(articleId: string, articles: string[], 
   return (await client.request(path, { method: 'POST', body: { articles, attributes, known, filled }, schema: proposalsSchema })).proposals
 }
 
-const dutchTextsSchema = z.object({ changes: z.array(z.object({ attribute: z.guid(), text: z.string(), dutch: z.string() })) })
-export type DutchText = z.infer<typeof dutchTextsSchema>['changes'][number]
+const dutchTextsSchema = z.object({
+  changes: z.array(z.object({ attribute: z.guid(), text: z.string(), dutch: z.string() })),
+  /** Why not every text was checked; empty when all were. */
+  problem: z.string(),
+})
+export type DutchTexts = z.infer<typeof dutchTextsSchema>
 
 /** The Dutch text for values on the screen that are in another language or spelling (Melding: TAK-0641). Stores nothing. */
-export async function dutchSpecTexts(articleId: string, texts: KnownSpelling[], client: ApiClient = api): Promise<DutchText[]> {
-  return (await client.request(`/api/articles/${encodeURIComponent(articleId)}/specs/dutch`, { method: 'POST', body: { texts }, schema: dutchTextsSchema })).changes
+export function dutchSpecTexts(articleId: string, texts: KnownSpelling[], client: ApiClient = api): Promise<DutchTexts> {
+  return client.request(`/api/articles/${encodeURIComponent(articleId)}/specs/dutch`, { method: 'POST', body: { texts }, schema: dutchTextsSchema })
 }
 
 const missingVariantSchema = z.object({

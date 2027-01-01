@@ -203,7 +203,7 @@ describe('ArticleSpecifications', () => {
     const bodies: { articles: string[]; known: unknown[] }[] = []
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ pdf: true, missing: [], unstocked: [], numbers: [] }), { status: 200 }))
-      if (url.endsWith('/specs/dutch')) return Promise.resolve(new Response(JSON.stringify({ changes: [] }), { status: 200 }))
+      if (url.endsWith('/specs/dutch')) return Promise.resolve(new Response(JSON.stringify({ changes: [], problem: '' }), { status: 200 }))
       if (typeof init?.body !== 'string') return Promise.resolve(new Response(JSON.stringify({ ...data, attributes: [material], rows }), { status: 200 }))
       const body = JSON.parse(init.body) as { articles: string[]; known: unknown[] }
       bodies.push(body)
@@ -232,7 +232,7 @@ describe('ArticleSpecifications', () => {
     data.attributes[2] = attribute(voltId, 'Materiaal', '', { type: 'tekst' })
     const calls = stubFetch({
       [`GET /api/articles/${groupId}/specs`]: [200, data],
-      [`POST /api/articles/${groupId}/specs/dutch`]: [200, { changes: [{ attribute: voltId, text: 'STAINLESS STEEL AISI 304', dutch: 'RVS 304' }, { attribute: voltId, text: 'Oil filled', dutch: 'Oliegevuld' }] }],
+      [`POST /api/articles/${groupId}/specs/dutch`]: [200, { changes: [{ attribute: voltId, text: 'STAINLESS STEEL AISI 304', dutch: 'RVS 304' }, { attribute: voltId, text: 'Oil filled', dutch: 'Oliegevuld' }], problem: '' }],
       [`POST /api/articles/${groupId}/documents/variants`]: [200, { pdf: true, missing: [], unstocked: [], numbers: [] }],
     })
     const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId } })
@@ -248,6 +248,24 @@ describe('ArticleSpecifications', () => {
     // What the user types goes before it.
     await wrapper.get(`#spec-${subId}-${voltId}`).setValue('Messing')
     expect(wrapper.text()).not.toContain('Was: STAINLESS')
+  })
+
+  it('still looks for missing variants when the texts could not be put in Dutch, and says so (TAK-0641)', async () => {
+    const data = grid({ [voltId]: ['Oil filled'], [kwId]: ['1'], [pkId]: ['1.36'] }, {})
+    data.attributes[2] = attribute(voltId, 'Type motor', '', { type: 'tekst' })
+    const replies = { [`GET /api/articles/${groupId}/specs`]: [200, data], [`POST /api/articles/${groupId}/documents/variants`]: [200, { pdf: true, missing: [], unstocked: [], numbers: [] }], [`POST /api/articles/${groupId}/specs/dutch`]: [200, { changes: [], problem: 'De AI-dienst is niet bereikbaar.' }], [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals: [], model: 'x' }] } satisfies Parameters<typeof stubFetch>[0]
+    // Every field filled in, then one field to read; the same when the request itself fails.
+    for (const [empty, status, reason] of [[false, 200, 'De AI-dienst is niet bereikbaar.'], [true, 200, 'De AI-dienst is niet bereikbaar.'], [true, 502, '']] as const) {
+      if (empty) data.rows[0] = { ...grid({ [voltId]: ['Oil filled'] }).rows[0], id: subId } as (typeof data.rows)[number]
+      const calls = stubFetch({ ...replies, ...(status === 502 ? { [`POST /api/articles/${groupId}/specs/dutch`]: [502, {}] } : {}) })
+      const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId } })
+      await flushPromises()
+      await wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+      await flushPromises()
+      expect(calls.some((call) => call.includes('/documents/variants'))).toBe(true)
+      expect(wrapper.text()).toContain(`Niet alle teksten zijn nagekeken op Nederlands: ${reason}`)
+      wrapper.unmount()
+    }
   })
 
   it('shows one short line under a field of the grid, with the rest behind a click (TAK-0641)', async () => {

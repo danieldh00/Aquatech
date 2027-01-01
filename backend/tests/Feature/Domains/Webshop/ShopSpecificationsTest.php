@@ -271,6 +271,14 @@ final class ShopSpecificationsTest extends TestCase
         $this->shopArticle('HEAVY', 1000, ['category_id' => $heavy->id]);
         $own = $this->shopArticle('OWN', 1000, ['category_id' => $main->id]);
         ArticleSpecValue::query()->create(['article_id' => $own->id, 'spec_attribute_id' => $input->id, 'values' => ['1.1']]);
+        // A text in kW is no power to join with (a range of before is such a text, Melding: TAK-0640).
+        $pumps = $this->category('Pompen');
+        $span = $this->attribute('Vermogen van - tot', SpecAttribute::TEXT, 'kW');
+        $ranged = $this->shopArticle('RANGED', 1000, ['category_id' => $pumps->id]);
+        foreach ([[$span, '0,37 - 0,75 kW'], [$pk, '1']] as $position => [$attribute, $value]) {
+            CategorySpecAttribute::query()->create(['category_id' => $pumps->id, 'spec_attribute_id' => $attribute->id, 'position' => $position]);
+            ArticleSpecValue::query()->create(['article_id' => $ranged->id, 'spec_attribute_id' => $attribute->id, 'values' => [$value]]);
+        }
 
         /** @var list<array{code: string, specifications: list<array{name: string, value: string}>}> $articles */
         $articles = (array) $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json('articles');
@@ -279,6 +287,7 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW / 1 pk']], $tables['MAIN']);
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '2,2 kW']], $tables['HEAVY']);
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW'], ['name' => 'Opgenomen vermogen', 'value' => '1,1 kW']], $tables['OWN']);
+        $this->assertSame([['name' => 'Vermogen van - tot', 'value' => '0,37 - 0,75 kW'], ['name' => 'Motorvermogen', 'value' => '1 pk']], $tables['RANGED']);
     }
 
     /** Melding: TAK-0638: the order dragged in Beheer, also for an article in a subcategory that changed it. */

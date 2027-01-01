@@ -43,6 +43,8 @@ const reading = useSubmit()
 const proposals = ref<Record<string, SpecProposal>>({})
 /** What stood in a cell before its text became Dutch, per "articleId.attributeId"; gone after saving. */
 const before = ref<Record<string, { text: string; dutch: string }>>({})
+/** Why the texts could not be put in Dutch. Apart from the error of the reading, which did succeed then. */
+const dutchError = ref<string | null>(null)
 /** How the last reading went; null before the first one. */
 const readResult = ref<{ filled: number; asked: string[]; seen: string[]; rows: string[] } | null>(null)
 const progress = ref('')
@@ -258,19 +260,26 @@ async function readSources(from: 'files' | 'web', only?: string[]): Promise<void
 /** Puts the texts on the screen in Dutch, also the ones that were saved in another language: a reading leaves those alone (Melding: TAK-0641). */
 async function makeDutch(): Promise<void> {
   const shown = spellings(attributes.value.map(({ id }) => id))
+  dutchError.value = null
   if (left || shown.length === 0) return
   progress.value = 'Bezig met teksten in het Nederlands zetten.'
   await reading.run(async () => {
-    for (const { attribute: id, text, dutch } of await dutchSpecTexts(props.articleId, shown)) {
-      for (const row of gridRows.value) {
-        const cell = key(row.id, id)
-        if ((texts.value[cell] ?? '').trim() !== text) continue
-        const proposal = proposals.value[cell]
-        // A value that was just read keeps its source; one that stood there shows what it was.
-        if (proposal?.status === 'found' && proposal.values[0] === text) proposals.value[cell] = { ...proposal, values: [dutch] }
-        else before.value[cell] = { text, dutch }
-        texts.value[cell] = dutch
+    try {
+      const { changes, problem } = await dutchSpecTexts(props.articleId, shown)
+      dutchError.value = problem || null
+      for (const { attribute: id, text, dutch } of changes) {
+        for (const row of gridRows.value) {
+          const cell = key(row.id, id)
+          if ((texts.value[cell] ?? '').trim() !== text) continue
+          const proposal = proposals.value[cell]
+          // A value that was just read keeps its source; one that stood there shows what it was.
+          if (proposal?.status === 'found' && proposal.values[0] === text) proposals.value[cell] = { ...proposal, values: [dutch] }
+          else before.value[cell] = { text, dutch }
+          texts.value[cell] = dutch
+        }
       }
+    } catch (error) {
+      dutchError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
     }
   })
   progress.value = ''
@@ -489,6 +498,12 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
           tone="error"
         >
           {{ reading.error.value }}
+        </UiAlert>
+        <UiAlert
+          v-if="dutchError"
+          tone="error"
+        >
+          Niet alle teksten zijn nagekeken op Nederlands: {{ dutchError }}
         </UiAlert>
         <div class="spec-read">
           <div class="spec-read__actions">

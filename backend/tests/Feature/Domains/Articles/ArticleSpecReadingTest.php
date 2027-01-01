@@ -737,6 +737,7 @@ final class ArticleSpecReadingTest extends TestCase
     /** What was saved in English before stays in its field, because reading leaves a filled field alone (Melding: TAK-0641). */
     public function test_texts_that_were_filled_in_already_become_dutch_as_a_proposal(): void
     {
+        $this->postJson('/api/articles/'.Str::uuid7().'/specs/dutch')->assertUnauthorized();
         $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('P.1');
         $material = $this->attributes['k5']->id;
@@ -750,10 +751,10 @@ final class ArticleSpecReadingTest extends TestCase
             ['attribute' => $material, 'text' => 'RVS AISI 304', 'dutch' => 'RVS 304'],
             ['attribute' => $material, 'text' => 'rvs', 'dutch' => 'RVS'],
             ['attribute' => $material, 'text' => 'Cast iron', 'dutch' => 'Gietijzer'],
-        ]]);
+        ], 'problem' => '']);
         // Not a text attribute of this article.
-        $ask(['Stainless steel'], $this->attributes['k2']->id)->assertOk()->assertExactJson(['changes' => []]);
-        $ask(['Stainless steel'], (string) Str::uuid7())->assertOk()->assertExactJson(['changes' => []]);
+        $ask(['Stainless steel'], $this->attributes['k2']->id)->assertOk()->assertExactJson(['changes' => [], 'problem' => '']);
+        $ask(['Stainless steel'], (string) Str::uuid7())->assertOk()->assertExactJson(['changes' => [], 'problem' => '']);
 
         // The rest is for the AI; an answer that loses or changes a number, is empty or is for an unknown text does not count.
         $this->translator(static fn (array $texts): array => [
@@ -764,12 +765,18 @@ final class ArticleSpecReadingTest extends TestCase
             ['attribute' => $material, 'text' => '4” SUBMERSIBLE ELECTRIC PUMPS', 'dutch' => '4” elektrische onderwaterpompen'],
             ['attribute' => $material, 'text' => 'Shaft of stainless steel 316', 'dutch' => 'As van RVS 316'],
             ['attribute' => $material, 'text' => 'STAINLESS STEEL 304', 'dutch' => 'RVS 304'],
-        ]]);
+        ], 'problem' => '']);
         $this->assertSame(['STAINLESS STEEL AISI 304'], ArticleSpecValue::query()->sole()->values, 'Nothing is stored.');
 
         app(Settings::class)->set('aiEnabled', false);
-        $ask(['Oil filled'])->assertConflict();
+        // What needs no AI is not lost, and the reason comes along.
+        $ask(['Oil filled', 'STAINLESS STEEL 304'])->assertOk()->assertJsonPath('changes', [['attribute' => $material, 'text' => 'STAINLESS STEEL 304', 'dutch' => 'RVS 304']])
+            ->assertJsonPath('problem', 'Vertalen met AI staat uit (Beheer > Koppelingen > AI-sleutel).');
         $ask([])->assertUnprocessable();
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);
+        $foreign->save();
+        $this->postJson("/api/articles/{$foreign->id}/specs/dutch", ['texts' => [['attribute' => $material, 'value' => 'Oil filled']]])->assertNotFound();
         $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $ask(['Oil filled'])->assertForbidden();
     }
