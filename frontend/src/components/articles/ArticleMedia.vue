@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import {
   deleteDocument,
@@ -7,20 +7,24 @@ import {
   fetchMedia,
   setDocumentPublic,
   uploadDocument,
+  type ArticleDocument,
   type ArticleMediaState,
 } from '@/api/articleMedia'
+import { ApiError, ApiValidationError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { patiently } from '@/utils/patiently'
 import { saveFile } from '@/utils/save-file'
 
 import ArticleImages from './ArticleImages.vue'
 import { allMessages } from './submit-errors'
 
 /**
- * Card "Afbeelding en PDF's": the pictures of the article (ArticleImages) and up to five PDFs, each of which can be shown as a download on the product page. Loaded lazily with the article screen.
+ * Card "Afbeelding en PDF's": the pictures of the article (ArticleImages) and up to five PDFs. A PDF is a download on the product page unless it is switched off (Melding: TAK-0644). Loaded lazily with the article screen.
  */
 
 const props = defineProps<{ articleId: string; specifications?: ReadonlyArray<{ name: string; value: string }> }>()
@@ -38,19 +42,46 @@ async function load(): Promise<void> {
   })
 }
 
-function chosen(event: Event): File | null {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0] ?? null
-  input.value = ''
-  return file
+/** Whether the next PDFs are visible in the shop as soon as they are added. */
+const showNew = ref(true)
+/** Which file of how many is going up. */
+const progress = ref('')
+/** Why a chosen file was not added, one line per file. */
+const refused = ref<string[]>([])
+let closed = false
+onBeforeUnmount(() => { closed = true })
+
+function reason(caught: ApiError): string {
+  return (caught instanceof ApiValidationError ? Object.values(caught.fieldErrors)[0]?.[0] : undefined) ?? caught.userMessage
 }
 
-async function pickDocument(event: Event): Promise<void> {
-  const file = chosen(event)
-  if (file === null) return
+/** The files go up one by one; one that is refused does not stop the others. */
+async function pickDocuments(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const files = [...(input.files ?? [])]
+  input.value = ''
+  refused.value = []
+  const isPublic = showNew.value
   await submit.run(async () => {
-    media.value = await uploadDocument(props.articleId, file)
+    for (const [index, file] of files.entries()) {
+      if (closed) return
+      progress.value = files.length > 1 ? `PDF ${String(index + 1)} van ${String(files.length)} wordt toegevoegd…` : 'De PDF wordt toegevoegd…'
+      try {
+        media.value = await patiently(() => uploadDocument(props.articleId, file, isPublic), { stopped: () => closed })
+      } catch (caught) {
+        if (!(caught instanceof ApiError)) throw caught
+        refused.value.push(`${file.name}: ${reason(caught)}`)
+      }
+    }
   })
+  progress.value = ''
+}
+
+/** What a customer sees of the PDF, in words and colour. */
+function visibility(document: ArticleDocument): { text: string; tone: 'success' | 'warning' | 'neutral' } {
+  if (document.public) return { text: 'Zichtbaar', tone: 'success' }
+  if (document.publish_pending) return { text: 'Wordt zichtbaar', tone: 'warning' }
+  return { text: 'Verborgen', tone: 'neutral' }
 }
 
 /** Saves the choice; when the server refuses, the checkbox goes back to what is saved. */
@@ -85,7 +116,7 @@ function size(bytes: number): string {
   <UiCard title="Afbeelding en PDF's">
     <div class="media">
       <UiAlert
-        v-for="message in allMessages(submit.error.value, submit.fieldErrors.value)"
+        v-for="message in [...allMessages(submit.error.value, submit.fieldErrors.value), ...refused]"
         :key="message"
         tone="error"
       >
@@ -120,10 +151,13 @@ function size(bytes: number): string {
               {{ document.name }}
             </a>
             <span class="media__size">{{ size(document.size_bytes) }}</span>
+            <UiPill :tone="visibility(document).tone">
+              {{ visibility(document).text }}
+            </UiPill>
             <label class="media__check">
               <input
                 type="checkbox"
-                :checked="document.public"
+                :checked="document.public || document.publish_pending"
                 @change="togglePublic(document.id, $event.target as HTMLInputElement)"
               >
               Tonen op de productpagina
@@ -135,6 +169,12 @@ function size(bytes: number): string {
             >
               Verwijderen
             </UiButton>
+            <p
+              v-if="document.public_problem !== ''"
+              class="media__problem"
+            >
+              Niet zichtbaar in de webshop: {{ document.public_problem }}
+            </p>
           </li>
         </ul>
         <p
@@ -143,20 +183,36 @@ function size(bytes: number): string {
         >
           Nog geen PDF's.
         </p>
+        <label class="media__check">
+          <input
+            v-model="showNew"
+            type="checkbox"
+          >
+          Nieuwe PDF's meteen tonen op de productpagina
+        </label>
         <UiField
           v-slot="{ id, describedBy }"
-          label="PDF toevoegen"
-          hint="Hoogstens 5 PDF's van elk 10 MB. Bestanden met scripts of bijlagen worden geweigerd."
+          label="PDF's toevoegen"
+          hint="Je kunt er meer tegelijk kiezen. Hoogstens 5 PDF's van elk 10 MB. Bestanden met scripts of bijlagen worden geweigerd."
         >
           <input
             :id="id"
             class="media__file"
             type="file"
             accept="application/pdf"
+            multiple
+            :disabled="submit.busy.value"
             :aria-describedby="describedBy"
-            @change="pickDocument"
+            @change="pickDocuments"
           >
         </UiField>
+        <p
+          v-if="progress"
+          class="media__empty"
+          role="status"
+        >
+          {{ progress }}
+        </p>
         <ul
           v-if="specifications && specifications.length > 0"
           class="media__specs"
@@ -218,7 +274,14 @@ function size(bytes: number): string {
   gap: 8px 16px;
 }
 
+.media__document + .media__document {
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
 .media__link {
+  display: inline-flex;
+  align-items: center;
   min-height: var(--target-min);
   padding: 0;
   border: 0;
@@ -240,6 +303,13 @@ function size(bytes: number): string {
 
 .media__size {
   color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.media__problem {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-warn-text);
   font-size: 0.875rem;
 }
 
