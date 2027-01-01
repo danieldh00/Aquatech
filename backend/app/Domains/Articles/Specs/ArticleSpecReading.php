@@ -11,6 +11,9 @@ use App\Domains\Articles\Media\ArticleMedia;
 use App\Domains\Articles\PumpCurves\PumpCurveProposals;
 use App\Domains\Articles\PumpCurves\PumpCurveReader;
 use App\Domains\Articles\PumpCurves\PumpCurves;
+use App\Domains\Articles\Specifications\ArticleSpecValue;
+use App\Domains\Articles\Specifications\SpecAttribute;
+use App\Domains\Articles\Specifications\SpecSchema;
 use App\Domains\Articles\Specifications\SpecValues;
 use App\Domains\Planner\Recognition\AiDailyQuota;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
@@ -30,7 +33,8 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type SpecQuestion from ArticleSpecReader
  * @phpstan-import-type SpecTarget from ArticleSpecReader
  * @phpstan-import-type Proposal from SpecProposals
- * @phpstan-import-type GridRow from SpecValues
+ * @phpstan-import-type Grid from SpecValues
+ * @phpstan-import-type SchemaRow from SpecSchema
  * @phpstan-import-type CurveProposal from PumpCurveProposals
  */
 final class ArticleSpecReading
@@ -40,6 +44,11 @@ final class ArticleSpecReading
 
     /** At most this many pictures of the article itself: more cost tokens and seldom show another value. */
     private const int MAX_PICTURES = 5;
+
+    /** Spellings in use that go along with a text attribute, and how long one may be. */
+    private const int MAX_KNOWN = 15;
+
+    private const int MAX_KNOWN_LENGTH = 60;
 
     public function __construct(
         private readonly Settings $settings,
@@ -58,13 +67,14 @@ final class ArticleSpecReading
      *
      * @param  list<string>  $articleIds  the article itself, or variants of the article group
      * @param  list<string>  $attributeIds  attributes of its category
+     * @param  array<string, list<string>>  $known  attribute id => spellings of the values on the screen that are not saved yet
      * @return array{proposals: list<Proposal>, model: string} `article` and `attribute` of a proposal are ids
      *
      * @throws OrderDocumentFailed when there is nothing to read, AI is off or not set up, the ceiling is reached or reading failed
      */
-    public function read(Article $article, array $articleIds, array $attributeIds): array
+    public function read(Article $article, array $articleIds, array $attributeIds, array $known = []): array
     {
-        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds);
+        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known);
         $apiKey = $this->apiKey('Lezen');
         $model = $this->settings->string('aiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
@@ -112,13 +122,14 @@ final class ArticleSpecReading
      *
      * @param  list<string>  $articleIds  the article itself, or variants of the article group
      * @param  list<string>  $attributeIds  attributes of its category
+     * @param  array<string, list<string>>  $known  attribute id => spellings of the values on the screen that are not saved yet
      * @return array{proposals: list<Proposal>, model: string} `source` of a proposal is the address of the page
      *
      * @throws OrderDocumentFailed when AI is off or not set up, the ceiling is reached or the search failed
      */
-    public function lookUp(Article $article, array $articleIds, array $attributeIds): array
+    public function lookUp(Article $article, array $articleIds, array $attributeIds, array $known = []): array
     {
-        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds);
+        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known);
         $apiKey = $this->apiKey('Opzoeken');
         $model = $this->settings->string('relatedAiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::LIGHT;
@@ -139,11 +150,12 @@ final class ArticleSpecReading
      *
      * @param  list<string>  $articleIds
      * @param  list<string>  $attributeIds
+     * @param  array<string, list<string>>  $known
      * @return array{array<string, string>, list<SpecTarget>, array<string, string>, list<SpecQuestion>} article ids by key, the articles, attribute ids by key, the attributes
      *
      * @throws OrderDocumentFailed
      */
-    private function question(Article $article, array $articleIds, array $attributeIds): array
+    private function question(Article $article, array $articleIds, array $attributeIds, array $known): array
     {
         if ($article->group_id !== null) {
             throw new OrderDocumentFailed('sub_article', 'Een subartikel volgt zijn artikelgroep: haal de informatie op bij de artikelgroep.', 422);
@@ -162,13 +174,47 @@ final class ArticleSpecReading
         }
         $attributeOf = [];
         $questions = [];
+        $known = $this->known($grid, $attributes, $known);
         foreach ($attributes as $index => $attribute) {
             $key = 'k'.($index + 1);
             $attributeOf[$key] = $attribute['id'];
-            $questions[] = ['key' => $key, 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices'], 'multiple' => $attribute['multiple']];
+            $questions[] = ['key' => $key, 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices'], 'multiple' => $attribute['multiple'], 'known' => $known[$attribute['id']] ?? []];
         }
 
         return [$articleOf, $targets, $attributeOf, $questions];
+    }
+
+    /**
+     * The spellings of each text attribute that are in use: on the screen, then of this article and the default of its
+     * category, then of the other articles, the most used first. One that is not written as we write it is no example
+     * ("STAINLESS STEEL 304"), nor is a long text (Melding: TAK-0641).
+     *
+     * @param  Grid  $grid
+     * @param  list<SchemaRow>  $attributes
+     * @param  array<string, list<string>>  $onScreen
+     * @return array<string, list<string>>
+     */
+    private function known(array $grid, array $attributes, array $onScreen): array
+    {
+        $texts = array_values(array_filter($attributes, static fn (array $attribute): bool => $attribute['type'] === SpecAttribute::TEXT));
+        $used = [];
+        $rows = ArticleSpecValue::query()->toBase()->whereIn('spec_attribute_id', array_column($texts, 'id'))
+            ->selectRaw('spec_attribute_id, "values"->>0 as spelling, count(*) as uses')->groupByRaw('spec_attribute_id, "values"->>0')
+            ->orderByDesc('uses')->orderBy('spelling')->limit(1000)->get();
+        foreach ($rows as $row) {
+            if (is_string($row->spec_attribute_id) && is_string($row->spelling)) {
+                $used[$row->spec_attribute_id][] = $row->spelling;
+            }
+        }
+        $known = [];
+        foreach ($texts as $attribute) {
+            $own = array_merge(...array_map(static fn (array $row): array => $row['values'][$attribute['id']] ?? [], [...($grid['group'] === null ? [] : [$grid['group']]), ...$grid['rows']]));
+            $all = [...$onScreen[$attribute['id']] ?? [], ...$own, ...$attribute['default_values'], ...$used[$attribute['id']] ?? []];
+            $known[$attribute['id']] = array_slice(array_values(array_unique(array_filter($all,
+                static fn (string $value): bool => $value !== '' && mb_strlen($value) <= self::MAX_KNOWN_LENGTH && SpecWording::dutch($value) === $value))), 0, self::MAX_KNOWN);
+        }
+
+        return $known;
     }
 
     /**

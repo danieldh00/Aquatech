@@ -89,7 +89,7 @@ describe('ArticleSpecifications', () => {
   /** One proposal as the server sends it. */
   function proposal(attributeId: string, extra: Record<string, unknown> = {}) {
     return {
-      article: subId, attribute: attributeId, status: 'found', values: [], text: '', source: 'dab.pdf', kind: 'pdf', row: '', quote: '', converted: false, doubt: '', ...extra,
+      article: subId, attribute: attributeId, status: 'found', values: [], text: '', source: 'dab.pdf', kind: 'pdf', row: '', quote: '', converted: false, doubt: '', series: false, ...extra,
     }
   }
 
@@ -192,6 +192,36 @@ describe('ArticleSpecifications', () => {
     const rows = Array.from({ length: 45 }, (_, index) => ({ ...data.rows[0], id: `0193a1c2-7d4e-7f00-8a00-0000000b${String(index).padStart(4, '0')}` }))
     const { calls } = await readWith({ ...data, rows }, [])
     expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(3)
+  })
+
+  it('gives a fact of the whole series to every variant and sends the spellings on the screen along (TAK-0641)', async () => {
+    const data = grid({}, {})
+    const material = attribute(voltId, 'Materiaal', '', { type: 'tekst' })
+    const rows = Array.from({ length: 45 }, (_, index) => ({ ...data.rows[0], id: `0193a1c2-7d4e-7f00-8a00-0000000b${String(index).padStart(4, '0')}` }))
+    const last = rows[44]?.id ?? ''
+    const bodies: { articles: string[]; known: unknown[] }[] = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (typeof init?.body !== 'string') return Promise.resolve(new Response(JSON.stringify({ ...data, attributes: [material], rows }), { status: 200 }))
+      const body = JSON.parse(init.body) as { articles: string[]; known: unknown[] }
+      bodies.push(body)
+      // Only the first part names the fact; one variant of the last part has its own value.
+      const proposals = body.articles.includes(last)
+        ? [proposal(voltId, { article: last, values: ['RVS 316'], text: 'AISI 316' })]
+        : bodies.length === 1 ? body.articles.map((article) => proposal(voltId, { article, values: ['RVS 304'], text: 'AISI 304', doubt: 'Betreft de pompas.', series: true })) : []
+      return Promise.resolve(new Response(JSON.stringify({ proposals, model: 'x' }), { status: 200 }))
+    })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await flushPromises()
+
+    expect(bodies.map(({ articles }) => articles.length)).toEqual([25, 20])
+    expect(bodies.map(({ known }) => known)).toEqual([[], [{ attribute: voltId, value: 'RVS 304' }]])
+    const values = rows.map(({ id }) => (wrapper.get(`#spec-${id}-${voltId}`).element as HTMLInputElement).value)
+    expect(values).toEqual([...Array.from({ length: 44 }, () => 'RVS 304'), 'RVS 316'])
+    expect(wrapper.findAll('.ui-pill')).toHaveLength(44)
+    expect(wrapper.text()).toContain('45 velden ingevuld.')
+    expect(wrapper.get(`#spec-${last}-${voltId}`).attributes('title')).toBe('RVS 316')
   })
 
   it('splits the attributes when a category has very many', async () => {

@@ -153,23 +153,31 @@ const proposalSchema = z.object({
   converted: z.boolean(),
   /** Why the value needs a look; empty when it is sure. */
   doubt: z.string(),
+  /** The source says it about the whole series, so it also counts for variants in another part of the reading. */
+  series: z.boolean(),
 })
 export type SpecProposal = z.infer<typeof proposalSchema>
 const proposalsSchema = z.object({ proposals: z.array(proposalSchema) })
+
+/** A text on the screen that is not saved yet: the same fact then gets the same spelling (Melding: TAK-0641). */
+export interface KnownSpelling {
+  attribute: string
+  value: string
+}
 
 /**
  * Lets the AI of the organisation read values for these attributes from the PDFs and photos of the article (Melding:
  * TAK-0631). Nothing is stored: the answer holds proposals for the fields.
  */
-export async function readArticleSpecs(articleId: string, articles: string[], attributes: string[], client: ApiClient = api): Promise<SpecProposal[]> {
+export async function readArticleSpecs(articleId: string, articles: string[], attributes: string[], known: KnownSpelling[], client: ApiClient = api): Promise<SpecProposal[]> {
   const path = `/api/articles/${encodeURIComponent(articleId)}/documents/specs`
-  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: proposalsSchema })).proposals
+  return (await client.request(path, { method: 'POST', body: { articles, attributes, known }, schema: proposalsSchema })).proposals
 }
 
 /** The same, from pages that the AI finds on the internet. */
-export async function lookUpArticleSpecs(articleId: string, articles: string[], attributes: string[], client: ApiClient = api): Promise<SpecProposal[]> {
+export async function lookUpArticleSpecs(articleId: string, articles: string[], attributes: string[], known: KnownSpelling[], client: ApiClient = api): Promise<SpecProposal[]> {
   const path = `/api/articles/${encodeURIComponent(articleId)}/specs/lookup`
-  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: proposalsSchema })).proposals
+  return (await client.request(path, { method: 'POST', body: { articles, attributes, known }, schema: proposalsSchema })).proposals
 }
 
 export interface SpecExportQuery {

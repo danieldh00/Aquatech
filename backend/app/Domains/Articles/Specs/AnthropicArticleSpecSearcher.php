@@ -15,7 +15,8 @@ final class AnthropicArticleSpecSearcher extends AnthropicArticleSpecResearcher 
         .'Zoek alleen de gegeven kenmerken, ook als de pagina een andere naam of taal gebruikt (Capaciteit of Qmax is Maximale capaciteit, Kabellengte is Lengte stroomkabel). Geef nooit andere kenmerken. '
         .'Een pagina gaat soms over een hele serie: bepaal welke rij of kolom bij welk artikel hoort. Is dat niet zeker, raad dan niet: geef het kenmerk met certainty "rij_onbekend" en een lege value. '
         .'Staat iets er niet, laat het dan weg. Verzin niets en leid niets af uit de naam. '
-        .'Per gevonden waarde: attribute en article (de sleutels uit de lijsten), source (het volledige webadres van de gevonden pagina), '
+        .AnthropicArticleSpecReader::WORDING
+        .'Per gevonden waarde: attribute en article (de sleutels uit de lijsten, of article "alle"), source (het volledige webadres van de gevonden pagina), '
         .'text (alleen de waarde met eenheid, letterlijk zoals op de pagina; bij een bereik het deel dat het kenmerk vraagt, dus bij een maximum de hoogste waarde), '
         .'amount (bij een getal: het getal uit text als decimaal met een punt en zonder scheiding van duizendtallen, anders leeg), unit (de eenheid van de pagina, anders leeg), '
         .'value (de waarde voor het veld: een getal omgerekend naar de eenheid van het kenmerk; bij een keuzelijst precies de keuze die hetzelfde betekent, meerdere gescheiden met ";", '
