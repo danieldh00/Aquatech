@@ -25,6 +25,7 @@ use App\Domains\Webshop\Storefront\Models\OrderDeliveryBlock;
 use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -238,6 +239,27 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $this->assertSees($order, 'Bezorgd', 4);
     }
 
+    public function test_an_arrival_set_by_hand_is_not_mistaken_for_an_earlier_delivery_of_other_articles(): void
+    {
+        $this->location('Werkplaats', 2);
+        $order = $this->concept();
+        $this->putJson("/api/purchasing/orders/{$order->id}/delivery", ['kind' => 'magazijn'])->assertOk();
+        $this->postJson("/api/purchasing/orders/{$order->id}/place")->assertOk();
+        (new SalesShipment)->forceFill(['web_order_id' => $order->web_order_id, 'number' => 'LEV-1', 'status' => SalesShipment::DELIVERED, 'transport_mode' => 'eigen', 'delivered_at' => now()->subWeek()])->save();
+        $this->parcel($order, ['status' => 'bezorgd']);
+        // Monday by hand, plus two working days.
+        $this->assertSees($order, 'Verwachte levering: wo 6 januari', 3);
+    }
+
+    public function test_after_a_partial_receipt_the_parcels_so_far_do_not_finish_the_delivery(): void
+    {
+        $order = $this->ordered();
+        $this->news($this->parcel($order, ['link' => self::DHL]), 'Delivered');
+        $this->assertSees($order, 'Bezorgd', 3);
+        $order->forceFill(['status' => PurchaseOrder::PARTLY_RECEIVED])->save();
+        $this->assertSees($order, 'Levertijd volgt', 2);
+    }
+
     public function test_an_order_that_is_picked_up_ends_with_ready(): void
     {
         $this->location('Werkplaats', 1);
@@ -359,6 +381,30 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $this->postJson('/api/admin/seventeen-track/test')->assertUnprocessable()->assertJsonPath('code', 'sleutel');
         $keys = array_column(app(OpenTasks::class)->for($this->stockUser()), 'count', 'key');
         $this->assertSame(1, $keys['levering-controleren'] ?? null);
+    }
+
+    public function test_news_about_a_number_that_staff_just_changed_is_dropped_and_a_failed_round_keeps_refusals(): void
+    {
+        app(SeventeenTrackSettings::class)->save('SLEUTEL-17');
+        Queue::fake();
+        $order = $this->ordered();
+        $parcel = $this->parcel($order, ['number' => 'AB12345678']);
+        $refused = $this->parcel($order, ['number' => 'CD12345678']);
+        $refused->forceFill(['error' => 'geweigerd'])->save();
+        $parcel->forceFill(['registered_at' => now()])->save();
+        Http::fake([SeventeenTrackClient::BASE.'/*' => function () use ($parcel) {
+            // Staff saves another number while the question is out.
+            Parcel::query()->whereKey($parcel->id)->update(['number' => 'EF12345678', 'registered_at' => null]);
+
+            return Http::response(['code' => 0, 'data' => ['accepted' => [['number' => 'AB12345678', 'track_info' => ['latest_status' => ['status' => 'Delivered']]]], 'rejected' => []]]);
+        }]);
+        app(ParcelTracking::class)->round();
+        $this->assertSame(['EF12345678', '', null], [$parcel->refresh()->number, $parcel->status, $parcel->registered_at]);
+
+        Http::swap(new HttpFactory);
+        Http::fake([SeventeenTrackClient::BASE.'/*' => Http::response(['code' => 0, 'data' => ['errors' => [['code' => -18010002, 'message' => 'Invalid key']]]], 401)]);
+        app(ParcelTracking::class)->round();
+        $this->assertSame(['sleutel', 'geweigerd'], [$parcel->refresh()->error, $refused->refresh()->error]);
     }
 
     // The page of the supplier (TAK-0650).

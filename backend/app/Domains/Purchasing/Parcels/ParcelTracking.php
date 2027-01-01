@@ -6,6 +6,7 @@ use App\Domains\Purchasing\PurchaseOrder;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Throwable;
@@ -29,6 +30,9 @@ final class ParcelTracking
     /** Milestones that prove the parcel left the sender. */
     private const array MOVED = ['PickedUp', 'Departure', 'Arrival', 'OutForDelivery', 'AvailableForPickup', 'Delivered'];
 
+    /** Numbers that 17TRACK refused: offered again only after staff saved the parcel. */
+    private const array REFUSED = ['vervoerder', 'geweigerd'];
+
     public function __construct(private readonly SeventeenTrackSettings $settings, private readonly SeventeenTrackClient $client) {}
 
     /** One round; nothing happens without a key. */
@@ -43,7 +47,7 @@ final class ParcelTracking
         } catch (SeventeenTrackError $error) {
             // The key, the quota or the service: the same for every parcel. The parcels that wait for it say so.
             Log::warning('17TRACK round stopped', ['reason' => $error->reason, 'error' => $error->getMessage()]);
-            $this->open()->whereNull('registered_at')->update(['error' => $error->reason]);
+            $this->open()->whereNull('registered_at')->whereNotIn('error', self::REFUSED)->update(['error' => $error->reason]);
         }
     }
 
@@ -62,18 +66,18 @@ final class ParcelTracking
     private function register(): void
     {
         // A number that 17TRACK refused is not offered again every hour; saving the parcel again does that.
-        $parcels = $this->open()->whereNull('registered_at')->whereNotIn('error', ['vervoerder', 'geweigerd'])->orderBy('created_at')->limit(self::ROUND)->get();
+        $parcels = $this->open()->whereNull('registered_at')->whereNotIn('error', self::REFUSED)->orderBy('created_at')->limit(self::ROUND)->get();
         foreach ($parcels->chunk(SeventeenTrackClient::BATCH) as $index => $chunk) {
             $this->pause($index);
             $answer = $this->client->register($this->questions($chunk));
             foreach ($chunk as $parcel) {
                 $code = $answer['rejected'][$parcel->number] ?? null;
                 if (isset($answer['accepted'][$parcel->number]) || $code === SeventeenTrackClient::ALREADY_REGISTERED) {
-                    $parcel->forceFill(['registered_at' => now(), 'error' => ''])->save();
+                    $this->store($parcel, static fn (Parcel $fresh): bool => $fresh->forceFill(['registered_at' => now(), 'error' => ''])->save());
                 } elseif ($code !== null) {
-                    $parcel->forceFill(['error' => match ($code) {
+                    $this->store($parcel, static fn (Parcel $fresh): bool => $fresh->forceFill(['error' => match ($code) {
                         SeventeenTrackClient::CARRIER_UNKNOWN => 'vervoerder', -18019907, -18019908 => SeventeenTrackError::LIMIT, default => 'geweigerd',
-                    }])->save();
+                    }])->save());
                 }
             }
         }
@@ -92,12 +96,12 @@ final class ParcelTracking
                 try {
                     if (($answer['rejected'][$parcel->number] ?? null) === SeventeenTrackClient::NOT_REGISTERED) {
                         // Stopped at 17TRACK: the next round registers it again.
-                        $parcel->forceFill(['registered_at' => null])->save();
+                        $this->store($parcel, static fn (Parcel $fresh): bool => $fresh->forceFill(['registered_at' => null])->save());
 
                         continue;
                     }
                     $info = $answer['accepted'][$parcel->number]['track_info'] ?? null;
-                    $this->apply($parcel, is_array($info) ? $info : []);
+                    $this->store($parcel, fn (Parcel $fresh) => $this->apply($fresh, is_array($info) ? $info : []));
                 } catch (Throwable $error) {
                     // One odd answer must not stop the parcels behind it.
                     report($error);
@@ -105,6 +109,22 @@ final class ParcelTracking
                 }
             }
         }
+    }
+
+    /**
+     * Changes a parcel after an answer of 17TRACK. Staff may have given it another number or carrier while the question was
+     * out; then the answer is about another parcel and is dropped.
+     *
+     * @param  callable(Parcel): mixed  $change
+     */
+    private function store(Parcel $asked, callable $change): void
+    {
+        DB::transaction(static function () use ($asked, $change): void {
+            $fresh = Parcel::query()->lockForUpdate()->find($asked->id);
+            if ($fresh !== null && $fresh->number === $asked->number && $fresh->carrier === $asked->carrier) {
+                $change($fresh);
+            }
+        });
     }
 
     /**

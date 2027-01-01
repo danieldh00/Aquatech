@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $expected_from
  * @property string $expected_to
  * @property string|null $manual_status
+ * @property CarbonImmutable|null $manual_at when the status was set by hand
  * @property CarbonImmutable|null $manual_expected_on
  * @property CarbonImmutable|null $checked_at
  * @property string $error
@@ -79,15 +80,30 @@ final class Parcel extends Model
     protected function casts(): array
     {
         return [
-            'registered_at' => 'immutable_datetime', 'status_at' => 'immutable_datetime', 'underway_at' => 'immutable_datetime', 'checked_at' => 'immutable_datetime',
+            'registered_at' => 'immutable_datetime', 'status_at' => 'immutable_datetime', 'manual_at' => 'immutable_datetime', 'underway_at' => 'immutable_datetime', 'checked_at' => 'immutable_datetime',
             'expected_on' => 'immutable_date', 'manual_expected_on' => 'immutable_date', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        self::saving(static function (Parcel $parcel): void {
+            if ($parcel->isDirty('manual_status')) {
+                $parcel->manual_at = $parcel->manual_status === null ? null : CarbonImmutable::now();
+            }
+        });
     }
 
     /** Arrived at the address of the purchase order; that is not always the customer. */
     public function arrived(): bool
     {
         return ($this->manual_status ?? $this->status) === self::DELIVERED;
+    }
+
+    /** When it arrived: what was set by hand counts from that moment. */
+    public function arrivedAt(): ?CarbonImmutable
+    {
+        return ! $this->arrived() ? null : ($this->manual_status === null ? $this->status_at : $this->manual_at);
     }
 
     /** Really on its way: a parcel that is only announced is not. */

@@ -33,6 +33,7 @@ return new class extends Migration
             $table->string('expected_from', 5)->default('');
             $table->string('expected_to', 5)->default('');
             $table->string('manual_status', 12)->nullable();
+            $table->timestampTz('manual_at')->nullable();
             $table->date('manual_expected_on')->nullable();
             $table->timestampTz('checked_at')->nullable();
             $table->string('error', 20)->default('');

@@ -83,12 +83,11 @@ final class CustomerDeliveries
     {
         $received = $purchase->status === PurchaseOrder::RECEIVED;
         $here = $received || self::allArrived($purchase);
-        $arrivedAt = ! $here ? null : ($received && $purchase->closed_at !== null ? $purchase->closed_at : $purchase->parcels->max('status_at'));
-        $arrivedAt = $arrivedAt instanceof CarbonImmutable ? $arrivedAt : null;
+        $arrivedAt = ! $here ? null : ($received && $purchase->closed_at !== null ? $purchase->closed_at : $purchase->parcels->map(static fn (Parcel $parcel): ?CarbonImmutable => $parcel->arrivedAt())->filter()->max());
         $articles = self::articles($purchase);
         $sent = $here && $articles !== [] && array_diff($articles, $own['sent']) === [];
         // An own delivery from before the goods were here was about other articles of the order.
-        $delivered = $here && $own['delivered_at'] !== null && ($arrivedAt === null || $own['delivered_at']->greaterThanOrEqualTo($arrivedAt));
+        $delivered = $sent && $own['delivered_at'] !== null && ($arrivedAt === null || $own['delivered_at']->greaterThanOrEqualTo($arrivedAt));
         $last = $pickup ? $sent : $delivered;
         $arrival = $here ? $arrivedAt?->setTimezone('Europe/Amsterdam')->startOfDay() : self::arrival($purchase);
 
@@ -107,7 +106,7 @@ final class CustomerDeliveries
     private static function elsewhere(PurchaseOrder $purchase, bool $pickup): array
     {
         $parcels = $purchase->parcels;
-        $done = $purchase->status === PurchaseOrder::RECEIVED || ($parcels->isNotEmpty() && $parcels->every(static fn (Parcel $parcel): bool => $parcel->manual_status === Parcel::DELIVERED));
+        $done = $purchase->status === PurchaseOrder::RECEIVED || (self::allArrived($purchase) && $parcels->every(static fn (Parcel $parcel): bool => $parcel->manual_status === Parcel::DELIVERED));
         // When it reaches that address is not when it reaches the customer: only a date set by hand is shown.
         $byHand = $parcels->isNotEmpty() && $parcels->every(static fn (Parcel $parcel): bool => $parcel->manual_expected_on !== null);
 
@@ -119,9 +118,10 @@ final class CustomerDeliveries
         ];
     }
 
+    /** Every parcel arrived. After a partial receipt more is still to come, so then the parcels so far do not tell. */
     private static function allArrived(PurchaseOrder $purchase): bool
     {
-        return $purchase->parcels->isNotEmpty() && $purchase->parcels->every(static fn (Parcel $parcel): bool => $parcel->arrived());
+        return $purchase->status !== PurchaseOrder::PARTLY_RECEIVED && $purchase->parcels->isNotEmpty() && $purchase->parcels->every(static fn (Parcel $parcel): bool => $parcel->arrived());
     }
 
     private static function underway(PurchaseOrder $purchase): bool

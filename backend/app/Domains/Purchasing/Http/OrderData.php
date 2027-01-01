@@ -3,6 +3,7 @@
 namespace App\Domains\Purchasing\Http;
 
 use App\Domains\Purchasing\Ids;
+use App\Domains\Purchasing\Parcels\SupplierLinks;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderDocument;
 use App\Domains\Purchasing\PurchaseOrderLine;
@@ -19,7 +20,7 @@ use Illuminate\Support\Collection;
  */
 final class OrderData
 {
-    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders, private readonly FreightInvoices $freight) {}
+    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders, private readonly FreightInvoices $freight, private readonly SupplierLinks $links) {}
 
     /**
      * @param  Collection<int, PurchaseOrderLine>  $lines
@@ -172,7 +173,7 @@ final class OrderData
                     ],
                 ];
             }
-            $details[] = [...$this->summary($order, $lines, $names), ...CustomerOrderData::of($order), 'notes' => $order->notes, 'document' => $documents[$order->id] ?? null, 'lines' => $rows];
+            $details[] = [...$this->summary($order, $lines, $names), ...CustomerOrderData::of($order, $this->links), 'notes' => $order->notes, 'document' => $documents[$order->id] ?? null, 'lines' => $rows];
         }
 
         return $details;

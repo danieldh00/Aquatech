@@ -17,7 +17,7 @@ final class CustomerOrderData
     /**
      * @return array<string, mixed>
      */
-    public static function of(PurchaseOrder $order): array
+    public static function of(PurchaseOrder $order, SupplierLinks $links): array
     {
         return [
             'web_order_id' => $order->web_order_id,
@@ -28,7 +28,7 @@ final class CustomerOrderData
                 'lines' => DeliveryAddress::lines($order->delivery_to),
             ],
             'parcels' => $order->web_order_id === null ? [] : $order->parcels->map(static fn (Parcel $parcel): array => $parcel->view())->values()->all(),
-            'supplier_link' => $order->web_order_id === null ? null : app(SupplierLinks::class)->view($order),
+            'supplier_link' => $order->web_order_id === null ? null : $links->view($order),
             'mail_sent_at' => $order->mail_sent_at?->toIso8601String(),
             'mail_sent_to' => $order->mail_sent_to,
             'mail_error' => $order->mail_error,
