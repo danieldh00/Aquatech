@@ -21,20 +21,22 @@ import { formatCents } from '@/utils/money'
 import ArticleGroupsMergeDialog from './ArticleGroupsMergeDialog.vue'
 import ArticlePicker from './ArticlePicker.vue'
 import ArticleSubItemCopy from './ArticleSubItemCopy.vue'
+import ArticleSubItemMessage from './ArticleSubItemMessage.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from './optionValue'
+import { useSubItemSheet, type AddedRow } from './useSubItemSheet'
 
 /**
  * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle, saved at once; Omhoog and
  * Omlaag in the ⋯ menu for the keyboard), the Naam and the option value of each row editable in place (TAK-0325, TAK-0157),
  * per row Kopiëren, Losmaken and Verplaatsen in the ⋯ menu (TAK-0323), "+ Bestaand artikel toevoegen" (loose articles, or another main
  * product whose sub-articles are merged in) and "+ Nieuw subartikel" (opens the new-article screen with this group as
- * Hoofdproduct, TAK-0137).
+ * Hoofdproduct, TAK-0137). The column Fabrikantnummer takes a pasted column from Excel; that and the new rows it makes are
+ * saved with Opslaan (TAK-0643).
  */
 
 const props = defineProps<{ group: Article }>()
 const emit = defineEmits<{ saved: [article: Article] }>()
-
 
 type SubRow = Article['sub_items'][number]
 const rows = ref<SubRow[]>([...props.group.sub_items])
@@ -56,6 +58,28 @@ const moveError = ref<string | null>(null)
 watch(() => props.group.sub_items, (items) => {
   rows.value = [...items]
 })
+
+const sheet = useSubItemSheet(() => props.group, rows, (article) => {
+  emit('saved', article)
+})
+/** The sub-articles and below them the new rows that are not saved yet. */
+type ListRow = SubRow & { added?: AddedRow }
+const listRows = computed<ListRow[]>(() => [
+  ...rows.value,
+  ...sheet.added.value.map((added): ListRow => ({ id: added.key, code: '', name: '', manufacturer_code: added.number, sub_values: {}, sale_price_cents: null, archived: false, added })),
+])
+/** The existing article a new row is linked to, so its code and name need no input. */
+function linkedArticle(row: ListRow): { code: string; name: string } | null {
+  const check = sheet.checks.value[row.id]
+  return row.added !== undefined && (check?.action === 'link' || check?.action === 'incomplete') ? check.article : null
+}
+/** Whether the number of a new row belongs to an article that is there already. */
+function exists(row: ListRow): boolean {
+  const check = sheet.checks.value[row.id]
+  return check?.article != null && check.action !== 'ask'
+}
+/** A main product with a kind builds the codes of its sub-articles from diameter and thread. */
+const hasKind = computed(() => props.group.sub_group_id !== null)
 
 /** Saves the new order; on a failure the list goes back to what the server has. */
 const order = useDragOrder(rows, (next) => {
@@ -220,20 +244,27 @@ onBeforeUnmount(() => {
 })
 
 /** The columns of the shared app table; the order is set by dragging, so no column sorts. */
-const columns = [
+const columns = computed(() => [
   { key: 'handle', label: '', sortable: false },
   { key: 'code', label: 'Code', sortable: false },
-  { key: 'name', label: 'Naam', width: 'large', sortable: false },
+  { key: 'name', label: 'Naam', width: 'large' as const, sortable: false },
   { key: 'value', label: OPTION_VALUE_LABEL, sortable: false },
-  { key: 'price', label: 'Verkoopprijs', right: 'gegevens.artikelprijzen', align: 'right', sortable: false },
-  { key: 'status', label: 'Status', sortable: false },
+  { key: 'number', label: 'Fabrikantnummer', sortable: false },
+  // While numbers wait for Opslaan the messages take the place of price and status, so they stay in view.
+  ...(sheet.dirty.value
+    ? [{ key: 'message', label: 'Melding', sortable: false }]
+    : [
+        { key: 'price', label: 'Verkoopprijs', right: 'gegevens.artikelprijzen', align: 'right' as const, sortable: false },
+        { key: 'status', label: 'Status', sortable: false },
+      ]),
   { key: 'actions', label: '', sortable: false },
-] as const
+])
 
 const indexOf = (row: SubRow): number => rows.value.findIndex((item) => item.id === row.id)
 
 /** Each row is a drop target while a row is dragged; the placeholder line shows where it lands. */
-function dragAttrs(_row: SubRow, index: number): Record<string, unknown> {
+function dragAttrs(row: ListRow, index: number): Record<string, unknown> {
+  if (row.added !== undefined) return {}
   return {
     class: order.markOf(index),
     onDragover: (event: DragEvent) => {
@@ -290,9 +321,15 @@ watch(previewOptions, (options) => {
       >
         {{ listError }}
       </UiAlert>
+      <p
+        v-if="rows.length > 0"
+        class="hint"
+      >
+        Klik in het eerste vak en plak (Ctrl+V) een kolom uit Excel.
+      </p>
       <UiTable
         :columns="columns"
-        :rows="rows"
+        :rows="listRows"
         :row-key="(row) => row.id"
         :row-attrs="dragAttrs"
         caption="Subartikelen van deze artikelgroep"
@@ -306,7 +343,14 @@ watch(previewOptions, (options) => {
           </UiHelp>
         </template>
         <template #cell-handle="{ row }">
+          <UiPill
+            v-if="row.added"
+            :tone="exists(row) ? 'neutral' : 'info'"
+          >
+            {{ exists(row) ? 'Bestaat al' : 'Nieuw' }}
+          </UiPill>
           <span
+            v-else
             class="handle"
             draggable="true"
             title="Sleep om te ordenen"
@@ -315,7 +359,42 @@ watch(previewOptions, (options) => {
           >⋮⋮</span>
         </template>
         <template #cell-code="{ row }">
+          <template v-if="linkedArticle(row)">
+            {{ linkedArticle(row)?.code }}
+          </template>
+          <div
+            v-else-if="row.added && hasKind"
+            class="new-code"
+          >
+            <UiInput
+              :model-value="row.added.diameter"
+              autocomplete="off"
+              placeholder="Diameter"
+              :aria-label="`Diameter van nieuw nummer ${row.added.number}`"
+              @update:model-value="sheet.change(row.added, { diameter: $event })"
+            />
+            <UiInput
+              :model-value="row.added.thread"
+              autocomplete="off"
+              placeholder="Draad"
+              :aria-label="`Draad van nieuw nummer ${row.added.number}`"
+              @update:model-value="sheet.change(row.added, { thread: $event })"
+            />
+          </div>
+          <div
+            v-else-if="row.added"
+            class="new-code"
+          >
+            <UiInput
+              :model-value="row.added.code"
+              autocomplete="off"
+              placeholder="Code"
+              :aria-label="`Code van nieuw nummer ${row.added.number}`"
+              @update:model-value="sheet.change(row.added, { code: $event })"
+            />
+          </div>
           <RouterLink
+            v-else
             class="code"
             :to="{ name: 'article', params: { id: row.id } }"
           >
@@ -323,8 +402,19 @@ watch(previewOptions, (options) => {
           </RouterLink>
         </template>
         <template #cell-name="{ row }">
+          <template v-if="linkedArticle(row)">
+            {{ linkedArticle(row)?.name }}
+          </template>
           <UiInput
-            v-if="isEditing(row, 'name')"
+            v-else-if="row.added"
+            :model-value="row.added.name"
+            autocomplete="off"
+            :placeholder="`${group.name} ${row.added.value}`.trim()"
+            :aria-label="`Naam van nieuw nummer ${row.added.number}`"
+            @update:model-value="sheet.change(row.added, { name: $event })"
+          />
+          <UiInput
+            v-else-if="isEditing(row, 'name')"
             v-model="draft"
             data-edit-input
             data-name-input
@@ -358,7 +448,15 @@ watch(previewOptions, (options) => {
         </template>
         <template #cell-value="{ row }">
           <UiInput
-            v-if="isEditing(row, 'value')"
+            v-if="row.added"
+            :model-value="row.added.value"
+            autocomplete="off"
+            :placeholder="OPTION_VALUE_PLACEHOLDER"
+            :aria-label="`${OPTION_VALUE_LABEL} van nieuw nummer ${row.added.number}`"
+            @update:model-value="sheet.change(row.added, { value: $event })"
+          />
+          <UiInput
+            v-else-if="isEditing(row, 'value')"
             v-model="draft"
             data-edit-input
             data-value-input
@@ -390,16 +488,51 @@ watch(previewOptions, (options) => {
             role="alert"
           >{{ editError }}</span>
         </template>
+        <template #cell-number="{ row }">
+          <UiInput
+            class="number"
+            data-number-input
+            autocomplete="off"
+            :model-value="row.added ? row.added.number : sheet.numberOf(row)"
+            :aria-label="row.added ? 'Fabrikantnummer van nieuwe rij' : `Fabrikantnummer van ${row.code}`"
+            :invalid="sheet.checks.value[row.id]?.action === 'refuse'"
+            :described-by="sheet.checks.value[row.id] ? `melding-${row.id}` : undefined"
+            @paste="sheet.paste(listRows.indexOf(row), $event)"
+            @update:model-value="row.added ? sheet.change(row.added, { number: $event }) : sheet.setNumber(row, $event)"
+          />
+        </template>
+        <template #cell-message="{ row }">
+          <ArticleSubItemMessage
+            :id="`melding-${row.id}`"
+            :check="sheet.checks.value[row.id]"
+            :linked="Boolean(row.added?.linkId)"
+            @link="row.added && sheet.change(row.added, { linkId: $event })"
+            @unlink="row.added && sheet.change(row.added, { linkId: null })"
+            @confirm="row.added && sheet.change(row.added, { confirmed: true })"
+          />
+        </template>
         <template #cell-price="{ row }">
           {{ formatCents(row.sale_price_cents) }}
         </template>
         <template #cell-status="{ row }">
-          <UiPill :tone="row.archived ? 'neutral' : 'success'">
+          <UiPill
+            :tone="row.archived ? 'neutral' : 'success'"
+          >
             {{ row.archived ? 'Gearchiveerd' : 'Actief' }}
           </UiPill>
         </template>
         <template #cell-actions="{ row }">
-          <UiRowMenu :label="`Acties voor ${row.code}`">
+          <UiButton
+            v-if="row.added"
+            :aria-label="`Nieuwe rij ${row.added.number} verwijderen`"
+            @click="sheet.remove(row.added)"
+          >
+            Verwijderen
+          </UiButton>
+          <UiRowMenu
+            v-else
+            :label="`Acties voor ${row.code}`"
+          >
             <button
               type="button"
               :aria-label="`${row.code} omhoog`"
@@ -437,6 +570,30 @@ watch(previewOptions, (options) => {
           </UiRowMenu>
         </template>
       </UiTable>
+      <UiAlert
+        v-if="sheet.error.value"
+        tone="error"
+      >
+        {{ sheet.error.value }}
+      </UiAlert>
+      <div
+        v-if="sheet.dirty.value"
+        class="sub-items__save"
+      >
+        <UiButton
+          variant="primary"
+          :busy="sheet.saving.value"
+          @click="sheet.save"
+        >
+          Opslaan
+        </UiButton>
+        <UiButton
+          :disabled="sheet.saving.value"
+          @click="sheet.cancel"
+        >
+          Annuleren
+        </UiButton>
+      </div>
       <div
         v-if="previewValues.length > 0"
         class="preview"
@@ -534,6 +691,21 @@ watch(previewOptions, (options) => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.sub-items__save {
+  display: flex;
+  gap: 8px;
+}
+
+.new-code {
+  display: flex;
+  gap: 6px;
+  min-width: 9rem;
+}
+
+.number {
+  min-width: 9rem;
 }
 
 .handle {

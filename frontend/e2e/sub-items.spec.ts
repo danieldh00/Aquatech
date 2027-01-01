@@ -8,6 +8,7 @@ const sub = (n: number, name: string, value: string, archived = false) => ({
   id: `0193a1c2-7d4e-7f00-8a00-0000000e01${String(n).padStart(2, '0')}`,
   code: `WC-64${String(n).padStart(2, '0')}`,
   name,
+  manufacturer_code: '',
   sub_values: { Variant: value },
   sort: n,
   sale_price_cents: 163 + n,

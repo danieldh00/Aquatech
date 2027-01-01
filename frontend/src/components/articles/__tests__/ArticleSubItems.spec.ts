@@ -11,6 +11,7 @@ const subItem = (extra: Record<string, unknown> = {}) => ({
   id: ids.article,
   code: 'UD.KBI.20.12',
   name: 'Koppeling 20 mm',
+  manufacturer_code: '',
   sub_values: { Diameter: '20', Draad: '½"' },
   sale_price_cents: 250,
   archived: false,
