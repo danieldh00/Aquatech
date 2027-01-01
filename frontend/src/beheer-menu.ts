@@ -105,7 +105,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
       ]),
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },
       { label: 'GO! Express', to: { name: 'go-express' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'go express general overnight koerier label vrachtbrief aanmelden ophalen gordelmaat transporteur' },
-      { label: 'Track & trace', to: { name: 'track-trace' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: '17track track trace leverancier pakket volgen bezorgd onderweg vervoerder sleutel dhl dpd brt' },
+      { label: 'Track & trace', to: { name: 'track-trace' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'track trace leverancier pakket volgen bezorgd onderweg vervoerder sleutel dhl dpd brt' },
       { label: 'Scheepsvolging', to: { name: 'ais-stream' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'ais aisstream schip volgen zending container eta aankomst imo tracking sleutel' },
       { label: 'Google en meten', to: { name: 'measurement' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'google analytics ads adwords advertenties tag manager gtm clarity conversie statistieken cookies meten' },
       { label: 'Reistijd en afstand', to: { name: 'route-service' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'openrouteservice kaart route km kilometers reiskosten offerte sleutel' },

@@ -3,33 +3,39 @@
 namespace App\Domains\Purchasing\Parcels;
 
 /**
- * The carriers a track & trace link can be of, with their number at 17TRACK (Melding: TAK-0649). Without a number
- * 17TRACK finds the carrier itself.
+ * The carriers a track & trace link can be of, and the API that tells where their parcels are (Melding: TAK-0649). Without an
+ * API staff set the status by hand: DPD and BRT offer none for who only has a number, and we never read a website.
  */
 final class Carriers
 {
-    /** @var array<string, array{name: string, code: int|null}> */
+    /** DHL eCommerce in the Netherlands: without a key. */
+    public const string DHL_ECOMMERCE = 'dhl-ecommerce';
+
+    /** The other DHL companies: with the free key of DHL. */
+    public const string DHL_UNIFIED = 'dhl-unified';
+
+    /** @var array<string, array{name: string, api: string}> */
     public const array ALL = [
-        'dhl' => ['name' => 'DHL', 'code' => null],
-        'dhl-express' => ['name' => 'DHL Express', 'code' => 100001],
-        'dhl-de' => ['name' => 'DHL Paket (Duitsland)', 'code' => 7041],
-        'dhl-nl' => ['name' => 'DHL Parcel (Nederland)', 'code' => 100047],
-        'dhl-es' => ['name' => 'DHL Parcel (Spanje)', 'code' => 100392],
-        'dpd' => ['name' => 'DPD', 'code' => null],
-        'dpd-de' => ['name' => 'DPD (Duitsland)', 'code' => 100007],
-        'dpd-nl' => ['name' => 'DPD (Nederland)', 'code' => 100811],
-        'dpd-be' => ['name' => 'DPD (België)', 'code' => 100321],
-        'brt' => ['name' => 'BRT (DPD Italië)', 'code' => 100026],
-        'gls' => ['name' => 'GLS', 'code' => 100005],
-        'gls-it' => ['name' => 'GLS (Italië)', 'code' => 100024],
-        'gls-de' => ['name' => 'GLS (Duitsland)', 'code' => 101070],
-        'gls-nl' => ['name' => 'GLS (Nederland)', 'code' => 100384],
-        'ups' => ['name' => 'UPS', 'code' => 100002],
-        'fedex' => ['name' => 'FedEx', 'code' => 100003],
-        'tnt' => ['name' => 'TNT', 'code' => 100004],
-        'postnl' => ['name' => 'PostNL', 'code' => 14041],
-        'poste' => ['name' => 'Poste Italiane', 'code' => 9071],
-        'sda' => ['name' => 'SDA (Italië)', 'code' => 100019],
+        'dhl' => ['name' => 'DHL', 'api' => self::DHL_UNIFIED],
+        'dhl-express' => ['name' => 'DHL Express', 'api' => self::DHL_UNIFIED],
+        'dhl-de' => ['name' => 'DHL Paket (Duitsland)', 'api' => self::DHL_UNIFIED],
+        'dhl-nl' => ['name' => 'DHL eCommerce (Nederland)', 'api' => self::DHL_ECOMMERCE],
+        'dhl-es' => ['name' => 'DHL Parcel (Spanje)', 'api' => self::DHL_UNIFIED],
+        'dpd' => ['name' => 'DPD', 'api' => ''],
+        'dpd-de' => ['name' => 'DPD (Duitsland)', 'api' => ''],
+        'dpd-nl' => ['name' => 'DPD (Nederland)', 'api' => ''],
+        'dpd-be' => ['name' => 'DPD (België)', 'api' => ''],
+        'brt' => ['name' => 'BRT (DPD Italië)', 'api' => ''],
+        'gls' => ['name' => 'GLS', 'api' => ''],
+        'gls-it' => ['name' => 'GLS (Italië)', 'api' => ''],
+        'gls-de' => ['name' => 'GLS (Duitsland)', 'api' => ''],
+        'gls-nl' => ['name' => 'GLS (Nederland)', 'api' => ''],
+        'ups' => ['name' => 'UPS', 'api' => ''],
+        'fedex' => ['name' => 'FedEx', 'api' => ''],
+        'tnt' => ['name' => 'TNT', 'api' => ''],
+        'postnl' => ['name' => 'PostNL', 'api' => ''],
+        'poste' => ['name' => 'Poste Italiane', 'api' => ''],
+        'sda' => ['name' => 'SDA (Italië)', 'api' => ''],
     ];
 
     /** Host (or its end) to carrier; the first match counts, so the country comes before the group. */
@@ -58,8 +64,30 @@ final class Carriers
         return self::ALL[$key]['name'] ?? '';
     }
 
-    public static function code(string $key): ?int
+    /** The API that follows this carrier, or '' when only staff can. */
+    public static function api(string $key): string
     {
-        return self::ALL[$key]['code'] ?? null;
+        return self::ALL[$key]['api'] ?? '';
+    }
+
+    /**
+     * @return list<string> the carriers of one API
+     */
+    public static function of(string $api): array
+    {
+        return array_keys(array_filter(self::ALL, static fn (array $carrier): bool => $carrier['api'] === $api));
+    }
+
+    /** The carrier a number can only be of, or ''. */
+    public static function ofNumber(string $number): string
+    {
+        return match (true) {
+            preg_match('/^(?:JVGL|JJD000090|3S[A-Z]{3}\d{8,10}$)/', $number) === 1 => 'dhl-nl',
+            preg_match('/^(?:JJD0003|003404)/', $number) === 1 => 'dhl-de',
+            preg_match('/^(?:JD01|JJD01)/', $number) === 1 => 'dhl',
+            preg_match('/^3S[A-Z]{4}\d+$/', $number) === 1 => 'postnl',
+            preg_match('/^1Z[A-Z0-9]{16}$/', $number) === 1 => 'ups',
+            default => '',
+        };
     }
 }

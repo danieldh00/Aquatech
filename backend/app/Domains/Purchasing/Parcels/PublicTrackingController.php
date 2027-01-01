@@ -24,7 +24,7 @@ final class PublicTrackingController
     {
         // First the link, then the input: a wrong link never tells that the input was read.
         $order = $this->order($request);
-        $added = $parcels->addFromSupplier($order, app(SupplierTrackingRequest::class)->links());
+        $added = $parcels->addFromSupplier($order, app(SupplierTrackingRequest::class)->parcels());
         if ($added < 0) {
             return new JsonResponse(['message' => 'This order already has the maximum number of parcels. Please contact us.', 'code' => 'too_many'], 409, ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
         }

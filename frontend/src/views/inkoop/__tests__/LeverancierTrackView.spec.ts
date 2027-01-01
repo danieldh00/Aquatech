@@ -38,12 +38,12 @@ describe('LeverancierTrackView', () => {
     await fields[2]?.setValue('https://tracking.dpd.de/parcel/052123456789')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(calls.sent(send)).toEqual({ links: ['https://www.dhl.com/?id=123456', 'https://tracking.dpd.de/parcel/052123456789'] })
+    expect(calls.sent(send)).toEqual({ parcels: [{ link: 'https://www.dhl.com/?id=123456', number: '' }, { link: 'https://tracking.dpd.de/parcel/052123456789', number: '' }] })
     expect(wrapper.text()).toContain('Thank you.')
   })
 
   it('checks the links and shows a refusal at the right parcel', async () => {
-    const calls = stubFetch({ [show]: [200, order], [send]: [422, { message: 'x', errors: { 'links.0': ['This is not a valid link.'] } }] })
+    const calls = stubFetch({ [show]: [200, order], [send]: [422, { message: 'x', errors: { 'parcels.0.link': ['This is not a valid link.'] } }] })
     const wrapper = await open(`#t=${token}`)
     await wrapper.get('form').trigger('submit')
     expect(wrapper.text()).toContain('Paste a tracking link.')
@@ -55,6 +55,25 @@ describe('LeverancierTrackView', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('This is not a valid link.')
+  })
+
+  it('asks for the tracking number only at the link that does not hold one', async () => {
+    const routes: Record<string, [number, unknown]> = { [show]: [200, order], [send]: [422, { message: 'x', errors: { 'parcels.1.number': ['Please enter it here.'] } }] }
+    const calls = stubFetch(routes)
+    const wrapper = await open(`#t=${token}`)
+    await wrapper.findAll('button').find((button) => button.text() === '+ Add another parcel')?.trigger('click')
+    await wrapper.findAll('input')[0]?.setValue('https://www.dhl.com/?id=123456')
+    await wrapper.findAll('input')[1]?.setValue('https://secure.dhlecommerce.nl/lnk/CID123')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Tracking number of parcel 2')
+    expect(wrapper.text()).toContain('Please enter it here.')
+    routes[send] = [200, { ok: true }]
+    await wrapper.findAll('input')[2]?.setValue(' JVGL0612345600000001 ')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls.sent(send)).toEqual({ parcels: [{ link: 'https://www.dhl.com/?id=123456', number: '' }, { link: 'https://secure.dhlecommerce.nl/lnk/CID123', number: 'JVGL0612345600000001' }] })
+    expect(wrapper.text()).toContain('Thank you.')
   })
 
   it('says the same for a wrong and a missing link', async () => {

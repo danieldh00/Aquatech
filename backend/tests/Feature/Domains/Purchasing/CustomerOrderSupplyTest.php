@@ -81,7 +81,7 @@ final class CustomerOrderSupplyTest extends TestCase
             ['GET', "/api/purchasing/orders/{$id}/mail"], ['POST', "/api/purchasing/orders/{$id}/send"], ['PUT', "/api/purchasing/orders/{$id}/delivery"],
             ['POST', "/api/purchasing/orders/{$id}/parcels"], ['PUT', "/api/purchasing/orders/{$id}/parcels/{$id}"], ['DELETE', "/api/purchasing/orders/{$id}/parcels/{$id}"],
             ['POST', "/api/purchasing/orders/{$id}/supplier-link"], ['DELETE', "/api/purchasing/orders/{$id}/supplier-link"], ['GET', '/api/purchasing/delivery-locations'],
-            ['GET', '/api/admin/delivery-locations'], ['POST', '/api/admin/delivery-locations'], ['GET', '/api/admin/seventeen-track'], ['PUT', '/api/admin/seventeen-track'],
+            ['GET', '/api/admin/delivery-locations'], ['POST', '/api/admin/delivery-locations'], ['GET', '/api/admin/dhl-tracking'], ['PUT', '/api/admin/dhl-tracking'],
         ];
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertUnauthorized();
@@ -236,7 +236,7 @@ final class CustomerOrderSupplyTest extends TestCase
         $this->putJson('/api/admin/mail-templates/purchase_order_de', ['subject' => 'Neue Bestellung {nummer}', 'body' => "{aanhef}\n\nBitte liefern.\n\n{afleveradres}\n\n{bedrijf}"])->assertOk();
         $own = $this->getJson("/api/purchasing/orders/{$order}/mail")->assertOk();
         $this->assertStringStartsWith('Neue Bestellung ', $this->text($own, 'subject'));
-        $this->assertSame("Guten Tag Hans,\n\nBitte liefern.\n\nAquaTech Service", $this->text($own, 'text'));
+        $this->assertSame("Guten Tag Hans,\n\nBitte liefern.\n\nSobald die Ware unterwegs ist, tragen Sie bitte hier den Tracking-Link jedes Pakets ein:\n{invullink}\n\nAquaTech Service", $this->text($own, 'text'));
         $this->get("/api/purchasing/orders/{$order}/pdf")->assertOk()->assertHeader('Content-Disposition', 'inline; filename="Bestellung-'.PurchaseOrder::query()->findOrFail($order)->number.'.pdf"');
 
         // Automatic (empty) outside the Netherlands becomes English; Dutch chosen on purpose stays Dutch.

@@ -256,11 +256,15 @@ vpstask_013_updates_zonder_onderbreking() {
   vpstask_004_stack_starten
 }
 
-# Melding: TAK-0649: the service for track & trace (api.17track.net) is a new allowed host, with its alias in compose.yaml.
+# Melding: TAK-0649: the service for track & trace is a new allowed host, with its alias in compose.yaml.
 vpstask_014_pakketvolging_toestaan() { vpstask_004_stack_starten; }
 
 # Melding: TAK-0652: the check on leaked passwords (api.pwnedpasswords.com) is a new allowed host, with its alias in compose.yaml.
 vpstask_015_wachtwoordcontrole_toestaan() { vpstask_004_stack_starten; }
+
+# Melding: TAK-0649: parcels are followed at DHL itself (api-gw.dhlparcel.nl, api-eu.dhl.com): new allowed hosts, with their
+# aliases in compose.yaml. The service of task 014 is gone. The same step as 004.
+vpstask_016_dhl_volgen_toestaan() { vpstask_004_stack_starten; }
 
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
@@ -310,7 +314,7 @@ show_list() {
 }
 
 # Tasks that only restart the stack with newer server files. A stack that was just started has them (Melding: TAK-0625).
-RESTART_ONLY=" 008-kaartdienst-toestaan 009-back-ups-en-bewaking-herstellen 010-updates-zonder-wachttijd 013-updates-zonder-onderbreking 014-pakketvolging-toestaan 015-wachtwoordcontrole-toestaan "
+RESTART_ONLY=" 008-kaartdienst-toestaan 009-back-ups-en-bewaking-herstellen 010-updates-zonder-wachttijd 013-updates-zonder-onderbreking 014-pakketvolging-toestaan 015-wachtwoordcontrole-toestaan 016-dhl-volgen-toestaan "
 
 case "$ACTION" in
   status) show_list ;;

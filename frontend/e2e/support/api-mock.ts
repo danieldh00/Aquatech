@@ -1742,7 +1742,7 @@ async function mockWorkOrders(page: Page): Promise<void> {
     }),
   )
   await page.route((url) => url.pathname.endsWith('/api/public/tracking'), (route) => route.fulfill({ json: { number: 'IO2027-0001', company: 'AquaTech Service' } }))
-  await page.route((url) => url.pathname.endsWith('/api/admin/seventeen-track'), (route) => route.fulfill({ json: { key_set: false } }))
+  await page.route((url) => url.pathname.endsWith('/api/admin/dhl-tracking'), (route) => route.fulfill({ json: { key_set: false } }))
   await page.route((url) => url.pathname.endsWith('/delivery-locations'), (route) =>
     route.fulfill({
       json: {

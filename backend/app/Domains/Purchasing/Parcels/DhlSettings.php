@@ -7,12 +7,12 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 
 /**
- * The key of 17TRACK (Beheer > Koppelingen > Track & trace, Melding: TAK-0649), encrypted in the internal setting
- * `seventeenTrack`. With a key parcels are followed; the key never leaves the server.
+ * The key of "Shipment Tracking - Unified" of DHL (Beheer > Koppelingen > Track & trace, Melding: TAK-0649), encrypted in the
+ * internal setting `dhlTracking`. The key never leaves the server.
  */
-final class SeventeenTrackSettings
+final class DhlSettings
 {
-    public const string KEY = 'seventeenTrack';
+    public const string KEY = 'dhlTracking';
 
     public function __construct(private readonly Settings $settings) {}
 

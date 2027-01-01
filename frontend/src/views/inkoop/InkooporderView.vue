@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import type { ArticleSummary } from '@/api/articles'
@@ -410,8 +410,15 @@ async function saveBeforeMail(): Promise<boolean> {
 }
 
 /** Ordering saves the concept first, so what is on the screen is what gets ordered. */
+const supplierPanel = useTemplateRef('supplierPanel')
+
 async function onPlace(): Promise<void> {
   const wasNew = order.value === null
+  // The order goes to the address on the screen, also when that was not saved yet (Melding: TAK-0661).
+  if (supplierPanel.value !== null && !(await supplierPanel.value.savedDelivery())) {
+    saving.error.value = 'Het afleveradres kon niet worden opgeslagen. Kijk bij Afleveradres wat er mis is.'
+    return
+  }
   const saved = await save()
   if (saved === null) return
   const result: { placed: Order | null } = { placed: null }
@@ -719,6 +726,7 @@ onMounted(() => {
 
       <SupplierOrderPanel
         v-if="order && !isNew"
+        ref="supplierPanel"
         :order="order"
         :before-mail="saveBeforeMail"
         @changed="refresh"

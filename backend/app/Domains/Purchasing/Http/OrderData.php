@@ -2,7 +2,9 @@
 
 namespace App\Domains\Purchasing\Http;
 
+use App\Domains\Purchasing\CustomerOrders\CustomerOrderSupply;
 use App\Domains\Purchasing\Ids;
+use App\Domains\Purchasing\Parcels\ParcelSummary;
 use App\Domains\Purchasing\Parcels\SupplierLinks;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderDocument;
@@ -20,7 +22,7 @@ use Illuminate\Support\Collection;
  */
 final class OrderData
 {
-    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders, private readonly FreightInvoices $freight, private readonly SupplierLinks $links) {}
+    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders, private readonly FreightInvoices $freight, private readonly SupplierLinks $links, private readonly CustomerOrderSupply $supply) {}
 
     /**
      * @param  Collection<int, PurchaseOrderLine>  $lines
@@ -45,6 +47,8 @@ final class OrderData
             'origin' => $order->origin,
             'supplier' => ['id' => $order->supplier_id, 'name' => $supplierNames[$order->supplier_id] ?? ''],
             'expected_on' => $order->expected_on?->format('Y-m-d'),
+            // How far the parcels are (Melding: TAK-0659); null without parcels. Load `parcels` first.
+            'tracking' => ParcelSummary::of($order->parcels),
             'supplier_reference' => $order->supplier_reference,
             'created_at' => $order->created_at?->toIso8601String(),
             'ordered_at' => $order->ordered_at?->toIso8601String(),
@@ -97,6 +101,8 @@ final class OrderData
 
         return [
             ...$detail,
+            // The address "Adres van de klant" fills in on a concept (Melding: TAK-0661).
+            'customer_delivery' => $this->supply->customerDelivery($order),
             // Freight in the cost price of what was received (ADR 0120): the amount on the slip and what the layers carry now.
             'freight' => $received ? ['declared_cents' => $order->freight_cents, 'note' => $order->freight_note, ...$this->freight->summaryForSource($source)] : null,
         ];

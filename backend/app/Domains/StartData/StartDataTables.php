@@ -112,7 +112,7 @@ final class StartDataTables
     /** @var list<string> The settings that stay behind; the names that end in Import (outcome of an old take-over) do so too. */
     public const array LEFT_SETTINGS = [
         // Addresses, keys and connections: entered again in production, never the test ones.
-        'appPublicUrl', 'shopPublicUrl', 'anthropicApiKey', 'aiEnabled', 'mollieApiKey', 'dpd', 'aisStream', 'routeService', 'goExpress', 'seventeenTrack', 'captcha',
+        'appPublicUrl', 'shopPublicUrl', 'anthropicApiKey', 'aiEnabled', 'mollieApiKey', 'dpd', 'aisStream', 'routeService', 'goExpress', 'dhlTracking', 'captcha',
         'mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil',
         'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil', 'microsoftLoginTrustMfa',
         'visma', 'vismaApp', 'vismaSecrets', 'healthApi', 'pushVapid', 'pushAttentionSeen',

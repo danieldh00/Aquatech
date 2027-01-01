@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * One parcel of a purchase order for a customer order (Melding: TAK-0649). `status` is what the carrier says, a
+ * One parcel of a purchase order (Melding: TAK-0649, for every order since TAK-0659). `status` is what the carrier says, a
  * `manual_*` value is what somebody set by hand and wins. Link, number, carrier and detail are for staff only.
  *
  * @property string $id
@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $url
  * @property string $number
  * @property string $carrier
- * @property CarbonImmutable|null $registered_at
+ * @property CarbonImmutable|null $registered_at since when the carrier answers
  * @property string $status
  * @property string $detail
  * @property CarbonImmutable|null $status_at
@@ -68,6 +68,15 @@ final class Parcel extends Model
     /** No number could be read from the link. */
     public const string NO_NUMBER = 'nummer';
 
+    /** Nobody knows whose number it is. */
+    public const string NO_CARRIER = 'vervoerder';
+
+    /** This carrier tells us nothing by itself: staff set the status. */
+    public const string BY_HAND = 'handmatig';
+
+    /** The carrier does not know the number. */
+    public const string UNKNOWN_NUMBER = 'onbekend';
+
     /** @var list<string> */
     protected $fillable = ['order_id', 'source', 'url', 'number', 'carrier', 'manual_status', 'manual_expected_on', 'error', 'created_by'];
 
@@ -92,6 +101,17 @@ final class Parcel extends Model
                 $parcel->manual_at = $parcel->manual_status === null ? null : CarbonImmutable::now();
             }
         });
+    }
+
+    /** Why this parcel cannot be followed, known as soon as it is entered; '' when it can. */
+    public static function obstacle(string $number, string $carrier): string
+    {
+        return match (true) {
+            $number === '' => self::NO_NUMBER,
+            $carrier === '' => self::NO_CARRIER,
+            Carriers::api($carrier) === '' => self::BY_HAND,
+            default => '',
+        };
     }
 
     /** Arrived at the address of the purchase order; that is not always the customer. */

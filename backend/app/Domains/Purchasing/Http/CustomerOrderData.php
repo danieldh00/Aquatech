@@ -8,7 +8,7 @@ use App\Domains\Purchasing\Parcels\SupplierLinks;
 use App\Domains\Purchasing\PurchaseOrder;
 
 /**
- * The customer order fields of a purchase order (Melding: TAK-0022, ADR 0128): delivery, mail to the supplier, the
+ * What a purchase order has besides its lines (Melding: TAK-0022, ADR 0128): its customer order, delivery, mail to the supplier, the
  * parcels (Melding: TAK-0649) and the link of the supplier (TAK-0650). Part of every order in the API, for staff only.
  * Load `parcels` first.
  */
@@ -27,8 +27,8 @@ final class CustomerOrderData
                 'address' => $order->delivery_to,
                 'lines' => DeliveryAddress::lines($order->delivery_to),
             ],
-            'parcels' => $order->web_order_id === null ? [] : $order->parcels->map(static fn (Parcel $parcel): array => $parcel->view())->values()->all(),
-            'supplier_link' => $order->web_order_id === null ? null : $links->view($order),
+            'parcels' => $order->parcels->map(static fn (Parcel $parcel): array => $parcel->view())->values()->all(),
+            'supplier_link' => $links->view($order),
             'mail_sent_at' => $order->mail_sent_at?->toIso8601String(),
             'mail_sent_to' => $order->mail_sent_to,
             'mail_error' => $order->mail_error,

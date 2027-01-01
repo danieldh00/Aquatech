@@ -28,7 +28,7 @@ import SupplierParcels from './SupplierParcels.vue'
 
 /**
  * The supplier side of a purchase order (Melding: TAK-0022): the PDF, mailing it to the supplier, where the supplier
- * delivers (TAK-0651) and, for an order that came from a customer order, its parcels (TAK-0649). A concept for a customer order is
+ * delivers (TAK-0651) and its parcels (TAK-0649, TAK-0659). A concept for a customer order is
  * ordered and mailed in one step ("Goedkeuren en versturen"); nothing goes to the supplier without this click.
  */
 
@@ -57,6 +57,8 @@ const own = computed(() => props.order.delivery?.kind === 'magazijn')
 const deliveryEditable = computed(() => can('inkoop.bewerken') && (props.order.status === 'concept' || (own.value && props.order.status === 'besteld' && locations.value.length > 1)))
 
 const choiceOf = (order: Order): string => (order.delivery?.kind === 'magazijn' ? (order.delivery.location_id ?? 'magazijn') : (order.delivery?.kind ?? ''))
+const ADDRESS_FIELDS = ['name', 'street', 'postcode', 'city', 'country'] as const
+const ADDRESS_LABELS: Record<string, string> = { name: 'naam', street: 'straat en huisnummer', postcode: 'postcode', city: 'plaats', country: 'land' }
 const delivery = ref({ choice: '', name: '', street: '', postcode: '', city: '', country: 'NL' })
 const deliveryBlock = useDirtyBlock('Afleveradres', () => delivery.value)
 const toOwn = computed(() => delivery.value.choice !== 'klant' && delivery.value.choice !== 'anders')
@@ -97,6 +99,26 @@ function fillDelivery(order: Order): void {
 }
 watch(() => props.order, fill, { immediate: true })
 
+/** The address on the customer order of a concept (Melding: TAK-0661). */
+const customer = computed(() => props.order.customer_delivery ?? null)
+const differs = computed(() => customer.value !== null && ADDRESS_FIELDS.some((field) => delivery.value[field].trim() !== customer.value?.address[field]))
+
+/** Another choice: the customer's address is filled in at once, and comes back as it was saved when that was the choice. */
+function choose(choice: string): void {
+  delivery.value.choice = choice
+  if (choice !== 'klant') return
+  const saved = props.order.delivery
+  Object.assign(delivery.value, (saved?.kind === 'klant' ? saved.address : null) ?? customer.value?.address)
+}
+
+/** What is typed is saved first: the PDF, the Excel sheet and the mail hold it. */
+async function savedDelivery(): Promise<boolean> {
+  return !deliveryEditable.value || !deliveryBlock.dirty.value || await saveDelivery()
+}
+
+/** For the button "Bestellen" of the page. */
+defineExpose({ savedDelivery })
+
 /** Saves where the supplier delivers. */
 async function saveDelivery(): Promise<boolean> {
   notice.value = null
@@ -116,6 +138,7 @@ async function saveDelivery(): Promise<boolean> {
 
 /** Downloads the PDF as the supplier gets it. */
 async function onPdf(): Promise<void> {
+  if (!(await savedDelivery())) return
   await acting.run(async () => {
     const file = await downloadOrderPdf(props.order.id)
     saveFile(file.blob, file.filename)
@@ -124,6 +147,7 @@ async function onPdf(): Promise<void> {
 
 /** Downloads the lines as an Excel sheet to send to the supplier. */
 async function onExcel(): Promise<void> {
+  if (!(await savedDelivery())) return
   await acting.run(async () => {
     const file = await downloadOrderExcel(props.order.id)
     saveFile(file.blob, file.filename)
@@ -137,7 +161,7 @@ const mail = ref({ to: '', subject: '', text: '', resend: false, sentBefore: fal
 async function openMail(): Promise<void> {
   notice.value = null
   acting.error.value = null
-  if (deliveryEditable.value && deliveryBlock.dirty.value && !(await saveDelivery())) return
+  if (!(await savedDelivery())) return
   if (props.beforeMail !== undefined && !(await props.beforeMail())) {
     acting.error.value = 'De wijzigingen in de inkooporder konden niet worden opgeslagen. Kijk bij Regels wat er mis is.'
     return
@@ -203,25 +227,45 @@ async function send(): Promise<void> {
           >
             <UiSelect
               :id="id"
-              v-model="delivery.choice"
+              :model-value="delivery.choice"
               :described-by="describedBy"
               :invalid="invalid"
               :options="choices"
+              @update:model-value="choose"
             />
           </UiField>
         </UiFormGrid>
+        <template v-if="delivery.choice === 'klant' && customer !== null">
+          <UiAlert
+            v-if="customer.missing.length > 0"
+            tone="warning"
+          >
+            Op klantorder {{ customer.number }} is dit niet ingevuld: {{ customer.missing.map((field) => ADDRESS_LABELS[field] ?? field).join(', ') }}. Vul het hier aan, of pas het adres aan op de klantorder.
+          </UiAlert>
+          <div
+            v-else-if="differs"
+            class="buttons"
+          >
+            <span class="muted">Dit adres wijkt af van klantorder {{ customer.number }}.</span>
+            <UiButton @click="Object.assign(delivery, customer.address)">
+              Adres uit de klantorder overnemen
+            </UiButton>
+          </div>
+        </template>
         <UiFormGrid
           v-if="!toOwn"
           :columns="2"
         >
           <UiField
-            v-slot="{ id, describedBy }"
+            v-slot="{ id, describedBy, invalid }"
             label="Naam"
+            :error="acting.fieldError('delivery.name')"
           >
             <UiInput
               :id="id"
               v-model="delivery.name"
               :described-by="describedBy"
+              :invalid="invalid"
               autocomplete="off"
             />
           </UiField>
@@ -239,24 +283,28 @@ async function send(): Promise<void> {
             />
           </UiField>
           <UiField
-            v-slot="{ id, describedBy }"
+            v-slot="{ id, describedBy, invalid }"
             label="Postcode"
+            :error="acting.fieldError('delivery.postcode')"
           >
             <UiInput
               :id="id"
               v-model="delivery.postcode"
               :described-by="describedBy"
+              :invalid="invalid"
               autocomplete="off"
             />
           </UiField>
           <UiField
-            v-slot="{ id, describedBy }"
+            v-slot="{ id, describedBy, invalid }"
             label="Plaats"
+            :error="acting.fieldError('delivery.city')"
           >
             <UiInput
               :id="id"
               v-model="delivery.city"
               :described-by="describedBy"
+              :invalid="invalid"
               autocomplete="off"
             />
           </UiField>
@@ -302,7 +350,7 @@ async function send(): Promise<void> {
       </div>
 
       <SupplierParcels
-        v-if="customerOrder && order.status !== 'concept'"
+        v-if="order.status !== 'concept'"
         :order="order"
         @changed="emit('changed', $event)"
       />

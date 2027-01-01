@@ -70,6 +70,8 @@ describe('SupplierOrderPanel', () => {
     expect(wrapper.text()).toContain('PDF downloaden')
     expect(wrapper.text()).toContain('Excel voor de leverancier')
     expect(wrapper.text()).not.toContain('Goedkeuren en versturen')
+    // Track & trace is there for every order (TAK-0659).
+    expect(wrapper.text()).toContain('+ Pakket toevoegen')
   })
 })
 
@@ -137,6 +139,35 @@ describe('SupplierOrderPanel: address, tracking and mailing again', () => {
     expect(wrapper.text()).toContain('Alleen een concept heeft een ander afleveradres.')
   })
 
+  it('fills in the address of the customer as soon as that is chosen, and saves it before the PDF', async () => {
+    const own = { ...customerConcept, delivery: { kind: 'magazijn' as const, location_id: null, address: null, lines: [] }, customer_delivery: { number: 'W2026-0001', address, missing: [] } }
+    const put = `PUT /api/purchasing/orders/${orderId}/delivery`
+    const calls = stubFetch({ [put]: [422, { message: 'Ongeldig', errors: { 'delivery.postcode': ['Vul dit in: postcode.'] } }] })
+    const wrapper = mount(SupplierOrderPanel, { props: { order: orderSchema.parse(own) }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('select').setValue('klant')
+    const values = (): string[] => wrapper.findAll('input').slice(0, 5).map((input) => input.element.value)
+    expect(values()).toEqual(['Klant', 'Dorpsstraat 1', '1234 AB', 'Nunspeet', 'NL'])
+    expect(wrapper.text()).not.toContain('wijkt af')
+    await wrapper.findAll('input')[2]?.setValue('')
+    expect(wrapper.text()).toContain('Dit adres wijkt af van klantorder W2026-0001.')
+    await wrapper.findAll('button').find((button) => button.text() === 'PDF downloaden')?.trigger('click')
+    await flushPromises()
+    expect(calls.sent(put)).toEqual({ kind: 'klant', location_id: null, address: { ...address, postcode: '' } })
+    expect(calls).toHaveLength(2)
+    expect(wrapper.text()).toContain('Vul dit in: postcode.')
+    await wrapper.findAll('button').find((button) => button.text() === 'Adres uit de klantorder overnemen')?.trigger('click')
+    expect(values()[2]).toBe('1234 AB')
+  })
+
+  it('tells what is missing on the customer order', async () => {
+    stubFetch({})
+    const order = orderSchema.parse({ ...customerConcept, customer_delivery: { number: 'W2026-0001', address: { ...address, postcode: '', city: '' }, missing: ['postcode', 'city'] } })
+    const wrapper = mount(SupplierOrderPanel, { props: { order }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Op klantorder W2026-0001 is dit niet ingevuld: postcode, plaats.')
+  })
+
   const location = { id: '0193a1c2-7d4e-7f00-8a00-0000000f0201', name: 'Werkplaats', street: 'Loods 1', postcode: '8071 AB', city: 'Nunspeet', country: 'NL', contact_name: '', contact_phone: '', extra_work_days: 1, is_default: true }
 
   it('sends a stock order to one of our own locations', async () => {
@@ -191,7 +222,7 @@ describe('SupplierOrderPanel: address, tracking and mailing again', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Onderweg')
     expect(wrapper.text()).toContain('ingevuld door de leverancier')
-    expect(wrapper.text()).toContain('17TRACK herkent de vervoerder niet')
+    expect(wrapper.text()).toContain('We herkennen de vervoerder niet')
     expect(wrapper.text()).toContain('https://hub.test/app/track#t=abc')
     expect(wrapper.get('.parcel a').attributes('rel')).toContain('noopener')
   })

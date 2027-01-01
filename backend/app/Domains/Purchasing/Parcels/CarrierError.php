@@ -5,9 +5,9 @@ namespace App\Domains\Purchasing\Parcels;
 use RuntimeException;
 
 /**
- * 17TRACK could not be reached or refused the whole question. `reason`: sleutel, limiet or storing.
+ * A carrier could not be reached or refused the question (Melding: TAK-0649): the same for every parcel of that carrier.
  */
-final class SeventeenTrackError extends RuntimeException
+final class CarrierError extends RuntimeException
 {
     public const string KEY = 'sleutel';
 

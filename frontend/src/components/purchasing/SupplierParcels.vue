@@ -17,14 +17,14 @@ import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 
 /**
- * Track & trace of an order for a customer order (Melding: TAK-0649): one parcel per link, followed by 17TRACK or set by
- * hand, and the link where the supplier enters its parcels (TAK-0650). Only staff sees carrier, number and link.
+ * Track & trace of an order (Melding: TAK-0649, TAK-0659): one parcel per link, followed at DHL or set by hand, and the link where the supplier enters its parcels (TAK-0650). Only staff sees carrier, number and link.
  */
 
 const props = defineProps<{ order: Order }>()
 const emit = defineEmits<{ changed: [order: Order] }>()
 
 const parcels = computed(() => props.order.parcels ?? [])
+const customerOrder = computed(() => props.order.web_order_id != null)
 const mayEdit = computed(() => can('inkoop.bewerken'))
 const acting = useSubmit()
 const saving = useSubmit()
@@ -66,7 +66,7 @@ async function save(): Promise<void> {
     return
   }
   open.value = false
-  notice.value = 'Het pakket is opgeslagen. De klant krijgt geen mail en ziet alleen de status.'
+  notice.value = customerOrder.value ? 'Het pakket is opgeslagen. De klant krijgt geen mail en ziet alleen de status.' : 'Het pakket is opgeslagen.'
   if (result.order) emit('changed', result.order)
 }
 
@@ -116,7 +116,7 @@ const linkOpen = computed(() => props.order.status === 'besteld' || props.order.
   <section class="parcels">
     <h3>
       Track &amp; trace
-      <UiHelp text="De klant ziet bij de bestelling alleen de stappen en de verwachte dag, nooit de vervoerder, het nummer of de link." />
+      <UiHelp :text="customerOrder ? 'De klant ziet bij de bestelling de stappen en de verwachte dag, nooit het nummer of de link.' : 'Aangekomen bij ons? Boek de ontvangst op deze inkooporder; de voorraad verandert niet vanzelf.'" />
     </h3>
     <UiAlert
       v-if="notice"
@@ -315,7 +315,7 @@ const linkOpen = computed(() => props.order.status === 'besteld' || props.order.
           <UiField
             v-slot="{ id, describedBy, invalid }"
             label="Verwachte aankomst"
-            hint="Leeg: de datum van de vervoerder. Zonder datum ziet de klant Levertijd volgt."
+            :hint="customerOrder ? 'Leeg: de datum van de vervoerder. Zonder datum ziet de klant Levertijd volgt.' : 'Leeg: de datum van de vervoerder.'"
             :error="saving.fieldError('expected_on')"
           >
             <UiInput

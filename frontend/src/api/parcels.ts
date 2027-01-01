@@ -6,8 +6,8 @@ import { api, type ApiClient } from './http'
 import { orderSchema, type Order, type Parcel } from './purchasing'
 
 /**
- * Track & trace of purchase orders for a customer order (Melding: TAK-0649): the parcels, the link of the supplier
- * (TAK-0650) and the key of 17TRACK. All for staff; the supplier uses `supplierTracking.ts`.
+ * Track & trace of purchase orders (Melding: TAK-0649, TAK-0659): the parcels, the link of the supplier
+ * (TAK-0650) and the key of DHL. All for staff; the supplier uses `supplierTracking.ts`.
  */
 
 /** The carriers by their key; the same list as `Carriers::ALL` in the backend (RuleConstantsTest guards it). */
@@ -15,7 +15,7 @@ export const CARRIERS: Record<string, string> = {
   'dhl': 'DHL',
   'dhl-express': 'DHL Express',
   'dhl-de': 'DHL Paket (Duitsland)',
-  'dhl-nl': 'DHL Parcel (Nederland)',
+  'dhl-nl': 'DHL eCommerce (Nederland)',
   'dhl-es': 'DHL Parcel (Spanje)',
   'dpd': 'DPD',
   'dpd-de': 'DPD (Duitsland)',
@@ -46,11 +46,12 @@ const STATUS_LABELS: Record<string, string> = {
 
 const ERROR_TEXTS: Record<string, string> = {
   nummer: 'In de link staat geen volgnummer dat we herkennen. Vul het nummer in, of zet de status met de hand.',
-  vervoerder: '17TRACK herkent de vervoerder niet. Kies de vervoerder, of zet de status met de hand.',
-  geweigerd: '17TRACK kan dit nummer niet volgen. Controleer het nummer, of zet de status met de hand.',
-  sleutel: '17TRACK weigert de sleutel. Kijk bij Beheer > Koppelingen > Track & trace.',
-  limiet: 'Het tegoed van 17TRACK is op. Zet de status met de hand, of verhoog het tegoed.',
-  storing: '17TRACK is niet bereikbaar. We proberen het elk uur opnieuw.',
+  vervoerder: 'We herkennen de vervoerder niet. Kies de vervoerder, of zet de status met de hand.',
+  handmatig: 'Deze vervoerder geeft geen status door. Open de link en zet de status met de hand.',
+  onbekend: 'De vervoerder kent dit nummer niet. Controleer het nummer, of zet de status met de hand.',
+  sleutel: 'Voor dit pakket is een werkende sleutel van DHL nodig. Kijk bij Beheer > Koppelingen > Track & trace, of zet de status met de hand.',
+  limiet: 'Het aantal vragen aan DHL voor vandaag is op. Morgen gaat het vanzelf verder.',
+  storing: 'DHL is niet bereikbaar. We proberen het elk uur opnieuw.',
 }
 
 /** What can be set by hand; empty follows the carrier. */
@@ -65,6 +66,13 @@ export function parcelStatus(parcel: Parcel): string {
   const status = parcel.manual_status ?? parcel.status
   if (status !== '') return STATUS_LABELS[status] ?? status
   return parcel.followed ? 'Nog geen nieuws van de vervoerder' : 'Wordt nog niet gevolgd'
+}
+
+const SHORT_LABELS: Record<string, string> = { ...STATUS_LABELS, aangemeld: 'Aangemeld', afhaalpunt: 'Bij een afhaalpunt', bezorgd: 'Aangekomen', probleem: 'Probleem' }
+
+/** The status of all parcels of an order together, for the list (Melding: TAK-0659). */
+export function trackingStatus(status: string): string {
+  return SHORT_LABELS[status] ?? 'Nog geen nieuws'
 }
 
 /** What is wrong with a parcel, or '' when nothing is; who sets the status by hand knows already. */
@@ -103,18 +111,18 @@ export function withdrawSupplierLink(orderId: string, client: ApiClient = api): 
 
 const keySchema = z.object({ key_set: z.boolean() })
 
-/** Whether a key of 17TRACK is stored; the key itself never comes back. */
+/** Whether a key of DHL is stored; the key itself never comes back. */
 export async function fetchTrackKey(client: ApiClient = api): Promise<boolean> {
-  return (await client.request('/api/admin/seventeen-track', { schema: keySchema })).key_set
+  return (await client.request('/api/admin/dhl-tracking', { schema: keySchema })).key_set
 }
 
 /** Stores the key; empty removes it. */
 export async function saveTrackKey(key: string, client: ApiClient = api): Promise<boolean> {
-  return (await client.request('/api/admin/seventeen-track', { method: 'PUT', body: { key }, schema: keySchema })).key_set
+  return (await client.request('/api/admin/dhl-tracking', { method: 'PUT', body: { key }, schema: keySchema })).key_set
 }
 
-export function testTrackKey(client: ApiClient = api): Promise<{ total: number; left: number }> {
-  return client.request('/api/admin/seventeen-track/test', { method: 'POST', schema: z.object({ total: z.int(), left: z.int() }) })
+export async function testTrackKey(client: ApiClient = api): Promise<void> {
+  await client.request('/api/admin/dhl-tracking/test', { method: 'POST', schema: z.object({ ok: z.literal(true) }) })
 }
 
 export const trackKeyPreload = preloaded(() => fetchTrackKey())

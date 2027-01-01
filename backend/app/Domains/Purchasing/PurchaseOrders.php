@@ -3,6 +3,7 @@
 namespace App\Domains\Purchasing;
 
 use App\Domains\Articles\PurchasePrices;
+use App\Domains\Purchasing\CustomerOrders\DeliveryAddress;
 use App\Domains\Purchasing\DeliveryLocations\DeliveryLocations;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Database\Query\JoinClause;
@@ -96,7 +97,7 @@ final class PurchaseOrders
                 'expected_on' => $input['expected_on'],
                 'notes' => $input['notes'],
                 'supplier_reference' => $input['supplier_reference'],
-                'origin' => $order->origin === PurchaseOrder::RECEIPT ? PurchaseOrder::RECEIPT : PurchaseOrder::MANUAL,
+                'origin' => in_array($order->origin, [PurchaseOrder::RECEIPT, PurchaseOrder::CUSTOMER_ORDER], true) ? $order->origin : PurchaseOrder::MANUAL,
             ])->save();
             $this->writeLines($order, $rows);
 
@@ -114,6 +115,11 @@ final class PurchaseOrders
             }
             if (! PurchaseOrderLine::query()->where('order_id', $order->id)->exists()) {
                 throw new PurchasingConflict('empty', PurchasingText::get('no_lines'));
+            }
+            // The supplier of a customer order never gets half an address (Melding: TAK-0661).
+            $missing = $order->web_order_id === null ? [] : DeliveryAddress::missing($order->delivery_to, $order->delivery_kind !== PurchaseOrder::TO_WAREHOUSE);
+            if ($missing !== []) {
+                throw new PurchasingConflict('address_incomplete', PurchasingText::get('customer_order.delivery_incomplete', ['fields' => DeliveryAddress::labels($missing)]));
             }
             $order->forceFill(['status' => PurchaseOrder::ORDERED, 'ordered_at' => now()])->save();
 

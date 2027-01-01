@@ -329,6 +329,7 @@ HOST_TASK_IDS=(
   047-website-overnemen
   048-pakketvolging-toestaan
   049-wachtwoordcontrole-toestaan
+  050-dhl-volgen-toestaan
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -719,7 +720,7 @@ hosttask_047_website_overnemen() {
   bash "${HUB_ROOT:-/opt/aquatech-hub}/hub-prod/repo/ops/servertaken/0031-website-overnemen.sh" hub-prod --overnemen
 }
 
-# Task 048 (Melding: TAK-0649): the service for track & trace (api.17track.net) is a new allowed host. The alias is in
+# Task 048 (Melding: TAK-0649): the service for track & trace is a new allowed host. The alias is in
 # compose.yaml, so the stack needs the new checkout and one switch with it: the same steps as task 036.
 hosttask_048_pakketvolging_toestaan() {
   hosttask_036_queue_meer_geheugen
@@ -728,6 +729,12 @@ hosttask_048_pakketvolging_toestaan() {
 # Task 049 (Melding: TAK-0652): the check on leaked passwords (api.pwnedpasswords.com) is a new allowed host, with its alias
 # in compose.yaml: the same steps as task 036.
 hosttask_049_wachtwoordcontrole_toestaan() {
+  hosttask_036_queue_meer_geheugen
+}
+
+# Task 050 (Melding: TAK-0649): parcels are followed at DHL itself. api-gw.dhlparcel.nl and api-eu.dhl.com are new allowed
+# hosts, the service of task 048 is gone; the aliases are in compose.yaml: the same steps as task 036.
+hosttask_050_dhl_volgen_toestaan() {
   hosttask_036_queue_meer_geheugen
 }
 
