@@ -20,7 +20,7 @@ function isNamed(name: string, type: string): boolean {
 
 /**
  * What the PDFs of a main product say about its variants, for the Subartikelen list: the variants that are missing (Melding:
- * TAK-0639) and the manufacturer numbers (Melding: TAK-0643). "Toevoegen" makes the variant, "Niet voeren" keeps it from being
+ * TAK-0639) and the manufacturer numbers (Melding: TAK-0643). "Toevoegen" opens its name and option value to check, and saving makes the variant, "Niet voeren" keeps it from being
  * reported again and "Toch voeren" takes that back. What was found last is kept by the server; `variants` is null until something read the PDFs.
  */
 export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVariants | null>, hooks: {
@@ -36,7 +36,9 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
   const compareError = ref<string | null>(null)
   const missing = computed(() => variants.value?.missing ?? [])
   const unstocked = computed(() => variants.value?.unstocked ?? [])
-  const error = computed(() => acting.fieldError('name') ?? acting.error.value)
+  const error = computed(() => acting.fieldError('name') ?? acting.fieldError('title') ?? acting.fieldError('value') ?? acting.error.value)
+  /** The missing variant that is being added: its name and option value, to check before it is saved. */
+  const draft = ref<{ name: string; title: string; value: string } | null>(null)
 
   const without = (list: MissingVariant[], name: string): MissingVariant[] => list.filter((variant) => variant.name !== name)
 
@@ -51,14 +53,39 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     })
   }
 
-  async function add(variant: MissingVariant): Promise<void> {
+  const numberOf = (found: SeriesVariants, name: string) => found.numbers.find((item) => item.article === null && nameKey(item.name) === nameKey(name))
+
+  /** "Toevoegen": nothing is saved yet. */
+  async function start(variant: MissingVariant): Promise<void> {
+    draft.value = null
     await act(variant.name, async (found) => {
-      const own = found.numbers.find((item) => item.article === null && nameKey(item.name) === nameKey(variant.name))
+      const own = numberOf(found, variant.name)
       if (own !== undefined && await hooks.exists(variant.name, own.number)) {
         notice.value = `Het nummer van ${variant.name} bestaat al. Er is geen nieuw artikel gemaakt; kijk bij de melding in de lijst.`
         return found
       }
-      const row = await addSeriesVariant(groupId(), variant.name)
+      draft.value = { name: variant.name, title: variant.title, value: variant.value }
+      return found
+    })
+  }
+
+  function clearError(): void {
+    acting.error.value = null
+    acting.fieldErrors.value = {}
+  }
+
+  function cancel(): void {
+    draft.value = null
+    clearError()
+  }
+
+  async function add(): Promise<void> {
+    if (draft.value === null) return
+    const variant = draft.value
+    await act(variant.name, async (found) => {
+      const own = numberOf(found, variant.name)
+      const row = await addSeriesVariant(groupId(), variant)
+      draft.value = null
       notice.value = `${variant.name} is toegevoegd. De kenmerken uit de PDF komen bij "Specificaties"; controleer ze daar en klik op "Opslaan".`
       hooks.added(row, own?.number ?? '')
       return { ...found, missing: without(found.missing, variant.name), numbers: found.numbers.map((item) => (item === own ? { ...item, article: row.id } : item)) }
@@ -79,9 +106,11 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
   async function restore(variant: UnstockedVariant): Promise<void> {
     await act(variant.name, async (found) => {
       await stockVariant(groupId(), variant.id)
+      // Marked in an earlier visit: the last reading still has its source and its proposed name.
+      const known = reported.get(variant.id) ?? (await last(groupId()))?.missing.find(({ name }) => name === variant.name)
       return {
         ...found,
-        missing: [...found.missing, reported.get(variant.id) ?? { name: variant.name, source: '', doubt: '' }],
+        missing: [...found.missing, known ?? { name: variant.name, source: '', doubt: '', title: '', value: '' }],
         unstocked: found.unstocked.filter(({ id }) => id !== variant.id),
       }
     })
@@ -148,8 +177,12 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     return own === undefined ? '' : `Volgens PDF heeft ${own.name} nummer ${own.number}.`
   }
 
+  // What was wrong with the text no longer holds once it is changed.
+  watch(() => [draft.value?.title, draft.value?.value], clearError)
+
   watch(groupId, () => {
     notice.value = ''
+    draft.value = null
     compareError.value = null
     running = null
     reported.clear()
@@ -159,5 +192,5 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     })
   }, { immediate: true })
 
-  return { missing, unstocked, error, busy: acting.busy, busyWith, notice, comparing, compareError, add, skip, restore, compare, compared, remark }
+  return { missing, unstocked, error, busy: acting.busy, busyWith, notice, comparing, compareError, fieldError: acting.fieldError, draft, start, cancel, add, skip, restore, compare, compared, remark }
 }

@@ -11,7 +11,7 @@ use Illuminate\Validation\Validator;
 /**
  * The name of a variant as the PDF has it, for a main product.
  */
-final class SeriesVariantRequest extends FormRequest
+class SeriesVariantRequest extends FormRequest
 {
     /**
      * @return array<string, list<string>>

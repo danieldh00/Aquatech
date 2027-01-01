@@ -209,6 +209,9 @@ const missingVariantSchema = z.object({
   source: z.string(),
   /** Why to look at it first, such as "Lijkt op …"; empty when it is clear. */
   doubt: z.string(),
+  /** The proposed name and option value, like those of the existing sub-articles; "[…?]" marks what the PDF does not tell. Empty without a proposal. */
+  title: z.string(),
+  value: z.string(),
 })
 export type MissingVariant = z.infer<typeof missingVariantSchema>
 const unstockedSchema = z.object({ id: z.guid(), name: z.string() })
@@ -245,9 +248,9 @@ export async function fetchLastVariants(groupId: string, client: ApiClient = api
   return (await client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { schema: z.object({ variants: z.nullable(seriesVariantsSchema) }) })).variants
 }
 
-/** "Toevoegen": makes the variant under the main product; returns its row in the grid. */
-export async function addSeriesVariant(groupId: string, name: string, client: ApiClient = api): Promise<SpecGridRow> {
-  return (await client.request(`/api/articles/${encodeURIComponent(groupId)}/series-variants`, { method: 'POST', body: { name }, schema: z.object({ row: gridRowSchema }) })).row
+/** "Toevoegen": makes the variant under the main product, with the name and option value that were checked; returns its row in the grid. */
+export async function addSeriesVariant(groupId: string, variant: { name: string; title: string; value: string }, client: ApiClient = api): Promise<SpecGridRow> {
+  return (await client.request(`/api/articles/${encodeURIComponent(groupId)}/series-variants`, { method: 'POST', body: variant, schema: z.object({ row: gridRowSchema }) })).row
 }
 
 /** "Niet voeren": the variant is not reported again for this main product. */

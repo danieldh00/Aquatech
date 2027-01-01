@@ -9,6 +9,7 @@ use App\Domains\Articles\Media\ArticleDocument;
 use App\Domains\Articles\SeriesVariants\MissingVariants;
 use App\Domains\Articles\SeriesVariants\SeriesVariant;
 use App\Domains\Articles\SeriesVariants\SeriesVariantReader;
+use App\Domains\Articles\SeriesVariants\VariantTitle;
 use App\Domains\Articles\Specs\AnthropicArticleSpecReader;
 use App\Domains\Settings\AiModels;
 use App\Domains\Settings\Settings;
@@ -98,6 +99,16 @@ final class SeriesVariantsTest extends TestCase
     }
 
     /**
+     * What "Toevoegen" sends.
+     *
+     * @return array{name: string, title: string, value: string}
+     */
+    private static function checked(string $name, string $title = 'Bronpomp', ?string $value = null): array
+    {
+        return ['name' => $name, 'title' => $title, 'value' => $value ?? $name];
+    }
+
+    /**
      * @param  list<array<string, string>>  $variants
      * @param  array<int|string, string>  $existing  label => everything that names it
      * @param  list<string>  $unstocked
@@ -155,8 +166,8 @@ final class SeriesVariantsTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $loose = $this->article('LOS');
-        $this->postJson("/api/articles/{$loose->id}/series-variants", ['name' => '8/9'])->assertUnprocessable();
-        $this->postJson("{$path}/series-variants", ['name' => ' - '])->assertUnprocessable();
+        $this->postJson("/api/articles/{$loose->id}/series-variants", self::checked('8/9'))->assertUnprocessable();
+        $this->postJson("{$path}/series-variants", self::checked(' - '))->assertUnprocessable();
         $this->postJson("{$path}/unstocked-variants", ['name' => str_repeat('a', 121)])->assertUnprocessable();
         // A decision of another main product is not found here.
         $this->deleteJson("/api/articles/{$loose->id}/unstocked-variants/{$unstocked->id}")->assertNotFound();
@@ -244,12 +255,12 @@ final class SeriesVariantsTest extends TestCase
         $this->assertCount(3, (array) $this->postJson("{$path}/documents/variants")->json('missing'));
 
         // Toevoegen: a variant with a temporary code, without a price, and only the first option filled in.
-        $row = $this->postJson("{$path}/series-variants", ['name' => 'QS4 8/9'])->assertCreated()->assertJson(['row' => ['code' => 'NIEUW-QS4-8-9', 'name' => 'Bronpomp QS4 8/9', 'label' => 'QS4 8/9', 'new' => true]])->json('row');
+        $row = $this->postJson("{$path}/series-variants", self::checked('QS4 8/9', 'Bronpomp QS4 8/9'))->assertCreated()->assertJson(['row' => ['code' => 'NIEUW-QS4-8-9', 'name' => 'Bronpomp QS4 8/9', 'label' => 'QS4 8/9', 'new' => true]])->json('row');
         $this->assertIsArray($row);
         $new = Article::query()->whereKey($row['id'])->firstOrFail();
         $this->assertSame([$group->id, null, ['Type' => 'QS4 8/9'], null], [$new->group_id, $new->sale_price_cents, $new->sub_values, $new->cost_price_cents]);
         $this->assertSame(['4/9', '8/15 T 400V', 'QS4 8/9'], $group->refresh()->options[0]['values']);
-        $this->postJson("{$path}/series-variants", ['name' => 'qs4 8/9'])->assertUnprocessable();
+        $this->postJson("{$path}/series-variants", self::checked('qs4 8/9', value: 'iets anders'))->assertUnprocessable()->assertJsonValidationErrors(['name' => 'Deze variant is al toegevoegd.']);
         $this->assertNotContains('QS4 8/9', array_column((array) $this->postJson("{$path}/documents/variants")->json('missing'), 'name'));
 
         // Not in the webshop with the temporary code, also not with a price.
@@ -286,7 +297,7 @@ final class SeriesVariantsTest extends TestCase
         $this->addPdf($group);
         $this->answer = [self::named('S4 8/9'), self::named('S4 4/14'), self::named('S4 1/22')];
         $this->meanwhile = function () use ($group): void {
-            $this->postJson("/api/articles/{$group->id}/series-variants", ['name' => 'S4 8/9'])->assertSuccessful();
+            $this->postJson("/api/articles/{$group->id}/series-variants", self::checked('S4 8/9'))->assertSuccessful();
             $this->postJson("/api/articles/{$group->id}/unstocked-variants", ['name' => 'S4 4/14'])->assertSuccessful();
         };
 
@@ -313,7 +324,7 @@ final class SeriesVariantsTest extends TestCase
         $this->getJson("{$path}/documents/variants")->assertOk()->assertExactJson(['variants' => $read]);
 
         // Added, also when it gets another name afterwards, and "Niet voeren": out of the list. "Toch voeren": back in it.
-        $id = $this->postJson("{$path}/series-variants", ['name' => 'S4 8/9'])->assertCreated()->json('row.id');
+        $id = $this->postJson("{$path}/series-variants", self::checked('S4 8/9'))->assertCreated()->json('row.id');
         Article::query()->whereKey($id)->update(['name' => 'Andere naam', 'code' => 'EIGEN', 'sub_values' => json_encode(['Type' => 'Klein'])]);
         $stored = $this->postJson("{$path}/unstocked-variants", ['name' => 'S4 4/14'])->assertCreated()->json('id');
         $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing.*.name', ['S4 1/22'])->assertJsonPath('variants.unstocked.*.name', ['S4 4/14'])->assertJsonPath('variants.numbers.1.article', $id);
@@ -353,10 +364,66 @@ final class SeriesVariantsTest extends TestCase
         $group = $this->series();
         $group->forceFill(['options' => [['name' => 'Type', 'values' => ['4/9', '8/9 kit']]]])->save();
 
-        $this->postJson("/api/articles/{$group->id}/series-variants", ['name' => '8/9 KIT'])->assertSuccessful();
+        $this->postJson("/api/articles/{$group->id}/series-variants", self::checked('8/9 KIT'))->assertSuccessful();
 
         $this->assertSame(['4/9', '8/9 kit'], $group->refresh()->options[0]['values'] ?? null);
         $this->assertSame(['Type' => '8/9 kit'], Article::query()->where('code', 'NIEUW-8-9-KIT')->sole()->sub_values);
+    }
+
+    public function test_the_proposed_name_follows_the_others_and_marks_what_the_pdf_does_not_tell(): void
+    {
+        $names = ['DAB S4 8/9 M KIT 230V | 1,5 kW- 2 pk bronpomp', 'DAB S4 4/9 M KIT 230V | 0,75 kW- 1 pk bronpomp'];
+        $title = static fn (string $proposal, string $evidence): string => VariantTitle::from($proposal, 'S4 2/10', $evidence, $names, 200);
+        $both = 'S4 2/10 1 x 230 V 0.55 0.75';
+
+        $this->assertSame('DAB S4 2/10 M KIT 230V | 0,55 kW- 0,75 pk bronpomp', $title('DAB S4 2/10 M KIT 230V | 0.55 kW- 0,75 pk bronpomp', $both));
+        $this->assertSame('DAB S4 2/10 [M of T?] KIT [230V of 400V?] | 0,55 kW- 0,75 pk bronpomp', $title('DAB S4 2/10 [M of T?] KIT [230V of 400V?] | 0,55 kW- 0,75 pk bronpomp', $both));
+        // Every example has 230V, but the PDF does not say it here. The 2 of "2/10" is no power.
+        $this->assertSame('DAB S4 2/10 M KIT [230V?] | 0,55 kW- [2?] pk bronpomp', $title('DAB S4 2/10 M KIT 230V | 0,55 kW- 2 pk bronpomp', 'S4 2/10 0,55'));
+        $this->assertSame('DAB S4 KIT | [?] kW- [?] pk bronpomp 2/10', $title('DAB S4 KIT | kW- pk bronpomp 2/10', $both));
+        $this->assertSame('DAB S4 2/10 M KIT 230V | [?] kW- 0,75 pk bronpomp', $title('DAB S4 2/10 M KIT 230V | kW- 0,75 pk bronpomp', $both));
+        $this->assertSame('2/10 M [230V?] 0,55 [1?]', VariantTitle::from('2/10 M 230V 0,55 1', 'S4 2/10', 'S4 2/10 0,55', ['8/9 M 230V 1,5 2'], 200));
+        $this->assertSame('DAB S4 2/10 [M?] KIT [230V?]', $title('DAB S4 2/10 [M] KIT [230V]', $both), 'Brackets without a question mark.');
+        $this->assertSame('', VariantTitle::from(str_repeat('a', 201), 'S4 2/10', '', $names, 200));
+    }
+
+    public function test_a_variant_is_saved_with_the_name_and_option_value_that_were_checked(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->fakeReader();
+        $group = $this->series();
+        $path = "/api/articles/{$group->id}";
+        $this->addPdf($group);
+        $this->answer = [self::named('QS4 8/9', ['title' => 'Bronpomp QS4-9 8/9 400V', 'value' => '8/9 T 400V', 'evidence' => '8/9 3 x 400 V']), self::named('QS4 1/22')];
+        $this->postJson("{$path}/documents/variants")->assertOk()
+            ->assertJsonPath('missing.0.title', 'Bronpomp [QS4-9?] 8/9 400V')->assertJsonPath('missing.0.value', '8/9 T 400V')
+            // An answer without a proposal, such as one from before, leaves it to the user.
+            ->assertJsonPath('missing.1.title', '')->assertJsonPath('missing.1.value', '');
+        $this->assertStringContainsString('"optiewaarde":"4/9"', $this->asked['articles'][0]['text'] ?? '');
+        // The first option, also when the database puts the other one in front.
+        $group->forceFill(['options' => [['name' => 'Uitvoering', 'values' => ['4/9']], ['name' => 'Type', 'values' => ['20 m']]]])->save();
+        Article::query()->where('group_id', $group->id)->where('code', 'QS4-9')->update(['sub_values' => json_encode(['Uitvoering' => '4/9', 'Type' => '20 m'])]);
+        $this->postJson("{$path}/documents/variants")->assertOk();
+        $this->assertStringContainsString('"optiewaarde":"4/9"', $this->asked['articles'][0]['text'] ?? '');
+        Article::query()->where('group_id', $group->id)->where('code', 'QS4-9')->update(['sub_values' => json_encode(['Type' => '4/9', 'Kabel' => '20 m'])]);
+        $group->forceFill(['options' => [['name' => 'Type', 'values' => ['4/9', '8/15 T 400V']], ['name' => 'Kabel', 'values' => ['20 m']]]])->save();
+
+        foreach (['title' => 'Bronpomp 8/9 [230V of 400V?]', 'value' => '8/9 [?]'] as $field => $text) {
+            $this->postJson("{$path}/series-variants", [...self::checked('QS4 8/9'), $field => $text])->assertUnprocessable()->assertJsonValidationErrors([$field => 'Vul eerst in wat tussen [ ] staat.']);
+            $this->postJson("{$path}/series-variants", [...self::checked('QS4 8/9'), $field => ' '])->assertUnprocessable()->assertJsonValidationErrors($field);
+            $this->postJson("{$path}/series-variants", [...self::checked('QS4 8/9'), $field => str_repeat('a', 201)])->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
+        $this->postJson("{$path}/series-variants", self::checked('QS4 8/9', value: '8/15 t 400v'))->assertUnprocessable()->assertJsonValidationErrors('value');
+        $this->assertSame(2, Article::query()->where('group_id', $group->id)->count());
+
+        $this->postJson("{$path}/series-variants", self::checked('QS4 8/9', 'Bronpomp QS4 8/9 400V', '8/9 T 400V'))->assertCreated();
+        $new = Article::query()->where('code', 'NIEUW-QS4-8-9')->sole();
+        $this->assertSame(['Bronpomp QS4 8/9 400V', ['Type' => '8/9 T 400V']], [$new->name, $new->sub_values]);
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing.*.name', ['QS4 1/22']);
+
+        // Without sub-articles there is no example: the name of the main product with the type.
+        Article::query()->where('group_id', $group->id)->delete();
+        $this->getJson("{$path}/documents/variants")->assertJsonPath('variants.missing.0.title', 'Bronpomp QS4 8/9')->assertJsonPath('variants.missing.0.value', 'QS4 8/9');
     }
 
     public function test_the_request_names_the_variants_that_exist(): void
@@ -365,6 +432,17 @@ final class SeriesVariantsTest extends TestCase
         Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'model' => 'x', 'content' => [['type' => 'text', 'text' => '{"variants":[]}']]])]);
         $read = app(AnthropicArticleSpecReader::class)->readVariants('sk-test', AiModels::LIGHT, [['key' => 'b1', 'kind' => 'pdf', 'name' => 'serie.pdf', 'article' => '', 'media_type' => 'application/pdf', 'base64' => 'eA==']], [['key' => 'a1', 'text' => 'Pomp 4/9']]);
         $this->assertSame(['variants' => []], $read['answer']);
-        Http::assertSent(static fn (Request $request): bool => str_contains($request->body(), 'Pomp 4') && str_contains($request->body(), '"like"') && str_contains($request->body(), 'Verzin of bereken geen typen'));
+        Http::assertSent(static fn (Request $request): bool => str_contains($request->body(), 'Pomp 4') && str_contains($request->body(), '"like"') && str_contains($request->body(), 'Verzin of bereken geen typen') && str_contains($request->body(), '[230V of 400V?]'));
+    }
+
+    /** Every address that waits for the AI service gets longer than the 120 s of the HTTP client; the rest of /api/ stops at 60 s. */
+    public function test_the_web_server_waits_for_every_reading(): void
+    {
+        $config = (string) file_get_contents(base_path('../ops/docker/web/nginx.conf'));
+        $this->assertSame(1, preg_match('/location ~ (\^\S+) \{\s+include \S+;\s+fastcgi_read_timeout 130s;/', $config, $found));
+        foreach (['articles.documents.specs', 'articles.documents.variants', 'articles.documents.pump-curves', 'articles.specs.lookup'] as $route) {
+            $path = route($route, ['article' => '01a2ccb0-3877-7a20-9d69-59a2e5ac6034'], false);
+            $this->assertMatchesRegularExpression('#'.($found[1] ?? '').'#', $path);
+        }
     }
 }

@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Article, SubItemRowCheck } from '@/api/articles'
 import type { SeriesVariants } from '@/api/specifications'
 
+import ArticleSeriesVariantDialog from '../ArticleSeriesVariantDialog.vue'
 import ArticleSubItems from '../ArticleSubItems.vue'
 import { pastedColumn } from '../useSubItemSheet'
 import { article, ids } from './fixtures'
@@ -19,6 +20,8 @@ const noPdf: SeriesVariants = { pdf: false, all_read: true, missing: [], unstock
 
 /** Every reading of the PDFs: each one is an AI request. */
 let readings: string[] = []
+/** What "Toevoegen" sent. */
+let additions: unknown[] = []
 
 /** Answers the check with one judgement per row and the save with the group or an error. */
 function server(judge: (row: Record<string, unknown>) => SubItemRowCheck, save: () => Response = () => Response.json(group()), pdf: SeriesVariants = noPdf, last: SeriesVariants | null = null) {
@@ -28,6 +31,7 @@ function server(judge: (row: Record<string, unknown>) => SubItemRowCheck, save: 
       if (init.method === 'POST') readings.push(url)
       return Promise.resolve(Response.json(init.method === 'POST' ? pdf : { variants: last }))
     }
+    if (url.endsWith('/series-variants')) additions.push(JSON.parse(init.body as string))
     if (url.endsWith('/series-variants')) return Promise.resolve(Response.json({ row: { id: madeId, code: 'NIEUW-4-20', name: 'DAB S4 4/20', label: '4/20', new: true, values: {} } }, { status: 201 }))
     if (url.endsWith('/unstocked-variants')) return Promise.resolve(Response.json({ id: madeId, name: '4/25' }, { status: 201 }))
     if (url.includes('/unstocked-variants/')) return Promise.resolve(new Response(null, { status: 204 }))
@@ -54,10 +58,13 @@ async function paste(wrapper: VueWrapper, place: number, text: string): Promise<
 const numbers = (wrapper: VueWrapper): string[] => wrapper.findAll<HTMLInputElement>('[data-number-input]').map((input) => input.element.value)
 const button = (wrapper: VueWrapper, text: string) => wrapper.findAll('button').find((item) => item.text() === text)
 
-describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
+describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
   beforeEach(() => {
     document.cookie = 'XSRF-TOKEN=test'
     readings = []
+    additions = []
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', '') }
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open') }
     vi.useFakeTimers()
   })
   afterEach(() => {
@@ -67,7 +74,7 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
   })
 
   it('shows the variants that were found before without reading the PDF again (TAK-0639)', async () => {
-    const last: SeriesVariants = { pdf: true, all_read: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '' }], unstocked: [{ id: madeId, name: '4/25' }], numbers: [{ number: '777', name: '4/20', article: null }] }
+    const last: SeriesVariants = { pdf: true, all_read: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '', title: 'DAB S4 4/20 [M of T?]', value: '4/20' }], unstocked: [{ id: madeId, name: '4/25' }], numbers: [{ number: '777', name: '4/20', article: null }] }
     server(() => answer(), undefined, noPdf, last)
     const wrapper = await mountIt()
     await flushPromises()
@@ -191,13 +198,29 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
 
   it('shows the variants that only the PDF has in the same list, to add or not to stock (TAK-0639)', async () => {
     const requests = server((row) => answer(row.number === '888' ? { action: 'link', message: 'Bestaat al', article: { id: madeId, code: 'LOS', name: 'Losse pomp' } } : {}))
-    const wrapper = await mountIt({ pdf: true, all_read: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }, { number: '888', name: '4/25', article: null }] })
+    const wrapper = await mountIt({ pdf: true, all_read: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '', title: 'DAB S4 4/20 [M of T?]', value: '4/20' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".', title: '', value: '' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }, { number: '888', name: '4/25', article: null }] })
     expect(wrapper.findAll('tbody tr')).toHaveLength(4)
     expect(wrapper.text()).toContain('Controleer: Lijkt op "4/15".')
     expect(numbers(wrapper)).toHaveLength(2)
 
+    // First its name and option value to check; a part that is not in the PDF has to be filled in.
     await wrapper.get('button[aria-label="4/20 toevoegen"]').trigger('click')
     await flushPromises()
+    expect(wrapper.emitted('added')).toBeUndefined()
+    const dialog = () => wrapper.findComponent(ArticleSeriesVariantDialog)
+    expect(dialog().findAll<HTMLInputElement>('input').map((input) => input.element.value)).toEqual(['DAB S4 4/20 [M of T?]', '4/20'])
+    expect(dialog().text()).toContain('Vul eerst in wat tussen [ ] staat.')
+    expect(dialog().text()).toContain('Bestaand subartikel: DAB S4 4/9')
+    expect(button(dialog(), 'Opslaan')?.attributes('disabled')).toBeDefined()
+    await button(dialog(), 'Annuleren')?.trigger('click')
+    expect(dialog().exists()).toBe(false)
+    await wrapper.get('button[aria-label="4/20 toevoegen"]').trigger('click')
+    await flushPromises()
+    await dialog().get('input').setValue('DAB S4 4/20 M')
+    await button(dialog(), 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(dialog().exists()).toBe(false)
+    expect(additions).toEqual([{ name: '4/20', title: 'DAB S4 4/20 M', value: '4/20' }])
     expect(wrapper.emitted('added')).toHaveLength(1)
     const made = { ...sub(madeId, 'NIEUW-4-20', '4/20') }
     await wrapper.setProps({ group: { ...group(), sub_items: [...group().sub_items, made] } })

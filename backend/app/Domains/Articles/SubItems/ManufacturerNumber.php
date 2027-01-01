@@ -3,7 +3,7 @@
 namespace App\Domains\Articles\SubItems;
 
 /**
- * The "Fabrikantnummer" of an article (Melding: TAK-0643). Excel and people write one number in several ways, so numbers
+ * The "Fabrikantcode" of an article (Melding: TAK-0643). Excel and people write one number in several ways, so numbers
  * are compared without spaces, leading zeros and capitals.
  */
 final class ManufacturerNumber

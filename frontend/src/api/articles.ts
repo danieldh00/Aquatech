@@ -173,7 +173,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     id: z.guid(),
     code: z.string(),
     name: z.string(),
-    /** "Fabrikantnummer" (Melding: TAK-0643). */
+    /** "Fabrikantcode" (Melding: TAK-0643). */
     manufacturer_code: z.string(),
     sub_values: record(z.string()),
     sale_price_cents: sensitiveNullable(z.int()),

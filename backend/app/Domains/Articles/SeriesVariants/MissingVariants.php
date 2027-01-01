@@ -2,14 +2,16 @@
 
 namespace App\Domains\Articles\SeriesVariants;
 
+use App\Domains\Articles\Http\ArticleFields;
 use App\Domains\Articles\Specs\SpecValidator;
 
 /**
  * Checks which variants of a PDF are really not under the main product (Melding: TAK-0639). A name counts as the same
  * variant when all its parts stand at one existing variant, in any order and spelling ("S4-4/9 KIT" and "4/9 M KIT 230V").
  * What only looks like an existing one is reported with a doubt, so nothing is left out silently and nothing is added twice.
+ * `title` and `value` are the proposed name and option value, empty when there is no proposal.
  *
- * @phpstan-type Missing array{name: string, source: string, doubt: string}
+ * @phpstan-type Missing array{name: string, source: string, doubt: string, title: string, value: string}
  */
 final class MissingVariants
 {
@@ -21,7 +23,7 @@ final class MissingVariants
     /**
      * @param  array<mixed>  $answer  of the AI
      * @param  array<string, string>  $files  name of each PDF by its key
-     * @param  array<string, array{label: string, text: string}>  $existing  by article key: what people see, and everything that names it
+     * @param  array<string, array{label: string, text: string, name?: string, value?: string}>  $existing  by article key: what people see, everything that names it, and its name and option value as the example for a new one
      * @param  list<string>  $unstocked  names that are not stocked
      * @param  string  $series  name of the main product and its brand: those words tell no variants apart
      * @return list<Missing>
@@ -29,6 +31,8 @@ final class MissingVariants
     public static function from(array $answer, array $files, array $existing, array $unstocked, string $series): array
     {
         $named = [];
+        $titles = array_values(array_filter(array_column($existing, 'name')));
+        $values = array_values(array_filter(array_column($existing, 'value')));
         foreach (is_array($answer['variants'] ?? null) ? $answer['variants'] : [] as $row) {
             $field = static fn (string $name): string => is_array($row) && is_scalar($row[$name] ?? null) ? trim(preg_replace('/\s+/u', ' ', (string) $row[$name]) ?? '') : '';
             $name = $field('name');
@@ -36,7 +40,8 @@ final class MissingVariants
             if ($name === '' || mb_strlen($name) > SeriesVariant::MAX_NAME || ! isset($files[$field('source')]) || $field('quote') === '' || ! SpecValidator::numbersIn($name, $field('quote'))) {
                 continue;
             }
-            $named[] = ['name' => $name, 'source' => $files[$field('source')], 'like' => $field('like'), 'reason' => $field('certainty') === 'zeker' ? '' : ($field('reason') ?: 'De PDF is niet duidelijk.')];
+            $named[] = ['name' => $name, 'source' => $files[$field('source')], 'like' => $field('like'), 'title' => VariantTitle::from($field('title'), $name, $field('quote').' '.$field('evidence'), $titles, ArticleFields::NAME_MAX),
+                'value' => VariantTitle::from($field('value'), $name, $field('quote').' '.$field('evidence'), $values, ArticleFields::VALUE_MAX), 'reason' => $field('certainty') === 'zeker' ? '' : ($field('reason') ?: 'De PDF is niet duidelijk.')];
         }
         $known = array_map(static fn (array $variant): array => [...$variant, 'parts' => self::parts($variant['text'])], $existing);
         // The name of the series ("S4") tells no variants apart, and neither does a word that stands in every name.
@@ -68,7 +73,7 @@ final class MissingVariants
                 continue;
             }
             $like = reset($same) ?: $known[$row['like']] ?? self::similar(self::without($row['name'], $common), $known);
-            $missing[$key] = ['name' => $row['name'], 'source' => $row['source'], 'doubt' => mb_substr($like === null ? $row['reason'] : 'Lijkt op "'.$like['label'].'".', 0, 200)];
+            $missing[$key] = ['name' => $row['name'], 'source' => $row['source'], 'doubt' => mb_substr($like === null ? $row['reason'] : 'Lijkt op "'.$like['label'].'".', 0, 200), 'title' => $row['title'], 'value' => $row['value']];
         }
 
         return array_slice(array_values($missing), 0, self::MAX);
