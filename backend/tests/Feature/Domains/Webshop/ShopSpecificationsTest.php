@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Articles\Category;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\CategorySpecAttribute;
 use App\Domains\Articles\Specifications\SpecAttribute;
@@ -9,8 +10,10 @@ use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
 use App\Domains\Webshop\Storefront\Models\ShopProductFeed;
 use App\Domains\Webshop\Storefront\Models\ShopSpecFilters;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Testing\TestResponse;
 use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
@@ -236,5 +239,38 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW / 1 pk']], $tables['MAIN']);
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '2,2 kW']], $tables['HEAVY']);
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW'], ['name' => 'Opgenomen vermogen', 'value' => '1,1 kW']], $tables['OWN']);
+    }
+
+    /** Melding: TAK-0638: the order dragged in Beheer, also for an article in a subcategory that changed it. */
+    public function test_the_table_follows_the_order_that_was_dragged_per_category(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $main = $this->category('Bronpompen');
+        $complete = $this->category('Complete bronpompen', $main);
+        $ids = [];
+        foreach (['Alfa', 'Bravo', 'Charlie', 'Delta'] as $name) {
+            $ids[$name] = $this->attribute($name, SpecAttribute::TEXT)->id;
+        }
+        $drag = fn (Category $category, string ...$names): TestResponse => $this->putJson("/api/articles/categories/{$category->id}/specs", ['rows' => array_map(static fn (string $name, int|string $position): array => ['spec_attribute_id' => $ids[$name], 'position' => $position, 'required' => false, 'filter' => false, 'filter_position' => 0, 'filter_mode' => 'range', 'filter_step' => null, 'default' => ''], $names, array_keys($names))])->assertOk();
+        foreach ([['MAIN', $main], ['SUB', $complete]] as [$code, $category]) {
+            $article = $this->shopArticle($code, 1000, ['category_id' => $category->id]);
+            foreach ($ids as $name => $id) {
+                ArticleSpecValue::query()->create(['article_id' => $article->id, 'spec_attribute_id' => $id, 'values' => [$name]]);
+            }
+        }
+        $order = function (string $code): array {
+            Cache::flush();
+            /** @var list<array{code: string, specifications: list<array{name: string, value: string}>}> $articles */
+            $articles = (array) $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json('articles');
+
+            return array_column(array_column($articles, 'specifications', 'code')[$code], 'name');
+        };
+
+        $drag($main, 'Delta', 'Bravo', 'Alfa', 'Charlie');
+        $this->assertSame(['Delta', 'Bravo', 'Alfa', 'Charlie'], $order('MAIN'));
+        $this->assertSame(['Delta', 'Bravo', 'Alfa', 'Charlie'], $order('SUB'));
+        $drag($complete, 'Charlie', 'Delta', 'Alfa', 'Bravo');
+        $this->assertSame(['Delta', 'Bravo', 'Alfa', 'Charlie'], $order('MAIN'));
+        $this->assertSame(['Charlie', 'Delta', 'Alfa', 'Bravo'], $order('SUB'));
     }
 }

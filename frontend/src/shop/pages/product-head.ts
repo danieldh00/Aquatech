@@ -2,6 +2,7 @@
 import type { ProductPageModel } from '../model'
 import { renderHead } from '../head'
 import { mayShowLeadTime } from '../lead-time'
+import { SHOWN_SPECIFICATIONS } from '../specifications'
 
 /**
  * The head HTML and body tag of the product page.
@@ -16,7 +17,10 @@ export function productPageHead(model: ProductPageModel, rootPrefix = ''): { hea
     productCards: cards > 0,
     cartForm: true,
     specHelp: mayShowLeadTime(model) || model.details.specifications.some((entry) => entry.help),
-    ...(model.images ? { extraScript: 'productfotos.js' } : {}),
+    extraScript: [
+      ...(model.images ? ['productfotos.js'] : []),
+      ...(model.details.specifications.length > SHOWN_SPECIFICATIONS ? ['specificaties.js'] : []),
+    ],
     canonical: true,
   })
 }
