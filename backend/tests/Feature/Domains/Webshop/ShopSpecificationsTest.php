@@ -3,16 +3,20 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Category;
+use App\Domains\Articles\PumpCurves\PumpCurve;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\CategorySpecAttribute;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use App\Domains\Webshop\Storefront\Models\ShopProductFeed;
 use App\Domains\Webshop\Storefront\Models\ShopSpecFilters;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
@@ -104,6 +108,40 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertEquals(1000, $filters[0]['step']);
         $this->assertContains(['key' => 'spanning', 'name' => 'Spanning', 'type' => 'keuzelijst', 'unit' => '', 'choices' => ['230 V', '400 V']], (array) $feed->json('specs.attributes'));
         $this->assertSame('OTHER', $plain->code);
+    }
+
+    public function test_a_pump_curve_reaches_the_product_page_only_with_the_switch_and_points(): void
+    {
+        $main = $this->category('Bronpompen');
+        $pumps = $this->category('Complete bronpompen', $main);
+        $group = $this->shopArticle('S4', 0, ['is_group' => true, 'sale_price_cents' => null, 'category_id' => $pumps->id, 'options' => [['name' => 'Variant', 'values' => ['4/9', '4/14', '8/7']]]]);
+        $ids = [];
+        foreach (['4/9', '4/14', '8/7'] as $sort => $variant) {
+            $ids[$variant] = $this->shopArticle('S4-'.$sort, 1000, ['group_id' => $group->id, 'category_id' => $pumps->id, 'sub_values' => ['Variant' => $variant], 'sub_sort' => $sort + 1])->id;
+        }
+        PumpCurve::query()->create(['article_id' => $ids['4/9'], 'points' => [['flow' => 0, 'head' => 62], ['flow' => 1.8, 'head' => 56]]]);
+        PumpCurve::query()->create(['article_id' => $ids['4/14'], 'points' => [['flow' => 0, 'head' => 96], ['flow' => 5.4, 'head' => 39]]]);
+
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        Http::fake(['ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<div id="app"></div>'])]);
+        $curves = function (string $code): mixed {
+            Cache::store('file')->flush();
+            $slug = data_get((new ShopModelSource)->catalogue(), 'products.0.slug');
+            $this->assertIsString($slug);
+            $response = $this->app->handle(Request::create("/product/{$slug}/?v={$code}"));
+            TestResponse::fromBaseResponse($response)->assertOk();
+
+            return data_get(Http::recorded()->map(static fn (array $pair): array => $pair[0]->data())->last(), 'props.model.details.pumpCurves');
+        };
+        $this->assertNull($curves('S4-0'));
+
+        $main->forceFill(['pump_curve' => true])->save();
+        $first = ['label' => '4/9', 'current' => true, 'points' => [[0, 62], [1.8, 56]]];
+        $second = ['label' => '4/14', 'current' => false, 'points' => [[0, 96], [5.4, 39]]];
+        $this->assertEquals([$first, $second], $curves('S4-0'));
+        $this->assertEquals([[...$first, 'current' => false], [...$second, 'current' => true]], $curves('S4-1'));
+        // The chosen variant has no points: no section, also when the others have them.
+        $this->assertNull($curves('S4-2'));
     }
 
     public function test_an_explanation_for_customers_goes_along_once_and_reaches_rows_and_filter(): void

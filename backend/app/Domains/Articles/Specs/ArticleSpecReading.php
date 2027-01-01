@@ -8,6 +8,9 @@ use App\Domains\Articles\Brand;
 use App\Domains\Articles\Media\ArticleDocument;
 use App\Domains\Articles\Media\ArticleImage;
 use App\Domains\Articles\Media\ArticleMedia;
+use App\Domains\Articles\PumpCurves\PumpCurveProposals;
+use App\Domains\Articles\PumpCurves\PumpCurveReader;
+use App\Domains\Articles\PumpCurves\PumpCurves;
 use App\Domains\Articles\Specifications\SpecValues;
 use App\Domains\Planner\Recognition\AiDailyQuota;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
@@ -19,6 +22,7 @@ use Illuminate\Support\Collection;
 /**
  * Finds values for the fields of the block "Specificaties" with the organisation's own AI, in the PDFs and photos of the
  * article (`read`) or on the internet (`lookUp`) (Melding: TAK-0631): only the attributes of its category, per variant for an article group.
+ * `readCurves` does the same for the block "Pompcurve" (Melding: TAK-0637).
  * Checks that AI is on and set up and takes one request from the daily AI ceiling (given back when the service itself
  * failed). Nothing is stored: the screen shows the proposals and the user saves.
  *
@@ -27,6 +31,7 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type SpecTarget from ArticleSpecReader
  * @phpstan-import-type Proposal from SpecProposals
  * @phpstan-import-type GridRow from SpecValues
+ * @phpstan-import-type CurveProposal from PumpCurveProposals
  */
 final class ArticleSpecReading
 {
@@ -44,6 +49,8 @@ final class ArticleSpecReading
         private readonly AiUsageRecorder $usage,
         private readonly ArticleMedia $media,
         private readonly SpecValues $values,
+        private readonly PumpCurveReader $curveReader,
+        private readonly PumpCurves $curves,
     ) {}
 
     /**
@@ -66,6 +73,38 @@ final class ArticleSpecReading
         $this->usage->record('kenmerken_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
 
         return ['proposals' => self::withIds(SpecProposals::from($read['answer'], $files, $questions, array_keys($articleOf)), $articleOf, $attributeOf), 'model' => $read['model']];
+    }
+
+    /**
+     * Reads the measuring points of pumps from the PDFs, also for one sub-article: the PDF then often hangs on its article group.
+     *
+     * @param  list<string>  $articleIds  the article itself, or variants of the article group
+     * @return array{proposals: list<CurveProposal>, model: string} `article` of a proposal is an id
+     *
+     * @throws OrderDocumentFailed when there is no PDF, AI is off or not set up, the ceiling is reached or reading failed
+     */
+    public function readCurves(Article $article, array $articleIds): array
+    {
+        $rows = $this->curves->isOn($article) ? array_values(array_filter($this->curves->rows($article), static fn (array $row): bool => in_array($row['id'], $articleIds, true))) : [];
+        if ($rows === []) {
+            throw new OrderDocumentFailed('nothing_asked', 'Er is geen artikel met een pompcurve om te lezen. Vernieuw de pagina.', 422);
+        }
+        $owner = $this->values->ownerOf($article);
+        $articleOf = [];
+        $targets = [];
+        foreach ($this->targets($owner, $rows) as $index => $text) {
+            $articleOf['a'.($index + 1)] = $rows[$index]['id'];
+            $targets[] = ['key' => 'a'.($index + 1), 'text' => $text];
+        }
+        $apiKey = $this->apiKey('Lezen');
+        $model = $this->settings->string('aiModel');
+        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
+        $files = $this->files($owner, $articleOf, withPictures: false);
+        $read = $this->ask(fn (): array => $this->curveReader->readCurves($apiKey, $model, $files, $targets));
+        $this->usage->record('pompcurve_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
+
+        return ['proposals' => array_map(static fn (array $proposal): array => [...$proposal, 'article' => $articleOf[$proposal['article']]],
+            PumpCurveProposals::from($read['answer'], $files, array_keys($articleOf))), 'model' => $read['model']];
     }
 
     /**
@@ -184,7 +223,7 @@ final class ArticleSpecReading
     /**
      * How the AI recognises each article in a data sheet of a series: codes, name, variant and the numbers of the suppliers.
      *
-     * @param  list<GridRow>  $rows
+     * @param  list<array{id: string, code: string, name: string, label: string, ...}>  $rows
      * @return list<string>
      */
     private function targets(Article $article, array $rows): array
@@ -211,15 +250,17 @@ final class ArticleSpecReading
      * @param  array<string, string>  $articleOf  key => article id
      * @return list<SpecFile>
      */
-    private function files(Article $article, array $articleOf): array
+    private function files(Article $article, array $articleOf, bool $withPictures = true): array
     {
         $keyOf = array_flip($articleOf);
         $ids = array_values(array_unique([$article->id, ...array_values($articleOf)]));
         $documents = ArticleDocument::query()->whereIn('article_id', $ids)->orderBy('created_at')->orderBy('id')->get(ArticleDocument::DESCRIPTION);
-        $byArticle = ArticleImage::inOrder()->whereIn('article_id', $ids)->get(ArticleImage::DESCRIPTION)->groupBy('article_id')->sortKeys();
+        $byArticle = ArticleImage::inOrder()->whereIn('article_id', $withPictures ? $ids : [])->get(ArticleImage::DESCRIPTION)->groupBy('article_id')->sortKeys();
         $images = $byArticle->map(static fn (Collection $pictures): ?ArticleImage => $pictures->first())->filter()->values();
         if ($documents->isEmpty() && $images->isEmpty()) {
-            throw new OrderDocumentFailed('no_documents', 'Dit artikel heeft geen PDF en geen foto. Voeg er eerst een toe bij "Afbeelding en PDF\'s".', 422);
+            throw new OrderDocumentFailed('no_documents', $withPictures
+                ? 'Dit artikel heeft geen PDF en geen foto. Voeg er eerst een toe bij "Afbeelding en PDF\'s".'
+                : 'Dit artikel heeft geen PDF. Voeg er eerst een toe bij "Afbeelding en PDF\'s".', 422);
         }
         $sizes = [...$documents->map(static fn (ArticleDocument $document): int => $document->size_bytes)->all(), ...$images->map(static fn (ArticleImage $image): int => $image->size_bytes)->all()];
         if (array_sum($sizes) > self::MAX_BYTES) {

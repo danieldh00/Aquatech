@@ -26,6 +26,8 @@ final class UpdateCategorySpecsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            // The switch "Pompcurve" (TAK-0637); without the field it stays as it is.
+            'pump_curve' => ['sometimes', 'boolean'],
             'rows' => ['present', 'array', 'max:150'],
             'rows.*.spec_attribute_id' => ['required', 'uuid', 'distinct'],
             'rows.*.position' => ['required', 'integer', 'min:0', 'max:10000'],

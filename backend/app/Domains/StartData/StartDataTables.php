@@ -49,6 +49,7 @@ final class StartDataTables
         'article_packagings' => ['late' => 'parent_id'],
         'article_related' => [],
         'article_spec_values' => [],
+        'article_pump_curves' => [],
         'article_suppliers' => [],
         'article_supplier_packs' => [],
         'freight_rules' => [],

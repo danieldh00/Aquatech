@@ -19,6 +19,7 @@ export function productPageHead(model: ProductPageModel, rootPrefix = ''): { hea
     specHelp: mayShowLeadTime(model) || model.details.specifications.some((entry) => entry.help),
     extraScript: [
       ...(model.images ? ['productfotos.js'] : []),
+      ...(model.details.pumpCurves ? ['pompcurve.js'] : []),
       ...(model.details.specifications.length > SHOWN_SPECIFICATIONS ? ['specificaties.js'] : []),
     ],
     canonical: true,

@@ -85,6 +85,9 @@ use App\Domains\Articles\Media\Http\StoreDocumentController;
 use App\Domains\Articles\Media\Http\StoreImageController;
 use App\Domains\Articles\Media\Http\StoreThumbController;
 use App\Domains\Articles\Media\Http\UpdateDocumentController;
+use App\Domains\Articles\PumpCurves\Http\ReadPumpCurvesController;
+use App\Domains\Articles\PumpCurves\Http\ShowPumpCurvesController;
+use App\Domains\Articles\PumpCurves\Http\UpdatePumpCurvesController;
 use App\Domains\Articles\Specifications\Http\DeleteSpecAttributeController;
 use App\Domains\Articles\Specifications\Http\ExportSpecsController;
 use App\Domains\Articles\Specifications\Http\ImportSpecsController;
@@ -149,6 +152,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::get('/categories/{category}/specs', ShowCategorySpecsController::class)->whereUuid('category')->name('articles.categories.specs.show');
     Route::get('/{article}/specs', ShowArticleSpecsController::class)->whereUuid('article')->name('articles.specs.show');
     Route::put('/{article}/specs', UpdateArticleSpecsController::class)->whereUuid('article')->name('articles.specs.update');
+    Route::get('/{article}/pump-curves', ShowPumpCurvesController::class)->whereUuid('article')->name('articles.pump-curves.show');
+    Route::put('/{article}/pump-curves', UpdatePumpCurvesController::class)->whereUuid('article')->name('articles.pump-curves.update');
     Route::get('/{article}/shipping', ShowArticleShippingController::class)->whereUuid('article')->name('articles.shipping.show');
     Route::put('/{article}/shipping', UpdateArticleShippingController::class)->whereUuid('article')->name('articles.shipping.update');
 
@@ -194,6 +199,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix(
     Route::post('/{article}/image', StoreImageController::class)->whereUuid('article')->name('articles.image.store');
     Route::post('/{article}/documents', StoreDocumentController::class)->whereUuid('article')->name('articles.documents.store');
     Route::post('/{article}/documents/specs', ReadDocumentSpecsController::class)->whereUuid('article')->name('articles.documents.specs');
+    Route::post('/{article}/documents/pump-curves', ReadPumpCurvesController::class)->whereUuid('article')->name('articles.documents.pump-curves');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix('articles')->group(function (): void {

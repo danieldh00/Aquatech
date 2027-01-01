@@ -55,7 +55,15 @@ const categoryRowSchema = z.extend(attributeSchema, {
 })
 export type CategorySpecRow = z.infer<typeof categoryRowSchema>
 
-const categorySpecsSchema = z.object({ category_id: z.guid(), attributes: z.array(categoryRowSchema) })
+const categorySpecsSchema = z.object({
+  category_id: z.guid(),
+  attributes: z.array(categoryRowSchema),
+  /** The switch "Pompcurve" of this category itself (Melding: TAK-0637). */
+  pump_curve: z.boolean(),
+  /** The parent category that switches it on for this one too. */
+  pump_curve_from: z.nullable(z.guid()),
+})
+export type CategorySpecs = z.infer<typeof categorySpecsSchema>
 
 const valuesSchema = record(z.array(z.string()))
 const gridRowSchema = z.object({ id: z.guid(), code: z.string(), name: z.string(), label: z.string(), values: valuesSchema })
@@ -109,14 +117,14 @@ export function deleteSpecAttribute(id: string, client: ApiClient = api): Promis
 }
 
 /** The effective attribute set of a category: own rows and the ones inherited from its parents. */
-export async function fetchCategorySpecs(categoryId: string, client: ApiClient = api): Promise<CategorySpecRow[]> {
-  return (await client.request(`/api/articles/categories/${encodeURIComponent(categoryId)}/specs`, { schema: categorySpecsSchema })).attributes
+export function fetchCategorySpecs(categoryId: string, client: ApiClient = api): Promise<CategorySpecs> {
+  return client.request(`/api/articles/categories/${encodeURIComponent(categoryId)}/specs`, { schema: categorySpecsSchema })
 }
 
-/** Replaces the own rows of a category; returns the effective set again. */
-export async function saveCategorySpecs(categoryId: string, rows: CategorySpecInput[], client: ApiClient = api): Promise<CategorySpecRow[]> {
+/** Replaces the own rows of a category and sets its switch "Pompcurve"; returns the effective set again. */
+export function saveCategorySpecs(categoryId: string, rows: CategorySpecInput[], pumpCurve: boolean, client: ApiClient = api): Promise<CategorySpecs> {
   const path = `/api/articles/categories/${encodeURIComponent(categoryId)}/specs`
-  return (await client.request(path, { method: 'PUT', body: { rows }, schema: categorySpecsSchema })).attributes
+  return client.request(path, { method: 'PUT', body: { rows, pump_curve: pumpCurve }, schema: categorySpecsSchema })
 }
 
 /** The values of an article (and its sub-articles) per attribute of its category. */
