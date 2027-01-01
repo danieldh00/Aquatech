@@ -1,0 +1,11 @@
+# Sourced before the templates are rendered (/docker-entrypoint.d/). The folder for big answers and for earlier builds of the website
+# is the volume /srv/kept (ADR 0196). A server whose compose.yaml does not have that volume yet must be able to start this image too
+# (its server files only follow with a server task), and its root is read-only. Such a server does not show the website, so an
+# empty folder in /tmp is enough there.
+WEBSITE_KEPT=/srv/kept
+if ! mkdir -p "$WEBSITE_KEPT/build" "$WEBSITE_KEPT/upload" "$WEBSITE_KEPT/answer" 2>/dev/null; then
+  WEBSITE_KEPT=/tmp/kept
+  mkdir -p "$WEBSITE_KEPT/upload" "$WEBSITE_KEPT/answer"
+  echo 'website-kept: no volume on /srv/kept, earlier builds of the website are not kept' >&2
+fi
+export WEBSITE_KEPT
