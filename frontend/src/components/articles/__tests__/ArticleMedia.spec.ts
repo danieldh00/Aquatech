@@ -11,7 +11,7 @@ const imageId = '0193a1c2-7d4e-7f00-8a00-0000000e0011'
 const secondId = '0193a1c2-7d4e-7f00-8a00-0000000e0012'
 const image = { id: imageId, name: 'sproeier', mime: 'image/jpeg', width: 400, height: 300, size_bytes: 20_000, hash: 'abc123' }
 const second = { ...image, id: secondId, name: 'typeplaatje', hash: 'def456' }
-const pdf = { id: documentId, name: 'handleiding', size_bytes: 250_000, public: false }
+const pdf = { id: documentId, name: 'handleiding', size_bytes: 250_000, public: false, publish_pending: false, public_problem: '' }
 
 async function mountWith(routes: Parameters<typeof stubFetch>[0]) {
   const calls = stubFetch({ [`GET /api/articles/${articleId}/media`]: [200, { images: [image], inherited: null, documents: [pdf] }], ...routes })
@@ -53,6 +53,45 @@ describe('ArticleMedia', () => {
     await wrapper.findAll('button').find((button) => button.text() === 'Verwijderen')?.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain("Nog geen PDF's.")
+  })
+
+  it('says what the customer sees of each PDF and why one could not be made visible (TAK-0644)', async () => {
+    const documents = [
+      { ...pdf, id: imageId, public: true },
+      { ...pdf, id: secondId, publish_pending: true },
+      { ...pdf, public_problem: 'Deze PDF kan niet worden gelezen.' },
+    ]
+    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}/media`]: [200, { images: [], inherited: null, documents }] })
+    const rows = wrapper.findAll('.media__document')
+    expect(rows.map((row) => row.get('.ui-pill').text())).toEqual(['Zichtbaar', 'Wordt zichtbaar', 'Verborgen'])
+    expect(rows.map((row) => (row.get('input').element as HTMLInputElement).checked)).toEqual([true, true, false])
+    expect(wrapper.findAll('.media__problem').map((line) => line.text())).toEqual(['Niet zichtbaar in de webshop: Deze PDF kan niet worden gelezen.'])
+  })
+
+  it('adds several PDFs with the choice for the shop, visible unless switched off (TAK-0644)', async () => {
+    const { wrapper } = await mountWith({})
+    const real = globalThis.fetch
+    const sent: unknown[] = []
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const file = init?.body instanceof FormData ? init.body.get('document') : null
+      if (!(file instanceof File) || !(init?.body instanceof FormData)) return real(input, init)
+      sent.push([file.name, init.body.get('public')])
+      return Promise.resolve(file.name === 'fout.pdf'
+        ? new Response(JSON.stringify({ message: 'x', errors: { document: ['Dit is geen geldige PDF.'] } }), { status: 422 })
+        : new Response(JSON.stringify({ images: [], inherited: null, documents: [{ ...pdf, public: true }] }), { status: 201 }))
+    })
+    const pick = async (names: string[]): Promise<void> => {
+      const input = wrapper.get('input[accept="application/pdf"]')
+      Object.defineProperty(input.element, 'files', { configurable: true, value: names.map((name) => new File(['%PDF-'], name, { type: 'application/pdf' })) })
+      await input.trigger('change')
+      await flushPromises()
+    }
+    await pick(['fout.pdf', 'goed.pdf'])
+    expect(wrapper.text()).toContain('fout.pdf: Dit is geen geldige PDF.')
+    const choice = wrapper.findAll('label').find((label) => label.text().startsWith('Nieuwe PDF'))
+    await choice?.get('input').setValue(false)
+    await pick(['intern.pdf'])
+    expect(sent).toEqual([['fout.pdf', '1'], ['goed.pdf', '1'], ['intern.pdf', '0']])
   })
 
   it('puts the checkbox back when saving fails (TAK-0391)', async () => {

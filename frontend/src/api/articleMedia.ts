@@ -30,6 +30,10 @@ const documentSchema = z.object({
   size_bytes: z.int(),
   /** Shown as a download on the product page of the shop. */
   public: z.boolean(),
+  /** The server makes it visible by itself within a few minutes (Melding: TAK-0644). */
+  publish_pending: z.boolean(),
+  /** Why it could not be made visible; empty when nothing went wrong. */
+  public_problem: z.string(),
 })
 export type ArticleDocument = z.infer<typeof documentSchema>
 
@@ -97,8 +101,10 @@ export function deleteImage(articleId: string, imageId: string, client: ApiClien
   return client.request(`${mediaPath(articleId)}/images/${encodeURIComponent(imageId)}`, { method: 'DELETE' })
 }
 
-export function uploadDocument(articleId: string, file: File, client: ApiClient = api): Promise<ArticleMediaState> {
-  return client.request(`${mediaPath(articleId)}/documents`, { method: 'POST', body: upload({ document: file }), schema: mediaSchema })
+export function uploadDocument(articleId: string, file: File, isPublic: boolean, client: ApiClient = api): Promise<ArticleMediaState> {
+  const body = upload({ document: file })
+  body.set('public', isPublic ? '1' : '0')
+  return client.request(`${mediaPath(articleId)}/documents`, { method: 'POST', body, schema: mediaSchema })
 }
 
 export function setDocumentPublic(articleId: string, documentId: string, isPublic: boolean, client: ApiClient = api): Promise<ArticleMediaState> {
