@@ -148,9 +148,14 @@ class Commits:
         self.path = f"{STATE_DIR}/{name}.json"
         self.state = read_json(self.path, {"approved": {}, "last": None})
 
-    def save(self):
+    def change(self, edit):
+        """Changes the newest state on disk: another request may have written it while this one waited for GitHub."""
         os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
-        write_json(self.path, self.state)
+        with open(f"{self.path}.lock", "w", encoding="utf-8") as file:
+            fcntl.flock(file, fcntl.LOCK_EX)
+            self.state = read_json(self.path, {"approved": {}, "last": None})
+            edit(self.state)
+            write_json(self.path, self.state)
 
     def approve(self, sha):
         """Refuses unless `sha` is merged, reviewed and not older than the last commit that ran."""
@@ -159,8 +164,7 @@ class Commits:
             if pull is None:
                 raise Refused(f"{sha[:10]} is not the merge commit of a pull request into {self.project['branch']}")
             require_reviews(self.project, pull)
-            self.state["approved"][sha] = pull["number"]
-            self.save()
+            self.change(lambda state: state["approved"].update({sha: pull["number"]}))
         last = self.state["last"]
         if last and last != sha and github(f"{self.project['repo']}/compare/{last}...{sha}")["status"] != "ahead":
             raise Refused(f"{sha[:10]} is older than the last commit that ran ({last[:10]})")
@@ -183,8 +187,7 @@ class Commits:
         return self.approve(sha) if sha else self.newest()
 
     def started(self, sha):
-        self.state["last"] = sha
-        self.save()
+        self.change(lambda state: state.update(last=sha))
 
 
 # ---------- the fixed command ----------
@@ -200,6 +203,11 @@ def starter_environment(project, sha):
         "SERVERTAKEN_DIR_NAME": project["dir_name"],
         "APP_DIR": project["dir"],
     }
+    try:
+        with open(f"{CONFIG_DIR}/apps01", encoding="utf-8") as file:
+            environment["APPS01_SSH"] = file.read().strip()  # user@host, as given at the installation
+    except FileNotFoundError:
+        pass  # the default of the starter
     if TEST_ROOT:
         environment["POORT_TEST_ROOT"] = TEST_ROOT
     return environment
@@ -380,12 +388,14 @@ def do_start(request):
     if not isinstance(approved, list) or len(approved) > 200 or not all(isinstance(task, str) and TASK_ID.match(task) for task in approved):
         raise Refused("approved_tasks must be a list of task ids")
     owner_said = text_field(request, "owner_said", required=bool(approved))
-    commits = Commits(name, project)
-    sha = commits.choose(chosen_commit(request))
-    held = lock()
+    wanted = chosen_commit(request)
+    newest_run = next(iter(all_runs()), None)  # may be between its preparation and its own lock
+    held = None if newest_run and run_state(newest_run)["state"] == "running" else lock(2)
     if held is None:
         raise Refused("a run is still going; read it with list_runs and wait until it has ended")
     try:
+        commits = Commits(name, project)  # under the lock, so no other start can change the last commit in between
+        sha = commits.choose(wanted)
         tasks, need_yes = pending_tasks(project, sha)
         if not tasks:
             return {"commit": sha, "open_tasks": [], "note": "nothing is open; nothing was started"}

@@ -41,9 +41,11 @@ async function setUp(t, { open = ['001-safe'], undoable = '001-safe|reason\n' } 
     pulls: { [OLD]: [pull(1, OLD)], [GOOD]: [pull(2, GOOD)], [NEW]: [pull(3, NEW)], [ROBOT]: [] },
     checks: (_head, name) => [check(name)],
     down: false,
+    wait: async (_url) => {},
   };
-  const server = http.createServer((request, response) => {
+  const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://github');
+    await github.wait(url);
     const send = (value, status = 200) => { response.writeHead(status); response.end(typeof value === 'string' ? value : JSON.stringify(value)); };
     if (github.down) return send('limit', 403);
     const parts = url.pathname.split('/');
@@ -169,6 +171,46 @@ test('never goes back to an older commit', async (t) => {
   await ended((await ask({ ...start, commit: GOOD })).run);
   assert.match((await ask({ action: 'status', project: 'aquatech', commit: OLD })).error, /older than the last commit/);
   assert.match((await ask({ action: 'status', project: 'aquatech', commit: NEW })).output, new RegExp(`status of ${NEW}`));
+});
+
+/** Holds the question to GitHub about the pull requests of one commit: `asked` resolves when it comes in, `answer()` lets it go on. */
+function holdGitHub(github, commit) {
+  let answer;
+  const released = new Promise((resolve) => { answer = resolve; });
+  const asked = new Promise((resolve) => {
+    github.wait = async (url) => { if (url.pathname.endsWith(`/commits/${commit}/pulls`)) { resolve(); await released; } };
+  });
+  return { asked, answer };
+}
+
+test('a slow question at the same time does not forget the last commit that ran', async (t) => {
+  const { ask, ended, github } = await setUp(t);
+  const { asked, answer } = holdGitHub(github, GOOD);
+  const slow = ask({ action: 'status', project: 'aquatech', commit: GOOD });
+  await asked;
+  await ended((await ask({ ...start, commit: NEW })).run);
+  answer();
+  await slow;
+  assert.match((await ask({ action: 'status', project: 'aquatech', commit: GOOD })).error, /older than the last commit/);
+});
+
+test('checks the commit of a start while no other start can come in between', async (t) => {
+  const { ask, ended, github, ran } = await setUp(t);
+  const { asked, answer } = holdGitHub(github, GOOD);
+  const first = ask({ ...start, commit: GOOD });
+  await asked;
+  assert.match((await ask({ ...start, commit: NEW })).error, /still going/);
+  answer();
+  assert.strictEqual((await ended((await first).run)).state, 'done');
+  assert.deepStrictEqual(ran(), ['001-safe']);
+});
+
+test('goes to the address of apps01 that was given at the installation', async (t) => {
+  const { ask, inside } = await setUp(t);
+  const server = async () => /Server: (\S+),/.exec((await ask({ action: 'status', project: 'aquatech' })).output)[1];
+  assert.strictEqual(await server(), 'daniel@apps01');
+  fs.writeFileSync(inside('etc/servertaken-poort/apps01'), 'beheer@192.0.2.10\n');
+  assert.strictEqual(await server(), 'beheer@192.0.2.10');
 });
 
 test('refuses requests outside the fixed actions, without starting anything', async (t) => {

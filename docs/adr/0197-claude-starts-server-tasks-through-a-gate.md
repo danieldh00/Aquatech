@@ -34,6 +34,7 @@ gate -> aquatech-servertaken (fixed starter) -> ssh -> servertaken.sh of the pro
 | Who or what | What they can do | What stops the rest |
 |---|---|---|
 | Somebody on the internet | see a sign-in page | Access, and the second check in the MCP server when Access is set up wrong |
+| A website the owner visits | send requests along with the sign-in cookie of Access | the MCP server takes only JSON and no other origin than Claude; the cookie is SameSite Lax |
 | Claude misled by text it reads | start open, reviewed, undoable tasks a bit early; read status | fixed actions; no commands or paths in a request; "always ask" on the other tool |
 | Claude that claims a yes it did not get | start reviewed tasks that cannot be undone | the host cannot see the chat. "Always ask" puts the question to the owner himself; his words and the task list are in the log |
 | The MCP container or its key | the same as Claude | key works only from apps01 and only for the gate: no shell, terminal or forwarding; its user may run one command with sudo |

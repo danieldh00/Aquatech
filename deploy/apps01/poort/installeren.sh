@@ -11,19 +11,19 @@
 # On apps01:     /opt/apps/servertaken-mcp with two containers: the MCP server and its own Cloudflare tunnel. No port is opened.
 #                The ssh key is made there and never leaves it; on this host it can only start the gate, and only from apps01.
 # Questions:     host name, Access team, AUD tag, e-mail address and (hidden) the token of the tunnel. As a setting: MCP_HOST, MCP_TEAM,
-#                MCP_AUD, MCP_EMAIL. What was filled in before is kept.
-# Settings:      APPS01_SSH (default daniel@apps01, sudo without password), PROJECTEN (default "aquatech avanta": which projects of
+#                MCP_AUD, MCP_EMAIL. Run again: Enter keeps the earlier answer.
+# Settings:      APPS01_SSH (default daniel@apps01, sudo without password; kept for the gate and for a next time), PROJECTEN (default "aquatech avanta": which projects of
 #                projecten.json are allowed; only used the first time).
 set -euo pipefail
 umask 022
 
-SSH_TARGET="${APPS01_SSH:-daniel@apps01}"
 WANTED_PROJECTS="${PROJECTEN:-aquatech avanta}"
 RAW_BASE="${AQUATECH_RAW_BASE:-https://raw.githubusercontent.com}/danieldh00/Aquatech"
 GATE_USER=servertaken-poort
 GATE_HOME=/var/lib/servertaken-poort
 GATE_BIN=/usr/local/sbin/servertaken-poort
 CONFIG_DIR=/etc/servertaken-poort
+SSH_TARGET="${APPS01_SSH:-$(cat "$CONFIG_DIR/apps01" 2>/dev/null || echo daniel@apps01)}"
 SUDOERS=/etc/sudoers.d/servertaken-poort
 REMOTE_DIR=/opt/apps/servertaken-mcp
 SSH_OPTS=(-o ConnectTimeout=15 -o ServerAliveInterval=30)
@@ -60,13 +60,14 @@ if [[ "$MODE" == verwijderen ]]; then
   # The gate first: from here on nothing can come in, also when apps01 does not answer.
   rm -f "$GATE_HOME/.ssh/authorized_keys" "$SUDOERS" "$GATE_BIN"
   if id "$GATE_USER" >/dev/null 2>&1; then userdel "$GATE_USER"; fi
-  rm -rf "$GATE_HOME" "$CONFIG_DIR"
+  rm -rf "$GATE_HOME"
   log "de poort is weg van deze host; het logboek blijft staan in /var/log/servertaken-poort"
   on_apps01 "$REMOTE_DIR" <<'REMOTE' || die "de containers op apps01 zijn niet verwijderd; draai dit opnieuw als apps01 bereikbaar is."
 set -euo pipefail
 if [[ -f "$1/compose.yaml" ]]; then (cd "$1" && docker compose down --rmi local); fi
 rm -rf -- "$1"
 REMOTE
+  rm -rf "$CONFIG_DIR"  # last: it holds the address of apps01 for a second try
   log "klaar. Verwijder zelf nog de connector in Claude, en de tunnel en de Access-applicatie in Cloudflare."
   exit 0
 fi
@@ -92,6 +93,8 @@ PYTHON
 
 log "verbinding met apps01 controleren"
 CONNECTION="$(ssh "${SSH_OPTS[@]}" "$SSH_TARGET" 'sudo -n true && sudo -n docker compose version >/dev/null && echo "$SSH_CONNECTION"')" || die "apps01 is niet te bereiken als $SSH_TARGET met sudo zonder wachtwoord, of docker compose ontbreekt."
+# The gate has no terminal and no keys of whoever is signed in now: it must get there by itself.
+env -i PATH="$PATH" HOME=/root ssh -o BatchMode=yes "${SSH_OPTS[@]}" "$SSH_TARGET" 'sudo -n true' </dev/null || die "root op deze host komt niet zonder wachtwoord of vraag op $SSH_TARGET; de poort heeft dat nodig."
 read -r HOST_IP _ APPS01_IP _ <<<"$CONNECTION"
 ADDRESS='^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]+:[0-9a-fA-F:]+$'
 [[ "$HOST_IP" =~ $ADDRESS && "$APPS01_IP" =~ $ADDRESS ]] || die "de adressen van de host en apps01 zijn niet te bepalen (link-local?). Zet APPS01_SSH=daniel@<IPv4-adres>."
@@ -107,12 +110,12 @@ fi
 # Earlier answers (no secrets in this file).
 ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "sudo -n cat $REMOTE_DIR/.env 2>/dev/null || true" >"$WORK/eerder.env"
 ask() { # <variable> <key in .env> <question> <pattern>
-  local value="${!1:-}" answer
-  [[ -n "$value" ]] || value="$(sed -n "s/^$2=//p" "$WORK/eerder.env" | tail -n1)"
+  local value="${!1:-}" answer="" earlier
   if [[ -z "$value" ]]; then
-    printf '%s: ' "$3" >&2
-    { read -r answer </dev/tty; } 2>/dev/null || die "geen terminal voor de vraag; geef $1=... mee."
-    value="$answer"
+    earlier="$(sed -n "s/^$2=//p" "$WORK/eerder.env" | tail -n1)"
+    printf '%s%s: ' "$3" "${earlier:+ [Enter = $earlier]}" >&2
+    { read -r answer </dev/tty; } 2>/dev/null || [[ -n "$earlier" ]] || die "geen terminal voor de vraag; geef $1=... mee."
+    value="${answer:-$earlier}"
   fi
   [[ "$value" =~ $4 ]] || die "$1 heeft niet de goede vorm: $value"
   printf -v "$1" '%s' "$value"
@@ -142,6 +145,8 @@ install -d -m 755 -o root -g root "$GATE_HOME" "$GATE_HOME/.ssh"
 install -d -m 700 -o root -g root "$CONFIG_DIR" "$GATE_HOME/staat" /var/log/servertaken-poort
 install -m 755 -o root -g root "$WORK/aquatech-servertaken.sh" /usr/local/sbin/aquatech-servertaken
 install -m 755 -o root -g root "$WORK/servertaken-poort.py" "$GATE_BIN"
+printf '%s\n' "$SSH_TARGET" >"$WORK/apps01"
+install -m 600 -o root -g root "$WORK/apps01" "$CONFIG_DIR/apps01"
 [[ -f "$CONFIG_DIR/projecten.json" ]] || install -m 600 -o root -g root "$WORK/keuze.json" "$CONFIG_DIR/projecten.json"
 printf '%s\n' "Defaults:$GATE_USER env_reset, !requiretty" "$GATE_USER ALL=(root) NOPASSWD: $GATE_BIN verzoek" >"$WORK/sudoers"
 visudo -cqf "$WORK/sudoers" || die "de sudo-regel is niet geldig; er is niets mee gedaan."
@@ -187,7 +192,8 @@ log "starten"
 on_apps01 "$REMOTE_DIR" <<'REMOTE' || die "starten mislukt; zie de melding hierboven."
 set -euo pipefail
 cd "$1"
-docker compose up -d --wait --wait-timeout 120 --remove-orphans </dev/null
+# Always new containers: compose does not see that only the content of a secret (token, host key) changed.
+docker compose up -d --force-recreate --wait --wait-timeout 120 --remove-orphans </dev/null
 REMOTE
 
 # Sign-in must come from Cloudflare, not only from the second check in the container.

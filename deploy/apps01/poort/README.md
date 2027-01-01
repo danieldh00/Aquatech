@@ -6,6 +6,7 @@ Claude starts server tasks on apps01 through this gate. Installed by the owner, 
 1. **Cloudflare, tunnel**: make a tunnel `servertaken` with one public hostname, `<host>` -> `http://mcp:8080`. Keep its token at hand.
 2. **Cloudflare, Access**: a self-hosted application for `<host>`, with one policy: Allow, only the e-mail address of the owner. Under Advanced settings:
    Managed OAuth on, allowed redirect URI `https://claude.ai/api/mcp/auth_callback`, localhost and loopback clients off, grant session duration 1 month.
+   Under Cookie settings: SameSite **Lax** and HttpOnly on, so that another website cannot use the sign-in of the browser.
    Note the AUD tag and the team domain.
 3. **Proxmox host, as root**, at the merge commit of a pull request (`--proef` at the end only shows the plan):
    ```
@@ -17,7 +18,7 @@ Claude starts server tasks on apps01 through this gate. Installed by the owner, 
 
 ## Use
 - Close everything at once, on the host: `servertaken-poort uit` (open again: `aan`). What happened: `servertaken-poort logboek`.
-- Update the gate, or a wrong answer given: run the installation again. A new token: first remove `/opt/apps/servertaken-mcp/secrets/tunnel_token` on apps01.
+- Update the gate, or a wrong answer given: run the installation again; it shows every earlier answer, Enter keeps it. A new token: first remove `/opt/apps/servertaken-mcp/secrets/tunnel_token` on apps01.
 - Take it away: the same command with `--verwijderen`.
 
 ## Another project

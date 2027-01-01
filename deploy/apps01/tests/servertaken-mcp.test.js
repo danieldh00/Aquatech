@@ -67,6 +67,19 @@ test('only the signed-in owner gets in', async () => {
   assert.strictEqual((await post(list)).status, 200);
 });
 
+test('refuses what another website can send along with the sign-in cookie', async () => {
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' });
+  const send = async (headers) => (await fetch(`${address}/mcp`, { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': assertion(), ...headers }, body })).status;
+  for (const origin of ['https://evil.example', 'null', 'https://claude.ai.evil.example', 'http://claude.ai', '']) {
+    assert.strictEqual(await send({ 'Content-Type': 'application/json', Origin: origin }), 403, `origin "${origin}"`);
+  }
+  // The three types that a browser sends without asking first (no preflight), and tricks that hide them.
+  for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain; application/json', 'text/plain, application/json', '']) {
+    assert.strictEqual(await send({ 'Content-Type': type }), 415, `type "${type}"`);
+  }
+  assert.strictEqual(await send({ 'Content-Type': 'application/json; charset=utf-8', Origin: 'https://claude.ai' }), 200);
+});
+
 test('speaks the protocol', async () => {
   const initialize = await (await post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })).json();
   assert.strictEqual(initialize.result.protocolVersion, '2025-06-18');

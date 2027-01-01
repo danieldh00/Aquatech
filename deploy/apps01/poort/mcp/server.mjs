@@ -209,6 +209,11 @@ async function handle(request, response) {
   if (!who) return reply(401, { error: 'not signed in through Cloudflare Access' })
   if (request.url?.split('?')[0] !== '/mcp') return reply(404, { error: 'not found' })
   if (request.method !== 'POST') return reply(405, { error: 'only POST' }, { Allow: 'POST' })
+  // A browser sends the sign-in cookie of Access along from any website. So refuse other origins, and bodies that a browser sends
+  // without asking first: only JSON needs a preflight, and that gets no permission here.
+  const { origin } = request.headers
+  if (origin !== undefined && origin !== 'https://claude.ai') return reply(403, { error: 'origin not allowed' })
+  if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(415, { error: 'only application/json' })
   if (tooBusy()) return reply(429, { error: 'too many requests' }, { 'Retry-After': '30' })
   running += 1
   try {

@@ -2,4 +2,3 @@
 # Only a task that deletes nothing and that can be undone belongs here. A task that is not in this list waits for the owner's yes.
 # The gate on the Proxmox host reads this file at the same commit as the tasks themselves.
 045-servertaken-livegang|only renews the checkout of the server files and writes the backup status; restarts nothing
-046-updates-zonder-onderbreking|restarts the same images through 0002, which puts the previous version back when it fails
