@@ -48,8 +48,11 @@ final class WebsiteImportTest extends TestCase
         $rows['pages'][0]['text1'] = '<h2 style="padding-left: 40px; color: rgb(0, 158, 87)" onclick="alert(1)">Kop</h2><script>alert(1)</script><p><a href="javascript:alert(1)">klik</a> <img src="/storage/images/a.png" alt="Foto" onerror="alert(1)"></p>';
         $rows['services'][0]['text2'] = '<p>Goed</p><iframe src="https://example.com"></iframe>';
 
+        $rows['project_photos'][0]['text'] = '<b>Voor</b><form action="https://example.com"><input></form>';
+
         $this->import($this->lines($rows));
 
+        $this->assertSame('<b>Voor</b>', DB::table('site_project_photos')->value('text'));
         $this->assertSame(
             '<h2 style="padding-left: 40px; color: rgb(0, 158, 87)">Kop</h2><p>klik <img src="/storage/images/a.png" alt="Foto"></p>',
             DB::table('site_pages')->where('old_id', $rows['pages'][0]['id'])->value('text1'),
@@ -176,6 +179,8 @@ final class WebsiteImportTest extends TestCase
             'page_layouts' => [$row('page_layouts', ['id' => '3', 'page_id' => '7', 'published' => '[{"type": "hero", "items": [], "title": "Hé"}]', 'live' => 'true', 'version' => '4', 'published_at' => '2026-12-30 10:00:00', ...$times])],
             'services' => [$row('services', ['id' => '1', 'title' => 'Aanleg', 'slug' => 'aanleg', ...$times])],
             'service_photos' => [$row('service_photos', ['id' => '2', 'service_id' => '1', 'image' => 'images/a.png', ...$times])],
+            'projects' => [$row('projects', ['id' => '4', 'title' => 'Tuin', 'slug' => 'tuin', ...$times])],
+            'project_photos' => [$row('project_photos', ['id' => '5', 'project_id' => '4', 'image' => 'images/a.png', ...$times])],
             'page_views' => [['day' => '2026-12-30', 'path' => '/', 'source' => 'google', 'views' => '5']],
             'clarity_days' => [['day' => '2026-12-30', 'path' => '/', 'sessions' => '3', 'scroll' => '61.37', 'seconds' => '12', 'dead_clicks' => '0', 'rage_clicks' => '0', 'quick_backs' => '1', 'errors' => '0']],
             'settings' => [['name' => 'ai_key', 'value' => 'sk-geheim', 'secret' => 'true'], ['name' => 'company_city', 'value' => 'Nunspeet', 'secret' => 'false'], ['name' => 'graph_client_secret', 'value' => '', 'secret' => 'true']],

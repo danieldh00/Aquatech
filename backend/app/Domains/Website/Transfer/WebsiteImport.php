@@ -103,8 +103,8 @@ final class WebsiteImport
      */
     private function cleanTexts(): void
     {
-        foreach (['site_pages', 'site_services', 'site_projects'] as $table) {
-            foreach (DB::table($table)->where('tenant_id', $this->tenancy->id())->get(['id', ...WebsiteTables::TEXTS]) as $row) {
+        foreach (WebsiteTables::TEXTS as $table => $columns) {
+            foreach (DB::table($table)->where('tenant_id', $this->tenancy->id())->get(['id', ...$columns]) as $row) {
                 $changed = [];
                 foreach (self::texts($row) as $column => $value) {
                     if ($column === 'id' || $value === null) {

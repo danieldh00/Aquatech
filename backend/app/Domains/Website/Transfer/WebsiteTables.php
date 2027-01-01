@@ -33,8 +33,13 @@ final class WebsiteTables
     /** @var array<string, string> The column that points to another table of the website, with that table. */
     public const array PARENTS = ['page_id' => 'pages', 'service_id' => 'services', 'project_id' => 'projects'];
 
-    /** @var list<string> The columns with HTML, in pages, services and projects. */
-    public const array TEXTS = ['text1', 'text2', 'text3', 'text4', 'text5', 'text6'];
+    /** @var array<string, list<string>> The columns with HTML. */
+    public const array TEXTS = [
+        'site_pages' => self::EDITOR, 'site_services' => self::EDITOR, 'site_projects' => self::EDITOR, 'site_project_photos' => ['text'],
+    ];
+
+    /** @var list<string> */
+    private const array EDITOR = ['text1', 'text2', 'text3', 'text4', 'text5', 'text6'];
 
     /** @var list<string> */
     public const array SETTING = ['name', 'value', 'secret'];

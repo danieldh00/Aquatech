@@ -13,7 +13,8 @@
 - The API refuses everything (403 `two_factor_required`) until it is set up, also in a session that was already open. The app, the mobile app and the planner then open
   Mijn profiel, where it is set up with the own password. So nobody is locked out and no date is needed.
 - `/api/me` says it with `two_factor_missing`. The app follows that and no longer asks every employee to set it up.
-- Confirming 2FA ends the other sign-ins of the account, "Ingelogd blijven" included: those only needed the password.
+- Confirming 2FA ends the other sign-ins of the account, "Ingelogd blijven", connected AI apps and phones with
+  notifications included: those only needed the password. While it is missing no notification goes to the phone either.
 - Signing in with Microsoft is no way around it (ADR 0186): linking needs 2FA of our own first, and the API checks the same rule after that sign-in.
 
 ## Reason

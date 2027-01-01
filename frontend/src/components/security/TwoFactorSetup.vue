@@ -317,8 +317,7 @@ p {
   word-break: break-all;
 }
 
-.form .btn-primary {
+.scan .actions {
   margin-top: 8px;
-  align-self: flex-start;
 }
 </style>

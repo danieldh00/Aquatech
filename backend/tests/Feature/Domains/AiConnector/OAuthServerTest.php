@@ -3,10 +3,13 @@
 namespace Tests\Feature\Domains\AiConnector;
 
 use App\Domains\AiConnector\ClientIds;
+use App\Domains\AiConnector\Grants;
 use App\Domains\AiConnector\OAuthGrant;
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Push\PushSubscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Tests\TestCase;
 
 /**
@@ -228,6 +231,23 @@ final class OAuthServerTest extends TestCase
 
         $this->assertOAuthError($this->post('/api/oauth/token', ['grant_type' => 'refresh_token', 'client_id' => $tokens['client'], 'refresh_token' => $tokens['refresh']]), 'invalid_grant');
         $this->assertNotNull(OAuthGrant::query()->sole()->revoked_at);
+    }
+
+    /** Melding: TAK-0653: the consent was given with the password alone. */
+    public function test_setting_up_2fa_ends_the_consents_and_the_phones(): void
+    {
+        $user = User::factory()->withRole('installateur')->create();
+        $other = $this->tokensFor(User::factory()->withRole('installateur')->create());
+        $this->app['auth']->forgetGuards();
+        $tokens = $this->tokensFor($user);
+        (new PushSubscription)->forceFill(['user_id' => $user->id, 'endpoint' => 'x', 'endpoint_hash' => str_repeat('a', 64), 'p256dh' => 'x', 'auth' => 'x', 'label' => 'Android'])->save();
+
+        event(new TwoFactorAuthenticationConfirmed($user));
+
+        $this->assertNull(app(Grants::class)->findAccess($tokens['access']));
+        $this->assertOAuthError($this->post('/api/oauth/token', ['grant_type' => 'refresh_token', 'client_id' => $tokens['client'], 'refresh_token' => $tokens['refresh']]), 'invalid_grant');
+        $this->assertNotNull(app(Grants::class)->findAccess($other['access']));
+        $this->assertSame(0, PushSubscription::query()->count());
     }
 
     public function test_switched_off_connection_gives_no_tokens_but_keeps_the_consent(): void
