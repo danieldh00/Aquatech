@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, ref, useTemplateRef } from 'vue'
 
+import { fetchDeliveryChoices, type DeliveryLocation } from '@/api/deliveryLocations'
 import { ApiError } from '@/api/errors'
 import {
   archiveSupplier,
@@ -166,6 +167,13 @@ const prepaymentOptions = [
 
 type TextKey = (typeof TEXT_FIELDS)[number]['key']
 
+/** Our own delivery locations (Melding: TAK-0651); with only one there is nothing to choose. */
+const locations = ref<DeliveryLocation[]>([])
+const locationOptions = computed(() => [{ value: '', label: `Algemene standaard${locations.value[0] ? ` (${locations.value[0].name})` : ''}` }, ...locations.value.map((location) => ({ value: location.id, label: location.name }))])
+onMounted(async () => {
+  if (can('inkoop.inzien')) locations.value = await fetchDeliveryChoices().catch(() => [])
+})
+
 /** The languages of a purchase order (Melding: TAK-0022). */
 const languageOptions = [
   { value: '', label: 'Automatisch (Nederlands in Nederland, anders Engels)' },
@@ -185,6 +193,7 @@ interface ContactRow {
 interface SupplierForm {
   text: Record<TextKey, string>
   language: string
+  deliveryLocation: string
   paymentDays: string
   minOrder: string
   franco: string
@@ -208,7 +217,7 @@ function emptyForm(): SupplierForm {
   text.country = 'Nederland'
   text.currency = 'EUR'
   return {
-    text, language: '', paymentDays: '', minOrder: '', franco: '', discount: '', notes: '',
+    text, language: '', deliveryLocation: '', paymentDays: '', minOrder: '', franco: '', discount: '', notes: '',
     prepayment: 'nee', depositPct: '', productionDays: '', transportDays: '', incoterm: '', contacts: [],
   }
 }
@@ -218,6 +227,7 @@ function formOf(supplier: Supplier): SupplierForm {
   return {
     text,
     language: supplier.language ?? '',
+    deliveryLocation: supplier.delivery_location_id ?? '',
     paymentDays: supplier.payment_days === null ? '' : String(supplier.payment_days),
     minOrder: centsToInput(supplier.min_order_amount_cents),
     franco: centsToInput(supplier.franco_amount_cents),
@@ -310,7 +320,7 @@ function errorOf(field: string): string | undefined {
   return localErrors.value[field] ?? saving.fieldError(field)
 }
 
-const fieldKeys = [...TEXT_FIELDS.map((field) => field.key), 'language', 'payment_days', 'min_order_amount_cents', 'franco_amount_cents', 'default_discount_pct', 'notes', 'prepayment', 'deposit_pct', 'production_days', 'transport_days', 'incoterm']
+const fieldKeys = [...TEXT_FIELDS.map((field) => field.key), 'language', 'delivery_location_id', 'payment_days', 'min_order_amount_cents', 'franco_amount_cents', 'default_discount_pct', 'notes', 'prepayment', 'deposit_pct', 'production_days', 'transport_days', 'incoterm']
 const generalError = computed(() => {
   const supplierError = saving.fieldError('supplier')
   if (supplierError !== undefined) return supplierError
@@ -402,6 +412,7 @@ function inputOf(current: SupplierForm): SupplierInput | null {
     ...text,
     name: current.text.name.trim(),
     language: current.language === '' ? null : current.language,
+    delivery_location_id: current.deliveryLocation === '' ? null : current.deliveryLocation,
     payment_days: days === '' ? null : Number(days),
     min_order_amount_cents: minOrder,
     franco_amount_cents: franco,
@@ -666,6 +677,21 @@ async function onDelete(): Promise<void> {
               v-model="form.language"
               :described-by="describedBy"
               :options="languageOptions"
+            />
+          </UiField>
+          <UiField
+            v-if="locationOptions.length > 2"
+            v-slot="{ id, describedBy, invalid }"
+            label="Standaard bezorglocatie"
+            hint="Hier levert deze leverancier onze eigen bestellingen af. Per inkooporder kun je een andere locatie kiezen."
+            :error="errorOf('delivery_location_id')"
+          >
+            <UiSelect
+              :id="id"
+              v-model="form.deliveryLocation"
+              :described-by="describedBy"
+              :invalid="invalid"
+              :options="locationOptions"
             />
           </UiField>
           <UiField

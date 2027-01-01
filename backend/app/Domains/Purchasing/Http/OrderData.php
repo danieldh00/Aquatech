@@ -3,6 +3,7 @@
 namespace App\Domains\Purchasing\Http;
 
 use App\Domains\Purchasing\Ids;
+use App\Domains\Purchasing\Parcels\SupplierLinks;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderDocument;
 use App\Domains\Purchasing\PurchaseOrderLine;
@@ -10,6 +11,7 @@ use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Purchasing\Quantity;
 use App\Domains\Stock\Freight\FreightInvoices;
 use App\Domains\Suppliers\SupplierDirectory;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
@@ -18,7 +20,7 @@ use Illuminate\Support\Collection;
  */
 final class OrderData
 {
-    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders, private readonly FreightInvoices $freight) {}
+    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders, private readonly FreightInvoices $freight, private readonly SupplierLinks $links) {}
 
     /**
      * @param  Collection<int, PurchaseOrderLine>  $lines
@@ -111,6 +113,8 @@ final class OrderData
         if ($orders->isEmpty()) {
             return [];
         }
+        // An order that was just changed has other parcels than it had.
+        EloquentCollection::make($orders->all())->load('parcels');
         $linesByOrder = [];
         $orderIds = $orders->map(fn (PurchaseOrder $order): string => $order->id)->all();
         foreach (PurchaseOrderLine::query()->whereIn('order_id', $orderIds)->orderBy('position')->orderBy('id')->get() as $line) {
@@ -169,7 +173,7 @@ final class OrderData
                     ],
                 ];
             }
-            $details[] = [...$this->summary($order, $lines, $names), ...CustomerOrderData::of($order), 'notes' => $order->notes, 'document' => $documents[$order->id] ?? null, 'lines' => $rows];
+            $details[] = [...$this->summary($order, $lines, $names), ...CustomerOrderData::of($order, $this->links), 'notes' => $order->notes, 'document' => $documents[$order->id] ?? null, 'lines' => $rows];
         }
 
         return $details;

@@ -39,6 +39,8 @@ export const beheerScreens = {
   'webshop-seo': { load: () => import('../views/webshop/ZoekmachinesView.vue') },
   dpd: { load: () => import('../views/koppelingen/DpdView.vue'), warm: () => void import('@/api/dpd').then((dpd) => { dpd.dpdPreload.warm() }) },
   'go-express': { load: () => import('../views/koppelingen/GoExpressView.vue'), warm: () => void import('@/api/goExpress').then((go) => { go.goLinkPreload.warm() }) },
+  'track-trace': { load: () => import('../views/koppelingen/TrackTraceView.vue'), warm: () => void import('@/api/parcels').then((parcels) => { parcels.trackKeyPreload.warm() }) },
+  'delivery-locations': { load: () => import('../views/BezorglocatiesView.vue'), warm: () => void import('@/api/deliveryLocations').then((locations) => { locations.deliveryLocationsPreload.warm() }) },
   'ais-stream': { load: () => import('../views/koppelingen/ScheepsvolgingView.vue'), warm: () => void import('@/api/aisStream').then((ais) => { ais.aisPreload.warm() }) },
   'microsoft-mail': { load: () => import('../views/koppelingen/MicrosoftMailView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   'microsoft-login': { load: () => import('../views/koppelingen/MicrosoftInloggenView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },

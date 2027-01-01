@@ -38,6 +38,7 @@ const beheerScreens: [string, BeheerScreenName, string][] = [
   ['/beheer/koppelingen/reistijd', 'route-service', 'instellingen.inzien'],
   ['/beheer/koppelingen/microsoft-365', 'microsoft-mail', 'instellingen.inzien'],
   ['/beheer/koppelingen/microsoft-inloggen', 'microsoft-login', 'instellingen.inzien'],
+  ['/beheer/koppelingen/track-trace', 'track-trace', 'instellingen.inzien'],
   ['/beheer/koppelingen/ai-sleutel', 'ai-key', 'instellingen.inzien'],
   ['/beheer/koppelingen/mollie', 'mollie', 'instellingen.inzien'],
   ['/beheer/koppelingen/websites', 'site-tokens', 'beheer'],
@@ -68,6 +69,7 @@ const beheerScreens: [string, BeheerScreenName, string][] = [
   ['/beheer/webshop/levermethodes', 'webshop-delivery-rules', 'instellingen.inzien'],
   ['/beheer/prijsafspraken', 'price-agreements', 'instellingen.inzien'],
   ['/beheer/locaties', 'warehouse-locations', 'voorraad.volledig'],
+  ['/beheer/bezorglocaties', 'delivery-locations', 'instellingen.inzien'],
   ['/beheer/specificaties', 'spec-attributes', 'artikelen.volledig'],
   ['/website/:part?/:id?/:tool?', 'website', 'website.inzien'],
   ['/klanten/aanmeldingen', 'customer-sign-ups', 'instellingen.inzien'],
@@ -147,11 +149,20 @@ const rightScreens: [string, ScreenName, string][] = [
 ]
 const rightRoutes: RouteRecordRaw[] = rightScreens.map(([path, name, right]) => ({ path, name, component: screenLoader(name), meta: { right } }))
 
+/** Pages for anybody with the address, signed in or not, as [path, name, screen]. */
+const openScreens: [string, string, ScreenName][] = [
+  ['/microsoft', 'microsoft-return', 'microsoftReturn'],
+  ['/offerte', 'public-quote', 'publicQuote'],
+  ['/afspraak', 'appointment', 'appointment'],
+  ['/track', 'track', 'track'],
+  ['/wachtwoord-instellen', 'set-password', 'setPassword'],
+]
+const openRoutes: RouteRecordRaw[] = openScreens.map(([path, name, screen]) => ({ path, name, component: screenLoader(screen), meta: { public: true, anyone: true } }))
+
 /** All routes of the app, apart from the router itself so the planner page can resolve paths without the guards. */
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: screenLoader('home') },
   { path: '/inloggen', name: 'login', component: screenLoader('login'), meta: { public: true } },
-  { path: '/microsoft', name: 'microsoft-return', component: screenLoader('microsoftReturn'), meta: { public: true, anyone: true } },
   { path: '/eerste-start', name: 'first-start', component: screenLoader('firstStart'), meta: { public: true } },
   // Address of the old app's sign-in page (bookmarks), so signing in works as before (ADR 0085).
   { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },
@@ -165,10 +176,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/beheer/koppelingen/google-drive', redirect: { name: 'backups', hash: '#drive' } },
   { path: '/nieuws', name: 'news', component: screenLoader('news') },
   { path: '/handleidingen', name: 'guides', component: screenLoader('guides') },
-  { path: '/offerte', name: 'public-quote', component: screenLoader('publicQuote'), meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0070): same token in the fragment, new page.
   { path: '/openbaar/offerte.html', redirect: (to) => ({ path: '/offerte', hash: to.hash }) },
-  { path: '/afspraak', name: 'appointment', component: screenLoader('appointment'), meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0081): same token in the fragment, new page.
   { path: '/openbaar/afspraak.html', redirect: (to) => ({ path: '/afspraak', hash: to.hash }) },
   // Old app opens these as windows over Mijn portaal: the former pages redirect to that window.
@@ -178,6 +187,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/portaal/locaties/:key', name: 'portal-location', redirect: (to) => ({ name: 'portal', hash: `#locatie=${String(to.params.key)}` }), meta: portaalMeta },
   // The menu entry Beheer: the first screen of Beheer this user may open.
   { path: '/beheer', name: 'beheer', component: screenLoader('home'), beforeEnter: () => import('@/beheer-menu').then((menu) => menu.firstBeheerScreen()) },
+  ...openRoutes,
   ...beheerRoutes,
   ...rightRoutes,
   { path: '/meldingen/:id', name: 'melding', redirect: (to) => ({ name: 'meldingen', hash: `#melding=${String(to.params.id)}` }), meta: werkordersMeta },
@@ -188,7 +198,6 @@ export const routes: RouteRecordRaw[] = [
   { path: '/beheer/koppelingen/ai-koppeling', name: 'ai-connector', component: screenLoader('aiConnector') },
   { path: '/ai-koppeling', redirect: { name: 'ai-connector' } },
   { path: '/ai-rapport/:token', name: 'ai-report', component: screenLoader('aiReport') },
-  { path: '/wachtwoord-instellen', name: 'set-password', component: screenLoader('setPassword'), meta: { public: true, anyone: true } },
   // nginx hands every address under /app/ to the SPA (the old app is gone, Melding: TAK-0201): an unknown one, such as
   // a bookmark of an old app page, opens the start page instead of an empty screen.
   { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },

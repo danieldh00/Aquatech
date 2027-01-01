@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 
 import { fetchCustomerOrders, type CustomerOrder } from '@/api/customerOrders'
 import { ApiError } from '@/api/errors'
+import { parcelStatus } from '@/api/parcels'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPill from '@/components/ui/UiPill.vue'
@@ -33,10 +34,10 @@ const columns = [
   { key: 'tracking', label: 'Track & trace' },
 ]
 
-/** The step an order is in: concept, mailed, with a tracking code, or received. */
+/** The step an order is in: concept, mailed, with track & trace, or received. */
 function stageOf(order: CustomerOrder): Stage {
   if (order.status === 'ontvangen' || order.status === 'deels_ontvangen') return 'ontvangen'
-  if (order.tracking_code !== undefined && order.tracking_code !== '') return 'track'
+  if ((order.parcels ?? []).length > 0) return 'track'
   if (order.status === 'besteld' || order.mail_sent_at != null) return 'verstuurd'
   return 'concept'
 }
@@ -107,7 +108,7 @@ onMounted(async () => {
         </UiPill>
       </template>
       <template #cell-tracking="{ row }">
-        {{ row.tracking_code ?? '' }}
+        {{ (row.parcels ?? []).map((parcel) => parcelStatus(parcel)).join(', ') }}
       </template>
     </UiTable>
   </UiCard>

@@ -234,6 +234,7 @@ services:
           - stream.aisstream.io
           - ws.api.general-overnight.com
           - ws-tst.api.general-overnight.com
+          - api.17track.net
           - searchconsole.googleapis.com
           - www.clarity.ms
           - www.google.com

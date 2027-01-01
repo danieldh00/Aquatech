@@ -27,8 +27,6 @@ const mailDraftSchema = z.object({
 })
 export type MailDraft = z.infer<typeof mailDraftSchema>
 
-const trackingSchema = z.extend(orderSchema, { tracking_mailed: z.boolean() })
-
 const orderPath = (id: string): string => `/api/purchasing/orders/${encodeURIComponent(id)}`
 
 /** The orders for one customer order (or all, newest first). */
@@ -58,13 +56,9 @@ export function sendOrder(id: string, input: SendInput, client: ApiClient = api)
   return client.request(`${orderPath(id)}/send`, { method: 'POST', body: input, schema: orderSchema })
 }
 
-export function updateOrderDelivery(id: string, kind: DeliveryKind, address: Partial<DeliveryAddress> | null, client: ApiClient = api): Promise<Order> {
-  return client.request(`${orderPath(id)}/delivery`, { method: 'PUT', body: { kind, address }, schema: orderSchema })
-}
-
-/** Stores the tracking code; `tracking_mailed` says whether the customer got it now. */
-export function updateOrderTracking(id: string, code: string, client: ApiClient = api): Promise<Order & { tracking_mailed: boolean }> {
-  return client.request(`${orderPath(id)}/tracking`, { method: 'POST', body: { code }, schema: trackingSchema })
+/** Where the supplier delivers; `locationId` only for one of our own locations (Melding: TAK-0651). */
+export function updateOrderDelivery(id: string, kind: DeliveryKind, locationId: string | null, address: Partial<DeliveryAddress> | null, client: ApiClient = api): Promise<Order> {
+  return client.request(`${orderPath(id)}/delivery`, { method: 'PUT', body: { kind, location_id: locationId, address }, schema: orderSchema })
 }
 
 /** The lines as an Excel sheet for the supplier. */
