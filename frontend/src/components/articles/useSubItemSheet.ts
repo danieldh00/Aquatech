@@ -123,6 +123,8 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
   function proposeAll(numbers: readonly { number: string; name: string; article: string | null }[]): void {
     if (saving.value) return
     for (const row of rows.value) {
+      // The rest comes with a next reading, after these are saved.
+      if (pending.value.length >= MAX_ROWS) return
       const own = numbers.filter((item) => item.article === row.id)
       const inList = [...rows.value.map(numberOf), ...added.value.map((item) => item.number)].map(numberKey)
       if (own[0] !== undefined && own.length === 1 && fits(own[0].name, row) && numberOf(row).trim() === '' && !inList.includes(numberKey(own[0].number))) propose(row.id, own[0].number)
