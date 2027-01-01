@@ -63,6 +63,7 @@ final class PumpCurveProposals
         }
         $points = [];
         $isQuoted = true;
+        $contradicts = false;
         $quotes = ['flow' => self::numbers(self::text($curve, 'flow_row')), 'head' => self::numbers(self::text($curve, 'head_row'))];
         foreach (is_array($curve['points'] ?? null) ? $curve['points'] : [] as $raw) {
             $point = [];
@@ -77,7 +78,9 @@ final class PumpCurveProposals
                 $point[$field] = round($value, 3);
             }
             /** @var Point $point */
-            $points[(string) $point['flow']] ??= $point;
+            $key = (string) $point['flow'];
+            $contradicts = $contradicts || (isset($points[$key]) && $points[$key]['head'] !== $point['head']);
+            $points[$key] ??= $point;
         }
         $points = array_values($points);
         usort($points, static fn (array $left, array $right): int => $left['flow'] <=> $right['flow']);
@@ -89,6 +92,7 @@ final class PumpCurveProposals
             self::text($curve, 'from') !== 'tabel' => 'Afgelezen uit een getekende grafiek: de waarden zijn niet zeker.',
             self::text($curve, 'certainty') !== 'zeker' => mb_substr(self::text($curve, 'reason'), 0, 200) ?: 'De PDF is niet duidelijk.',
             ! $isQuoted => 'Niet elk getal staat zo in de tabel van de PDF.',
+            $contradicts => 'Bij dezelfde capaciteit staan verschillende opvoerhoogten. Controleer of de kolommen kloppen.',
             self::rises($points) => 'De opvoerhoogte loopt ergens op bij meer water. Controleer of de kolommen kloppen.',
             default => '',
         }];

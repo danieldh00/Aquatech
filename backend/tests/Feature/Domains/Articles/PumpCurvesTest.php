@@ -243,6 +243,7 @@ final class PumpCurvesTest extends TestCase
         $this->assertSame('Vage scan.', $doubt(self::curve('a1', $points, ['certainty' => 'twijfel', 'reason' => 'Vage scan.'])));
         $this->assertStringContainsString('Niet elk getal', $doubt(self::curve('a1', $points, ['head_row' => 'S4 4/9 62 57'])));
         $this->assertStringContainsString('loopt ergens op', $doubt(self::curve('a1', ['0' => '50', '2' => '60'])));
+        $this->assertStringContainsString('dezelfde capaciteit', $doubt(self::curve('a1', ['0' => '62', '1.8' => '56', '1.80' => '49'])));
         $this->assertStringContainsString('andere punten', $doubt(self::curve('a1', $points), self::curve('a1', ['0' => '62', '30' => '40'])));
         // An unknown unit, one point or an unreadable number: nothing to propose.
         $this->assertSame([], $this->proposals($article, [self::curve('a1', $points, ['head_unit' => 'furlong']), self::curve('a1', ['0' => '62']), self::curve('a1', ['0' => '62', '2' => '-'])]));
