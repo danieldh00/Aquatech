@@ -5,7 +5,8 @@ namespace App\Domains\Articles\Specifications;
 /**
  * Reads typed or pasted specification values and shows stored ones (Melding: TAK-0160). Stored form: a list of texts;
  * a number is a plain decimal with a point ("0.37", "7200"), yes/no is "ja" or "nee", a choice is the choice exactly as
- * the attribute lists it. Shown form (product page, grid, Excel): Dutch decimals with a comma and the unit.
+ * the attribute lists it, a range is two numbers, the lowest first, or one (TAK-0640). Shown form (product page, grid,
+ * Excel): Dutch decimals with a comma and the unit.
  *
  * @phpstan-type Attribute array{type: string, unit: string, choices: list<string>, multiple: bool}
  */
@@ -31,6 +32,15 @@ final class SpecValueFormat
         }
         if ($attribute['type'] === SpecAttribute::CHOICE) {
             return self::choices($attribute, $parts);
+        }
+        if ($attribute['type'] === SpecAttribute::RANGE) {
+            if (! is_array($raw)) {
+                return self::typedRange($parts, $attribute['unit']);
+            }
+            // A list is the stored form, where a point is always a decimal point.
+            $stored = str_replace('.', ',', $parts);
+
+            return count($stored) > 2 ? ['error' => 'spec_not_a_range'] : self::range($stored[0], $stored[1] ?? null, $attribute['unit']);
         }
         if (count($parts) > 1) {
             return ['error' => 'spec_one_value'];
@@ -58,13 +68,14 @@ final class SpecValueFormat
 
         return match ($attribute['type']) {
             SpecAttribute::NUMBER => trim(self::dutch($values[0]).' '.$attribute['unit']),
+            SpecAttribute::RANGE => trim(implode(self::between($values, ' - '), array_map(self::dutch(...), $values)).' '.$attribute['unit']),
             SpecAttribute::YES_NO => $values[0] === 'ja' ? 'Ja' : 'Nee',
             default => implode($separator, $values),
         };
     }
 
     /**
-     * The values as an Excel cell: a number stays a number, several choices are joined with ";".
+     * The values as an Excel cell: a number stays a number, a range is a text as typed ("1800-5400"), several choices are joined with ";".
      *
      * @param  Attribute  $attribute
      * @param  list<string>  $values
@@ -76,6 +87,9 @@ final class SpecValueFormat
         }
         if ($attribute['type'] === SpecAttribute::NUMBER) {
             return (float) $values[0];
+        }
+        if ($attribute['type'] === SpecAttribute::RANGE) {
+            return str_replace('.', ',', implode(self::between($values, '-'), $values));
         }
 
         return $attribute['type'] === SpecAttribute::YES_NO ? $values[0] : implode(self::SEPARATOR.' ', $values);
@@ -193,6 +207,50 @@ final class SpecValueFormat
         $plain = $plain === '' || str_starts_with($plain, '.') ? '0'.$plain : $plain;
 
         return $negative && $plain !== '0' ? '-'.$plain : $plain;
+    }
+
+    /**
+     * What stands between two numbers: "tot" when one is negative, because "-10--5" is hard to read.
+     *
+     * @param  list<string>  $values
+     */
+    private static function between(array $values, string $dash): string
+    {
+        return array_any($values, static fn (string $value): bool => str_starts_with($value, '-')) ? ' tot ' : $dash;
+    }
+
+    /**
+     * A typed range: "1800-5400", "1800 - 5400 l/u", "-10 tot 40" or one number.
+     *
+     * @param  non-empty-list<string>  $parts
+     * @return array{values?: list<string>, error?: string}
+     */
+    private static function typedRange(array $parts, string $unit): array
+    {
+        $text = str_replace(['−', '–', '—'], '-', $parts[0]);
+        $number = '(-?\s?\d(?:[\d.,]|\s(?=\d{3}(?!\d)))*)'.($unit === '' ? '' : '(?:\s*'.preg_quote($unit, '/').')?');
+        if (count($parts) > 1 || preg_match('/^'.$number.'(?:\s*(?:-|tot|t\/m)\s*'.$number.')?$/iu', $text, $match) !== 1) {
+            return ['error' => 'spec_not_a_range'];
+        }
+
+        return self::range($match[1], $match[2] ?? null, $unit);
+    }
+
+    /**
+     * @return array{values?: list<string>, error?: string}
+     */
+    private static function range(string $from, ?string $to, string $unit): array
+    {
+        $low = self::number($from, $unit);
+        $high = $to === null ? $low : self::number($to, $unit);
+        if ($low === null || $high === null) {
+            return ['error' => 'spec_not_a_range'];
+        }
+        if ((float) $low > (float) $high) {
+            return ['error' => 'spec_range_order'];
+        }
+
+        return ['values' => $low === $high ? [$low] : [$low, $high]];
     }
 
     private static function yesNo(string $text): ?string

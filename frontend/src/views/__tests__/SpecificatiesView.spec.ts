@@ -271,4 +271,54 @@ describe('SpecificatiesView', () => {
     await wrapper.get(`#spec-default-${attributeId}`).setValue('2,2')
     expect(pk()).toBe('')
   })
+
+  it('joins a minimum and a maximum after a preview and keeps unsaved rows (TAK-0640)', async () => {
+    const sent: unknown[] = []
+    let merged = false
+    const usage = { categories: 1, defaults: 0, articles: 1 }
+    const low = attribute(attributeId, 'Min debiet')
+    const high = attribute(newId, 'Max debiet')
+    const other = attribute(thirdId, 'Gewicht')
+    const range = { ...attribute(fourthId, 'Min - max debiet'), type: 'bereik' }
+    const row = (from: { id: string }, position: number) => ({ ...specRow(first, ''), ...from, position })
+    const plan = { complete: 0, incomplete: 1, wrong: 0, fingerprint: 'abc', rows: [{ kind: 'article', id: first, code: 'P-1', name: 'Pomp', low: '1.800', high: '', result: '1.800', problem: 'incomplete' }] }
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
+      if (url.endsWith('/merge-range')) {
+        const body = JSON.parse(init?.body as string) as Record<string, unknown>
+        sent.push(body)
+        merged = 'fingerprint' in body
+        return Promise.resolve(json({ ...plan, merged }))
+      }
+      if (url.endsWith('/spec-attributes')) return Promise.resolve(json({ attributes: (merged ? [range, other] : [low, high, { ...high, id: fourthId, name: 'Druk', unit: 'bar' }, other]).map((item) => ({ ...item, ...usage })) }))
+      return Promise.resolve(json({ category_id: first, pump_curve: false, pump_curve_from: null, attributes: merged ? [row(range, 0), row(other, 2)] : [row(low, 0), row(high, 1), row(other, 2)] }))
+    })
+    const wrapper = mount(SpecificatiesView, { attachTo: document.body })
+    await flushPromises()
+    await choose(wrapper, first)
+    await flushPromises()
+    await wrapper.get('[aria-label="Standaardwaarde Gewicht"]').setValue('12')
+
+    await press(wrapper, 'Samenvoegen tot bereik')
+    const dialog = wrapper.get('dialog[aria-label="Samenvoegen tot bereik"]')
+    await press(wrapper, 'Voorbeeld bekijken')
+    expect(sent).toEqual([])
+    expect(dialog.text()).toContain('Vul een naam in.')
+    const selects = () => dialog.findAll('select')
+    await selects()[0]?.setValue(attributeId)
+    // Only another number with the same unit fits.
+    expect(selects()[1]?.findAll('option').map((option) => option.text())).toEqual(['Kies een kenmerk', 'Max debiet', 'Gewicht'])
+    await selects()[1]?.setValue(newId)
+    await dialog.get('input').setValue('Min - max debiet')
+    await press(wrapper, 'Voorbeeld bekijken')
+    expect(dialog.text()).toContain('Hoogste ontbreekt')
+    expect(dialog.text()).toContain('Min debiet en Max debiet verdwijnen')
+    await press(wrapper, 'Samenvoegen')
+
+    const choice = { low: attributeId, high: newId, name: 'Min - max debiet' }
+    expect(sent).toEqual([choice, { ...choice, fingerprint: 'abc' }])
+    expect(wrapper.text()).toContain('Min debiet en Max debiet zijn samengevoegd tot Min - max debiet.')
+    expect(wrapper.findAll('.specs__row strong').map((item) => item.text())).toEqual(['Min - max debiet', 'Gewicht'])
+    expect(wrapper.get<HTMLInputElement>('[aria-label="Standaardwaarde Gewicht"]').element.value).toBe('12')
+  })
 })
