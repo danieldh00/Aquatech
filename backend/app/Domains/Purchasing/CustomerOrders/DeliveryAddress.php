@@ -8,10 +8,10 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The delivery address of a purchase order for a customer order (Melding: TAK-0022, ADR 0128): the customer of the
- * order, our own warehouse (from the company profile) or another address. Kept as text on the order, so the PDF and the
+ * order, one of our own locations (`DeliveryLocations`, Melding: TAK-0651) or another address. Kept as text on the order, so the PDF and the
  * mail show exactly what was chosen, also when the customer order changes later.
  *
- * @phpstan-type Address array{name: string, street: string, postcode: string, city: string, country: string}
+ * @phpstan-type Address array{name: string, street: string, postcode: string, city: string, country: string, contact?: string}
  */
 final class DeliveryAddress
 {
@@ -67,7 +67,7 @@ final class DeliveryAddress
     }
 
     /**
-     * The address as lines for the PDF and the mail; the country only when it is not the Netherlands.
+     * The address as lines for the PDF and the mail; the country only when it is not the Netherlands, then the contact person of an own location.
      *
      * @param  Address|null  $address
      * @return list<string>
@@ -83,6 +83,7 @@ final class DeliveryAddress
             $address['street'],
             trim($address['postcode'].' '.$address['city']),
             $address['country'] !== 'NL' ? $address['country'] : '',
+            $address['contact'] ?? '',
         ], static fn (string $line): bool => $line !== ''));
     }
 

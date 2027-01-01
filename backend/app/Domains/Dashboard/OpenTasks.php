@@ -29,6 +29,10 @@ final class OpenTasks
 
     private const int REFUND_FAILED_DAYS = 30;
 
+    private const int PARCEL_SILENT_DAYS = 3;
+
+    private const int SUPPLIER_SILENT_DAYS = 5;
+
     public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules, private readonly StockDirectory $stock) {}
 
     /**
@@ -122,6 +126,21 @@ final class OpenTasks
             $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');
             $tasks[] = $this->task('bestelvoorstellen', 'Bestelvoorstellen goedkeuren (lage voorraad)', $query, '/bestelvoorstel', ['id', 'number', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Voorgesteld '.LocalDay::label(Cells::text($row, 'created_at')), 'route' => '/inkooporders/'.Cells::text($row, 'id')]);
+        }
+        if ($user->hasRight('inkoop.bewerken') && $this->modules->isOn('webshop')) {
+            // Supplier deliveries for a customer that need a look (Melding: TAK-0649): a problem at the carrier, a parcel that cannot be followed,
+            // or no news for days. A parcel somebody handles by hand is left out.
+            $stuck = $this->base('purchase_orders')->whereNotNull('web_order_id')->whereIn('status', ['besteld', 'deels_ontvangen'])
+                ->whereExists(fn (Builder $parcel): Builder => $parcel->selectRaw('1')->from('purchase_order_parcels as p')->whereColumn('p.order_id', 'purchase_orders.id')->where('p.tenant_id', $this->tenancy->id())->whereNull('p.manual_status')
+                    ->where(static fn (Builder $either): Builder => $either->whereIn('p.status', ['probleem', 'afhaalpunt'])->orWhere('p.error', '!=', '')
+                        ->orWhere(static fn (Builder $silent): Builder => $silent->whereIn('p.status', ['', 'aangemeld'])->where('p.created_at', '<', now()->subDays(self::PARCEL_SILENT_DAYS)))));
+            $tasks[] = $this->task('levering-controleren', 'Leveringen van leveranciers met een probleem of zonder nieuws', $stuck, '/inkooporders', ['id', 'number', 'ordered_at'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Kijk bij Track & trace', 'route' => '/inkooporders/'.Cells::text($row, 'id')], 'ordered_at');
+            // The supplier got the link to enter tracking (Melding: TAK-0650), but nothing came.
+            $silent = $this->base('purchase_orders')->whereNotNull('web_order_id')->where('status', 'besteld')->where('supplier_link_expires_at', '>', now())->where('mail_sent_at', '<', now()->subDays(self::SUPPLIER_SILENT_DAYS))
+                ->whereNotExists(fn (Builder $parcel): Builder => $parcel->selectRaw('1')->from('purchase_order_parcels as p')->whereColumn('p.order_id', 'purchase_orders.id')->where('p.tenant_id', $this->tenancy->id()));
+            $tasks[] = $this->task('geen-track-trace', 'Leverancier gaf nog geen track & trace door', $silent, '/inkooporders', ['id', 'number', 'mail_sent_at'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Gemaild op '.LocalDay::label(Cells::text($row, 'mail_sent_at')), 'route' => '/inkooporders/'.Cells::text($row, 'id')], 'mail_sent_at');
         }
         if ($user->hasRight('artikelen.bewerken') && $this->modules->isOn('voorraad')) {
             $withoutCategory = $this->base('articles')->whereNull('archived_at')->whereNull('category_id')->where('is_group', false);

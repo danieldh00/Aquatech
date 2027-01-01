@@ -46,7 +46,7 @@ final class PurchaseOrderMail extends Mailable implements ShouldBeEncrypted, Sho
     {
         $paragraphs = '';
         foreach (preg_split("/\n{2,}/", $this->text) ?: [] as $paragraph) {
-            $paragraphs .= '<p>'.nl2br(e($paragraph)).'</p>';
+            $paragraphs .= '<p>'.nl2br((string) preg_replace('~https?://[^\s<]+~', '<a href="$0">$0</a>', e($paragraph))).'</p>';
         }
 
         return new Content(htmlString: $paragraphs);

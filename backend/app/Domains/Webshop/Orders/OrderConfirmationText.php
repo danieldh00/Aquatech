@@ -15,10 +15,15 @@ use App\Domains\Mail\MailTexts;
  * and confirming that it came in (`received`). `tests/Unit/Pariteit/BestelmailTest.php` holds it to the old output.
  *
  * @phpstan-type Place array{street: string, postcode: string, city: string}
- * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string, eta?: array{text: string, min: int|null, max: int|null, day_type: string|null}|null, cooling_off_days: int|null, received?: bool, received_cents?: int|null, added_cents?: int, prepay?: array{amount_cents: int, transfer: string, page: string|null}|null}
+ * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string, eta?: array{text: string, min: int|null, max: int|null, day_type: string|null}|null, cooling_off_days: int|null, supplier_delivers?: bool, received?: bool, received_cents?: int|null, added_cents?: int, prepay?: array{amount_cents: int, transfer: string, page: string|null}|null}
  */
 final class OrderConfirmationText
 {
+    /** What the texts below promise; not true for goods a supplier delivers, because nobody mails about those (Melding: TAK-0649). */
+    private const string PROMISE = 'Zodra je bestelling onderweg is of klaarstaat, laten we het je weten.';
+
+    private const string NO_PROMISE = 'Hoe ver je levering is, zie je bij je bestelling in de webshop.';
+
     public const string SUBJECT = 'Bevestiging van je bestelling {nummer}';
 
     public const string BODY_PAID = "Beste {klant},\n\nBedankt voor je bestelling en je betaling. We hebben beide ontvangen en reserveren de artikelen voor je.\n\n{bestelling}\n\n{levertijd}\n\nJe hebt {bedrag} online betaald. Je ontvangt de factuur van ons. Zodra je bestelling onderweg is of klaarstaat, laten we het je weten.\n\n{statuslink}";
@@ -68,6 +73,9 @@ final class OrderConfirmationText
             default => ['confirmation_account', self::BODY_ON_ACCOUNT],
         };
         $text = MailTexts::resolve($key, ['subject' => self::SUBJECT, 'body' => $body]);
+        if ($order['supplier_delivers'] ?? false) {
+            $text['body'] = str_replace(self::PROMISE, self::NO_PROMISE, $text['body']);
+        }
         $added = $order['added_cents'] ?? 0;
 
         return [

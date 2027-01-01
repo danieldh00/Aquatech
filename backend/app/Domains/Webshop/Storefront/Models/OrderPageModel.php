@@ -15,6 +15,7 @@ use App\Domains\Webshop\Checkout\CheckoutView;
  *
  * These pages are personal: always noindex, never a canonical address.
  *
+ * @phpstan-import-type Delivery from OrderDeliveryBlock
  * @phpstan-import-type Input from CmsPageModel
  * @phpstan-import-type CheckoutCart from CheckoutCarts
  * @phpstan-import-type Choice from CheckoutView
@@ -181,6 +182,16 @@ final class OrderPageModel
         $invoice = $options['invoice'];
         /** @var array{hasBackorder: bool, lines: list<array<string, mixed>>, shipments: list<array{number: mixed, trackingCode: string, shippedAt: mixed}>}|null $fulfilment */
         $fulfilment = $order['fulfilment'] ?? null;
+        /** @var list<Delivery> $supplied */
+        $supplied = $order['deliveries'] ?? [];
+        $deliveries = OrderDeliveryBlock::of($supplied);
+        // These lines have a date of their own in the block Levering.
+        $covered = [];
+        foreach ($supplied as $delivery) {
+            foreach ($delivery['lines'] as $line) {
+                $covered[$line['code']] = true;
+            }
+        }
         $offer = $options['accountOffer'];
         $thanksText = match (true) {
             $paid => ' We hebben je betaling ontvangen en sturen een bevestiging'.($options['guest'] ? ' met de link naar deze bestelling' : '')." naar {$email}.",
@@ -210,11 +221,12 @@ final class OrderPageModel
                     'caption' => $shifted ? 'Totaal (btw verlegd)' : 'Totaal incl. btw',
                 ],
                 'vatNote' => $shifted ? 'Btw verlegd naar de afnemer'.($vat['number'] !== '' ? " (btw-nummer {$vat['number']})" : '').'.' : ($business && $vat !== null && $vat['number'] !== '' ? "Btw-nummer: {$vat['number']}" : ''),
-                'delivery' => self::delivery($order),
+                'delivery' => self::delivery($order, $covered),
                 'payment' => $online ? [...self::payment($order, $pay, $options['payError'], $waiting), ...($waiting && $prepaid !== null ? ['prepay' => $prepaid] : [])] : null,
                 'statusLabel' => $order['statusLabel'],
                 'invoice' => $invoice !== null ? $invoice['number'] : '',
-                'fulfilment' => self::fulfilment($fulfilment),
+                ...($deliveries === [] ? [] : ['deliveries' => $deliveries]),
+                'fulfilment' => self::fulfilment($fulfilment, $covered),
                 'history' => '',
                 'dropship' => $drop === null ? null : ['proofEmail' => $drop['proofEmail'], 'slip' => $drop['slip'], 'open' => $slipOpen],
                 'thanksSlip' => $options['thanks'],
@@ -349,9 +361,10 @@ final class OrderPageModel
      * The delivery block (deliveryOf).
      *
      * @param  array<string, mixed>  $order
+     * @param  array<string, true>  $covered  codes of the lines in the block Levering
      * @return array<string, mixed>
      */
-    private static function delivery(array $order): array
+    private static function delivery(array $order, array $covered): array
     {
         /** @var array{method: mixed, eta: array{text: string, min: mixed, max: mixed}|null} $shipping */
         $shipping = $order['shipping'];
@@ -364,7 +377,9 @@ final class OrderPageModel
         $address = $order['address'];
         /** @var array{street: string, postcode: string, city: string}|null $billing */
         $billing = $order['billingAddress'] ?? null;
-        $eta = self::etaPhrase($shipping['eta']);
+        /** @var list<array{code: string}> $lines */
+        $lines = $order['lines'];
+        $eta = array_diff(array_column($lines, 'code'), array_keys($covered)) === [] ? '' : self::etaPhrase($shipping['eta']);
 
         return [
             'pickup' => false,
@@ -423,9 +438,10 @@ final class OrderPageModel
      * The delivery status block (fulfilmentOf), or null when there is nothing to show.
      *
      * @param  array{hasBackorder: bool, lines: list<array<string, mixed>>, shipments: list<array{number: mixed, trackingCode: string, shippedAt: mixed}>}|null  $fulfilment
+     * @param  array<string, true>  $covered  codes of the lines in the block Levering
      * @return array<string, mixed>|null
      */
-    private static function fulfilment(?array $fulfilment): ?array
+    private static function fulfilment(?array $fulfilment, array $covered): ?array
     {
         if ($fulfilment === null || (! $fulfilment['hasBackorder'] && $fulfilment['shipments'] === [])) {
             return null;
@@ -435,7 +451,7 @@ final class OrderPageModel
         return [
             'lines' => array_map(static fn (array $line): array => [
                 'name' => $line['name'], 'code' => $line['code'], 'ordered' => $line['ordered'], 'delivered' => $line['delivered'], 'backorder' => $line['backorder'], 'label' => $label($line),
-                'expected' => $line['backorder'] > 0 ? (JsValue::truthy($line['expectedOn']) ? 'Verwacht '.self::formatDate($line['expectedOn']) : (($line['leadText'] ?? '') ?: 'Levertijd volgt')) : '',
+                'expected' => $line['backorder'] > 0 && ! isset($covered[JsValue::string($line['code'])]) ? (JsValue::truthy($line['expectedOn']) ? 'Verwacht '.self::formatDate($line['expectedOn']) : (($line['leadText'] ?? '') ?: 'Levertijd volgt')) : '',
             ], $fulfilment['lines']),
             'shipments' => implode(" \u{00b7} ", array_map(static fn (array $shipment): string => JsValue::string($shipment['number'])
                 .(JsValue::truthy($shipment['shippedAt']) ? ' ('.self::formatDate($shipment['shippedAt']).')' : '')

@@ -10,6 +10,7 @@ use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Purchasing\Quantity;
 use App\Domains\Stock\Freight\FreightInvoices;
 use App\Domains\Suppliers\SupplierDirectory;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
@@ -111,6 +112,8 @@ final class OrderData
         if ($orders->isEmpty()) {
             return [];
         }
+        // An order that was just changed has other parcels than it had.
+        EloquentCollection::make($orders->all())->load('parcels');
         $linesByOrder = [];
         $orderIds = $orders->map(fn (PurchaseOrder $order): string => $order->id)->all();
         foreach (PurchaseOrderLine::query()->whereIn('order_id', $orderIds)->orderBy('position')->orderBy('id')->get() as $line) {

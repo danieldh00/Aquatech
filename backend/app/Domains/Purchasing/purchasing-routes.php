@@ -51,7 +51,6 @@ use App\Domains\Purchasing\Http\StoreReceivedOrderController;
 use App\Domains\Purchasing\Http\UpdateOrderController;
 use App\Domains\Purchasing\Http\UpdateOrderDatesController;
 use App\Domains\Purchasing\Http\UpdateOrderDeliveryController;
-use App\Domains\Purchasing\Http\UpdateOrderTrackingController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -78,7 +77,6 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:inkoop'])
     Route::get('/orders/{order}/pdf', OrderPdfController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.pdf');
     Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.mail');
     Route::put('/orders/{order}/delivery', UpdateOrderDeliveryController::class)->whereUuid('order')->name('purchasing.orders.delivery');
-    Route::post('/orders/{order}/tracking', UpdateOrderTrackingController::class)->whereUuid('order')->name('purchasing.orders.tracking');
     // Dates and logbook of an order and the logbook of a supplier (Melding: TAK-0036): reading needs only voorraad (the
     // pc screens show them); the status buttons and date changes of the mobile app also the right Mobiele app: inkoop.
     Route::get('/orders/{order}/timeline', ShowOrderTimelineController::class)->whereUuid('order')->name('purchasing.orders.timeline');

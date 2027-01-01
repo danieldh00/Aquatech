@@ -6,6 +6,7 @@ use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\Orders\OrderAccess;
 use App\Domains\Webshop\Orders\OrderBackorders;
 use App\Domains\Webshop\Orders\OrderData;
+use App\Domains\Webshop\Orders\OrderDeliveries;
 use App\Domains\Webshop\Orders\OrderEditor;
 use App\Domains\Webshop\Orders\PrepaymentInstructions;
 use App\Domains\Webshop\Orders\WebOrder;
@@ -41,6 +42,6 @@ final class ShowShopOrderController
         }
         $prepayment = $found->isPrepaidSale() ? app(PrepaymentInstructions::class)->of($found) : null;
 
-        return new JsonResponse(['order' => [...OrderData::full($found, $found->lines), 'fulfilment' => $backorders->forOrder($found), 'edit' => $edit, ...($prepayment === null ? [] : ['prepayment' => $prepayment])]]);
+        return new JsonResponse(['order' => [...OrderData::full($found, $found->lines), 'fulfilment' => $backorders->forOrder($found), 'deliveries' => app(OrderDeliveries::class)->of($found), 'edit' => $edit, ...($prepayment === null ? [] : ['prepayment' => $prepayment])]]);
     }
 }

@@ -37,7 +37,23 @@ return [
         'delivery_country' => 'Het land is een code van twee letters (bijvoorbeeld NL of DE).',
         'pickup_customer' => 'De klant haalt deze order op: laat de leverancier naar het magazijn leveren.',
         'notes' => 'Bestelling voor klantorder :number.',
-        'tracking_to_customer' => 'De klant krijgt alleen een volgcode als de leverancier bij de klant aflevert.',
+    ],
+    'delivery_location' => [
+        'missing' => 'Deze bezorglocatie bestaat niet meer. Kies een andere.',
+        'name_taken' => 'Er is al een bezorglocatie met deze naam.',
+        'is_default' => 'Dit is de standaardlocatie. Maak eerst een andere locatie de standaard.',
+        'too_many' => 'Je kunt hoogstens :max bezorglocaties hebben.',
+        'only_concept' => 'Deze order is al besteld. Je kunt alleen nog een andere eigen bezorglocatie kiezen, als de order al naar een eigen locatie ging.',
+    ],
+    'parcel' => [
+        'twice' => 'Dit pakket staat al bij deze order.',
+        'too_many' => 'Een order heeft hoogstens :max pakketten.',
+        'bad_number' => 'Dit is geen volgnummer. Een volgnummer heeft 5 tot 50 letters en cijfers.',
+        'bad_link' => 'Dit is geen link of volgnummer. Plak de hele link, die begint met https://, of alleen het nummer.',
+        'no_number' => 'In deze link staat geen volgnummer dat we herkennen. Vul het nummer in en kies de vervoerder, of zet de status met de hand.',
+        'empty' => 'Plak de link van de vervoerder, of zet de status met de hand.',
+        'only_ordered' => 'Track & trace kan pas als de order is besteld.',
+        'link_only_ordered' => 'De leverancier kan alleen iets invullen bij een order die besteld en nog niet ontvangen is.',
     ],
     'mail' => [
         'not_sendable' => 'Alleen een bestelde order, of een concept bij een klantorder, is naar de leverancier te mailen.',
@@ -48,8 +64,6 @@ return [
         'greeting' => 'Beste :name,',
         'greeting_fallback' => 'Beste heer/mevrouw,',
         'closing' => 'Met vriendelijke groet,',
-        'tracking_subject' => 'Volgcode van uw bestelling :number',
-        'tracking_body' => 'Een deel van uw bestelling :number wordt rechtstreeks door onze leverancier verstuurd. Met deze volgcode kunt u de zending volgen: :code',
     ],
     'price_entry' => [
         'article_not_possible' => 'Een inkoopprijs met ingangsdatum kan niet bij een gearchiveerd artikel of een artikelgroep.',

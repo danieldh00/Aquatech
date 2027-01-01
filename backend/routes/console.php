@@ -21,6 +21,7 @@ use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Planner\Drawing\GuestDrawingData;
 use App\Domains\Purchasing\AutoProposals;
+use App\Domains\Purchasing\Parcels\FollowParcelsJob;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Purchasing\Shipments\Transport\Go\Jobs\PollGoStatusJob;
 use App\Domains\Push\AttentionPush;
@@ -207,6 +208,11 @@ Schedule::command('inkoop:schepen-volgen')
 // shipment follows (track link, onderweg, afgeleverd with the customer mail of that moment). Nothing without the link.
 Schedule::job(new PollGoStatusJob)
     ->hourly()->name('transport-go-status')->withoutOverlapping(30);
+
+// Track & trace of supplier deliveries (Melding: TAK-0649): every hour the parcels on their way are looked up at 17TRACK.
+// Nothing without a key in Beheer > Koppelingen.
+Schedule::job(new FollowParcelsJob)
+    ->hourlyAt(20)->name('inkoop-pakketten-volgen')->withoutOverlapping(30);
 
 // Purchase prices from a bulk change with an effective date (TAK-0092): every hour the prices that are due take effect.
 Schedule::call(fn () => app(ArticleCostChanges::class)->applyDue())
