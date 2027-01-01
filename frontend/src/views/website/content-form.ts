@@ -6,8 +6,8 @@ export function slugFrom(title: string): string {
 }
 
 /** The fields below each other, per heading and in their own order; those without a heading come first. */
-export function sectionsOf(fields: readonly ContentField[]): { title: string, fields: ContentField[] }[] {
-  const sections: { title: string, fields: ContentField[] }[] = []
+export function sectionsOf<Field extends Pick<ContentField, 'section'>>(fields: readonly Field[]): { title: string, fields: Field[] }[] {
+  const sections: { title: string, fields: Field[] }[] = []
   for (const field of fields) {
     const title = field.section || 'Algemeen'
     const known = sections.find((section) => section.title === title)

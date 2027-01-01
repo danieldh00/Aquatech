@@ -14,6 +14,8 @@ return new Guide(
         'De paginabouwer bewaart een concept. Bezoekers zien het pas na Publiceren, en je kunt altijd terug naar de gewone pagina.',
         'Onder Afbeeldingen zie je waar elke foto staat. Kies "Zware foto\'s" en klik op "Lichter maken" als een pagina traag is, of vul de alt-tekst in.',
         'Een pagina voor meer plaatsen maak je onder Concepten met "Plaatspagina\'s maken". Controleer de lijst, bekijk een voorbeeld en zet de concepten online.',
+        'Onder SEO-tips zie je per pagina wat beter kan voor Google. In de pagina zelf schrijft AI op verzoek een voorstel; jij kiest of je het invult.',
+        'Telefoonnummer, footer, statistieken en wie de aanvragen per mail krijgt, wijzig je onder Instellingen.',
         'Iets verwijderd? Onder Archief zet je het terug.',
     ],
     rights: ['website.inzien'],

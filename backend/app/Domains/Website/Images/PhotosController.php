@@ -11,6 +11,7 @@ use App\Domains\Website\Models\Page;
 use App\Domains\Website\Models\Project;
 use App\Domains\Website\Models\ProjectPhoto;
 use App\Domains\Website\Seo\Rules;
+use App\Domains\Website\Seo\WebsiteAi;
 use App\Domains\Website\Transfer\WebsiteImport;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +26,7 @@ final readonly class PhotosController
     public function __construct(private ImageLibrary $library, private PhotoPlaces $places, private LighterPhotos $lighter, private AuditLog $audit) {}
 
     /** GET /api/website/photos */
-    public function index(): JsonResponse
+    public function index(WebsiteAi $ai): JsonResponse
     {
         $places = $this->places->all();
         $sizes = $this->library->sizes();
@@ -34,7 +35,7 @@ final readonly class PhotosController
         $away = array_keys(array_filter($originals, static fn (string $original, string $lighter): bool => isset($places[$original]) && ! isset($places[$lighter]), ARRAY_FILTER_USE_BOTH));
         $paths = array_values(array_diff(array_unique([...array_keys($places), ...$this->library->paths()]), $away));
 
-        return new JsonResponse(['photos' => array_map(static fn (string $path): array => [
+        return new JsonResponse(['ai' => $ai->isReady(), 'photos' => array_map(static fn (string $path): array => [
             'path' => $path,
             'size' => $sizes[$path] ?? null,
             'original_size' => isset($originals[$path]) ? $sizes[$originals[$path]] ?? null : null,

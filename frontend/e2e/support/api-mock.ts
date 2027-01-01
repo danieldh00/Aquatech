@@ -388,6 +388,7 @@ async function mockInquiries(page: Page): Promise<void> {
 /** The content of the website: a list and one form with every kind of field. */
 async function mockWebsite(page: Page): Promise<void> {
   const project = { id: '0193a1c2-7d4e-7f00-8a00-0000000f0201', name: 'Project in Nunspeet', address: '/project/nunspeet' }
+  const missing = { check: 'missing-description', level: 'advice', title: 'Geen omschrijving', advice: 'Schrijf wat een bezoeker op deze pagina vindt.', source: 'https://developers.google.com/search/docs/appearance/snippet' }
   const field = (name: string, label: string, type: string, section = '') => ({ name, label, type, section, hint: null, required: name === 'title', locked: false })
   await page.route('**/storage/images/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><rect width="96" height="64" fill="#37bac8"/></svg>' }))
   await page.route(
@@ -401,17 +402,34 @@ async function mockWebsite(page: Page): Promise<void> {
               fields: [field('title', 'Titel', 'text'), field('text', 'Tekst 1', 'html', 'Teksten'), field('image', 'Foto', 'image', 'Foto\'s'), field('description', 'Meta omschrijving', 'area', 'Zoekmachines')],
               values: { title: project.name, text: '<h2>Bron boren</h2><p>We zijn begonnen met het boren van een bron.</p>', image: null, description: 'Een project.' },
               photos: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0202', image: 'images/proef.jpg', text: '<p>De pomp</p>' }],
+              seo: { tips: [{ ...missing, place: 'Meta omschrijving', detail: 'Er is geen omschrijving.' }], ai: true },
             }
           : { ready: true, singular: 'Project', site: null, columns: [{ key: 'title', label: 'Titel' }, { key: 'place', label: 'Plaats' }], rows: [{ ...project, cells: { title: project.name, place: 'Nunspeet' } }] },
       })
     },
   )
   const place = { kind: 'projecten', id: project.id, label: project.name }
-  await page.route('**/api/website/photos', (route) => route.fulfill({ json: { photos: [
+  await page.route('**/api/website/photos', (route) => route.fulfill({ json: { ai: true, photos: [
     { path: 'images/1700000000_sproeier-in-de-tuin.webp', size: 412_000, original_size: null, heavy: true, pages: [{ ...place, places: ['Foto'], alt: null, no_alt: false }] },
     { path: 'images/pomp.webp', size: 88_000, original_size: 612_000, heavy: false, pages: [{ ...place, places: ['Tekst 1', 'Tekst 2'], alt: '', no_alt: true }] },
     { path: 'images/put.webp', size: 51_000, original_size: null, heavy: false, pages: [] },
   ] } }))
+  await page.route('**/api/website/seo', (route) => route.fulfill({ json: {
+    groups: [
+      { ...missing, pages: [{ kind: 'projecten', id: project.id, label: project.name, tips: [{ place: 'Meta omschrijving', detail: 'Er is geen omschrijving.' }], can_show: null }] },
+      { ...missing, check: 'no-links', title: 'Geen link naar deze pagina', source: null, pages: [{ kind: 'paginas', id: '0193a1c2-7d4e-7f00-8a00-0000000f0206', label: 'Beregening Maarsbergen', tips: [{ place: '', detail: 'Geen enkele pagina linkt hierheen.' }], can_show: true }] },
+    ],
+    chosen: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0207', label: 'Beregening Elburg', shown: true }],
+    total: 168, without_tips: 166, sitemap: 152,
+  } }))
+  const part = (fields: ReturnType<typeof field>[], values: Record<string, string>) => ({ fields, values, version: 'v1' })
+  await page.route('**/api/website/settings', (route) => route.fulfill({ json: {
+    contact: part([field('contact_recipients', 'Ontvangers', 'area'), field('contact_send_copy', 'Bezoeker krijgt een bevestiging', 'check', 'Bevestiging')], { contact_recipients: 'info@example.com', contact_send_copy: '1' }),
+    company: part([field('company_phone', 'Telefoon', 'text'), field('footer_pages', 'Links', 'links', 'Onder aan de website')], { company_phone: '0341-000000', footer_pages: 'Over ons | /over-ons\nContact | /contact' }),
+    measuring: part([field('analytics_id', 'Google Analytics', 'text')], { analytics_id: 'G-ABC123' }),
+    turnstile: { site_key: '0x4AAAAAAAsitekey', unproven: true, problem: null, hosts: ['aquatechservice.nl', 'www.aquatechservice.nl'] },
+    can_mail: true,
+  } }))
   await page.route('**/api/website/drafts?*', (route) => route.fulfill({ json: { total: 2, per_page: 100, rows: [
     { id: '0193a1c2-7d4e-7f00-8a00-0000000f0204', name: 'Beregening Putten', address: '/beregening/putten', created_at: '2026-12-10T10:00:00Z', preview: 'https://website.test/concept/1' },
     { id: '0193a1c2-7d4e-7f00-8a00-0000000f0205', name: 'Waterbron laten maken Bergen op Zoom', address: '/beregening/waterbron-laten-maken-bergen-op-zoom', created_at: '2026-12-10T10:00:00Z', preview: null },

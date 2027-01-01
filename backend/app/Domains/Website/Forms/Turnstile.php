@@ -55,7 +55,12 @@ final readonly class Turnstile
         }
 
         // No token at all is a question for Cloudflare too: when it is down, its script in the browser is as well.
-        return $this->check($this->settings->get(WebsiteSettings::TURNSTILE_SECRET), $token, $request->getHost()) ?? $this->letThrough();
+        $answer = $this->check($this->settings->get(WebsiteSettings::TURNSTILE_SECRET), $token, $request->getHost());
+        if ($answer === true && $this->isUnproven()) {
+            $this->settings->save([WebsiteSettings::TURNSTILE_UNPROVEN => '']);
+        }
+
+        return $answer === null || ($answer === false && $this->isUnproven()) ? $this->letThrough() : $answer;
     }
 
     /** Whether the token is real and made for this form on this host; null when Cloudflare cannot say, or refuses the secret. */
@@ -86,6 +91,12 @@ final readonly class Turnstile
         return $success && $response->json('action') === self::ACTION && $response->json('hostname') === $host;
     }
 
+    /** With keys of two different widgets nobody could send the form. So new ones refuse nobody until the first visitor passed. */
+    public function isUnproven(): bool
+    {
+        return $this->settings->get(WebsiteSettings::TURNSTILE_UNPROVEN) === '1';
+    }
+
     /** When it last could not check a form, or null. */
     public function problem(): ?string
     {
@@ -96,7 +107,7 @@ final readonly class Turnstile
 
     public function save(string $siteKey, string $secret): void
     {
-        $this->settings->save([WebsiteSettings::TURNSTILE_KEY => $siteKey, WebsiteSettings::TURNSTILE_SECRET => $secret]);
+        $this->settings->save([WebsiteSettings::TURNSTILE_KEY => $siteKey, WebsiteSettings::TURNSTILE_SECRET => $secret, WebsiteSettings::TURNSTILE_UNPROVEN => $siteKey === '' ? '' : '1']);
         Cache::forget(self::PROBLEM);
     }
 

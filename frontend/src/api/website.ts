@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
+import { tipSchema } from './website-tips'
 
 /** The content of the website in the Hub (Melding: TAK-0635, ADR 0196): pages, services, projects, steps, reviews and images. */
 const BASE = '/api/website'
@@ -50,6 +51,8 @@ const formSchema = z.object({
   /** Goes back with a save: when somebody else changed it meanwhile, the server refuses (409 `changed_elsewhere`). */
   version: text,
   builder: z.nullable(z.object({ live: z.boolean() })),
+  /** Null for content without a page of its own. `ai`: whether AI can write something for the tips; null when it has nothing to add. */
+  seo: z.nullable(z.object({ tips: z.array(tipSchema), ai: z.nullable(z.boolean()) })),
 })
 export type ContentForm = z.infer<typeof formSchema>
 

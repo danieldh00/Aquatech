@@ -8,6 +8,7 @@ use App\Domains\Website\Pages\DraftController;
 use App\Domains\Website\Pages\ImageController;
 use App\Domains\Website\Pages\LocationAddress;
 use App\Domains\Website\Pages\OldAddressController;
+use App\Domains\Website\Pages\OldLinks;
 use App\Domains\Website\Pages\PageCache;
 use App\Domains\Website\Pages\PageController;
 use App\Domains\Website\Pages\SitemapController;
@@ -36,8 +37,9 @@ Route::get('/concept/{page}', DraftController::class)->middleware(['throttle:60,
 
 // Redirects of the old site.
 Route::redirect('/login', rtrim(config()->string('app.url'), '/').'/app/'); // The website is managed in the Hub.
-Route::redirect('/quotation', '/offerte-aanvragen');
-Route::redirect('/levering/producten', '/levering-producten');
+foreach (OldLinks::REDIRECTS as $from => $to) {
+    Route::redirect($from, $to);
+}
 Route::get('/'.LocationAddress::OLD_FOLDER.'/{slug}', OldAddressController::class);
 
 // Proof for Google that Search Console may show this site.

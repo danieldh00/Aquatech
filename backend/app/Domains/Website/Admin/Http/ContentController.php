@@ -10,6 +10,8 @@ use App\Domains\Website\Builder\Html;
 use App\Domains\Website\Models\Project;
 use App\Domains\Website\Models\ProjectPhoto;
 use App\Domains\Website\Models\Service;
+use App\Domains\Website\Seo\SeoSuggester;
+use App\Domains\Website\Seo\SeoTips;
 use App\Domains\Website\Transfer\WebsiteImport;
 use App\Domains\Website\WebsiteAddress;
 use App\Models\User;
@@ -21,7 +23,7 @@ use Illuminate\Support\Facades\DB;
 /** Pages, services, projects, steps and reviews of the website (ADR 0196): the list, the form, saving and deleting. */
 final readonly class ContentController
 {
-    public function __construct(private AuditLog $audit) {}
+    public function __construct(private AuditLog $audit, private SeoTips $tips, private SeoSuggester $suggester) {}
 
     /** GET /api/website/content/{kind} */
     public function index(string $kind): JsonResponse
@@ -52,21 +54,21 @@ final readonly class ContentController
     {
         $content = ContentKind::of($kind);
 
-        return new JsonResponse($this->form($content, $content->query()->findOrFail($item)));
+        return new JsonResponse($this->opened($kind, $item));
     }
 
     /** POST /api/website/content/{kind} */
-    public function store(SaveContentRequest $request): JsonResponse
+    public function store(SaveContentRequest $request, string $kind): JsonResponse
     {
         WebsiteImport::mustBeDone();
 
-        return new JsonResponse($this->save($request, $request->kind()->query()->getModel()->newInstance()), 201);
+        return new JsonResponse($this->save($request, $kind, $request->kind()->query()->getModel()->newInstance()), 201);
     }
 
     /** PUT /api/website/content/{kind}/{item} */
-    public function update(SaveContentRequest $request): JsonResponse
+    public function update(SaveContentRequest $request, string $kind): JsonResponse
     {
-        return new JsonResponse($this->save($request, $request->item() ?? abort(404)));
+        return new JsonResponse($this->save($request, $kind, $request->item() ?? abort(404)));
     }
 
     /** DELETE /api/website/content/{kind}/{item}: to the archive, so it can come back. */
@@ -82,7 +84,7 @@ final readonly class ContentController
     }
 
     /** @return array<string, mixed> */
-    private function save(SaveContentRequest $request, Model $item): array
+    private function save(SaveContentRequest $request, string $kind, Model $item): array
     {
         $content = $request->kind();
         $isNew = ! $item->exists;
@@ -99,7 +101,7 @@ final readonly class ContentController
         });
         $this->record($request, $isNew ? 'website.content_added' : 'website.content_changed', $content, $item);
 
-        return $this->form($content, $content->query()->findOrFail(self::id($item)));
+        return $this->opened($kind, self::id($item));
     }
 
     /**
@@ -144,7 +146,21 @@ final readonly class ContentController
             // Goes back with a save, see save().
             'version' => $item === null ? null : hash('sha256', json_encode([$values, $photos], JSON_THROW_ON_ERROR)),
             'builder' => null,
+            'seo' => null,
             ...($item === null ? [] : $content->extra($item)),
+        ];
+    }
+
+    /** @return array<string, mixed> The form with the tips about what is saved; null for content without a page of its own. */
+    private function opened(string $kind, string $id): array
+    {
+        $content = ContentKind::of($kind);
+        $tips = $this->tips->for("{$kind}:{$id}");
+
+        return [
+            ...$this->form($content, $content->query()->findOrFail($id)),
+            // `ai` is null when AI has nothing to add, and false as long as it has no key.
+            'seo' => $tips === null ? null : ['tips' => $tips, 'ai' => $this->suggester->offer("{$kind}:{$id}")],
         ];
     }
 

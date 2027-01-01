@@ -17,13 +17,15 @@ const ContentForm = defineAsyncComponent(() => import('./ContentForm.vue'))
 const DraftsTab = defineAsyncComponent(() => import('./DraftsTab.vue'))
 const PlacesForm = defineAsyncComponent(() => import('./PlacesForm.vue'))
 const PhotosTab = defineAsyncComponent(() => import('./PhotosTab.vue'))
+const SeoTab = defineAsyncComponent(() => import('./SeoTab.vue'))
+const SettingsTab = defineAsyncComponent(() => import('./SettingsTab.vue'))
 const ArchiveTab = defineAsyncComponent(() => import('./ArchiveTab.vue'))
 const BuilderScreen = defineAsyncComponent(() => import('./builder/BuilderScreen.vue'))
 
 /** The tabs that are no list of content. */
-const OTHER = { concepten: DraftsTab, afbeeldingen: PhotosTab, archief: ArchiveTab }
+const OTHER = { concepten: DraftsTab, afbeeldingen: PhotosTab, seo: SeoTab, archief: ArchiveTab, instellingen: SettingsTab }
 type Tab = Part | keyof typeof OTHER
-const TABS: [Tab, string][] = [['paginas', 'Pagina\'s'], ['concepten', 'Concepten'], ['diensten', 'Diensten'], ['projecten', 'Projecten'], ['stappen', 'Stappen'], ['reviews', 'Reviews'], ['afbeeldingen', 'Afbeeldingen'], ['archief', 'Archief']]
+const TABS: [Tab, string][] = [['paginas', 'Pagina\'s'], ['concepten', 'Concepten'], ['diensten', 'Diensten'], ['projecten', 'Projecten'], ['stappen', 'Stappen'], ['reviews', 'Reviews'], ['afbeeldingen', 'Afbeeldingen'], ['seo', 'SEO-tips'], ['archief', 'Archief'], ['instellingen', 'Instellingen']]
 
 const route = useRoute()
 const router = useRouter()

@@ -34,6 +34,8 @@ export const screens: Screen[] = [
   { name: 'website-places', path: './website/concepten/nieuw', view: 'src/views/website/WebsiteView.vue' },
   { name: 'website-photos', path: './website/afbeeldingen', view: 'src/views/website/WebsiteView.vue' },
   { name: 'website-archive', path: './website/archief', view: 'src/views/website/WebsiteView.vue' },
+  { name: 'website-seo', path: './website/seo', view: 'src/views/website/WebsiteView.vue' },
+  { name: 'website-settings', path: './website/instellingen', view: 'src/views/website/WebsiteView.vue' },
   { name: 'customers', path: './klanten', view: 'src/views/klanten/KlantenView.vue' },
   { name: 'customer-import', path: './klanten/importeren', view: 'src/views/klanten/KlantenImportView.vue' },
   { name: 'customer-sign-ups', path: './klanten/aanmeldingen', view: 'src/views/klanten/NieuweAanmeldingenView.vue' },

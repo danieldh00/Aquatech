@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 
 import { describePhoto, type PhotoPlace } from '@/api/website-photos'
+import { suggestAlt } from '@/api/website-seo'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -9,7 +10,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /** The alt text of a photo in the texts of one page. */
-const props = defineProps<{ path: string, page: PhotoPlace }>()
+const props = defineProps<{ path: string, page: PhotoPlace, ai: boolean }>()
 const emit = defineEmits<{ saved: [alt: string] }>()
 
 const alt = ref(props.page.alt ?? '')
@@ -22,6 +23,15 @@ async function save(): Promise<void> {
     alt.value = await describePhoto({ kind: props.page.kind, id: props.page.id, path: props.path, alt: alt.value })
     markClean()
     emit('saved', alt.value)
+  })
+}
+
+/** Puts a proposal of AI in the field; a second click asks for another one. */
+const asked = ref(false)
+async function suggest(): Promise<void> {
+  await run(async () => {
+    alt.value = await suggestAlt(props.page.kind, props.page.id, props.path, asked.value)
+    asked.value = true
   })
 }
 </script>
@@ -54,6 +64,14 @@ async function save(): Promise<void> {
       :aria-label="`Opslaan: alt-tekst voor ${page.label}`"
     >
       Opslaan
+    </UiButton>
+    <UiButton
+      v-if="ai"
+      :busy="busy"
+      :aria-label="`Voorstel van AI: alt-tekst voor ${page.label}`"
+      @click="suggest"
+    >
+      Voorstel van AI
     </UiButton>
   </form>
 </template>

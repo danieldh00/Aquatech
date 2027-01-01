@@ -34,6 +34,7 @@ final class AiUsage extends Model
         'kenmerken_zoeken' => 'Kenmerken opzoeken op internet',
         'past_bij_zoeken' => 'Past bij opzoeken op internet',
         'zoekwoorden_voorstel' => 'Zoekwoorden en metabeschrijving voorstellen',
+        'website_voorstel' => 'Voorstel voor de website',
     ];
 
     public $timestamps = false;

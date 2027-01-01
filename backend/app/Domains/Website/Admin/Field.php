@@ -6,7 +6,7 @@ namespace App\Domains\Website\Admin;
 final readonly class Field
 {
     /**
-     * @param  'text'|'area'|'html'|'image'|'number'|'slug'  $type
+     * @param  'text'|'area'|'html'|'image'|'number'|'slug'|'check'|'links'  $type
      * @param  list<string>  $rules
      */
     private function __construct(
@@ -27,6 +27,18 @@ final readonly class Field
     public static function area(string $name, string $label, bool $required = false, string $section = '', ?string $hint = null): self
     {
         return new self($name, $label, 'area', ['string', 'max:20000'], $section, $hint, $required);
+    }
+
+    /** On is '1', off is empty. */
+    public static function check(string $name, string $label, string $section = ''): self
+    {
+        return new self($name, $label, 'check', ['string', 'in:1'], $section);
+    }
+
+    /** A list of links: one per line, "text | address". */
+    public static function links(string $name, string $label, string $section = '', ?string $hint = null): self
+    {
+        return new self($name, $label, 'links', ['string', 'max:5000'], $section, $hint, true);
     }
 
     public static function html(string $name, string $label): self

@@ -8,6 +8,9 @@ use App\Domains\Website\Images\ImagesController;
 use App\Domains\Website\Images\PhotosController;
 use App\Domains\Website\Locations\DraftsController;
 use App\Domains\Website\Locations\PlacesController;
+use App\Domains\Website\Seo\SeoController;
+use App\Domains\Website\Settings\SettingsController;
+use App\Domains\Website\Settings\SettingsForms;
 use Illuminate\Support\Facades\Route;
 
 // Managing aquatechservice.nl in the Hub (ADR 0196): the right `website`. Its public pages are in routes/website.php.
@@ -39,6 +42,19 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:website'])->prefix('
     Route::get('/archive', [WebsiteArchiveController::class, 'index'])->name('website.archive.index');
     Route::post('/archive/restore', [WebsiteArchiveController::class, 'restore'])->name('website.archive.restore');
     Route::post('/archive/delete', [WebsiteArchiveController::class, 'destroy'])->middleware(['right:website.volledig', 'throttle:5,1,website-archive-delete'])->name('website.archive.destroy');
+
+    Route::get('/seo', [SeoController::class, 'index'])->name('website.seo.index');
+    Route::post('/seo/sitemap/{page}', [SeoController::class, 'choose'])->whereUuid('page')->name('website.seo.choose');
+    // A proposal costs money and keeps a worker busy.
+    Route::post('/seo/suggest/{kind}/{item}', [SeoController::class, 'suggest'])->whereIn('kind', ['paginas', 'diensten', 'projecten'])->whereUuid('item')->middleware('throttle:20,1,website-ai')->name('website.seo.suggest');
+    Route::post('/seo/alt/{kind}/{item}', [SeoController::class, 'alt'])->whereIn('kind', ['paginas', 'diensten', 'projecten'])->whereUuid('item')->middleware('throttle:20,1,website-ai')->name('website.seo.alt');
+
+    Route::get('/settings', [SettingsController::class, 'index'])->name('website.settings.index');
+    Route::middleware('throttle:20,1,website-settings')->group(function (): void {
+        Route::put('/settings/{part}', [SettingsController::class, 'update'])->whereIn('part', SettingsForms::PARTS)->name('website.settings.update');
+        Route::put('/settings/turnstile', [SettingsController::class, 'saveTurnstile'])->name('website.settings.turnstile');
+        Route::delete('/settings/turnstile', [SettingsController::class, 'removeTurnstile'])->name('website.settings.turnstile-off');
+    });
 
     Route::prefix('builder/{page}')->whereUuid('page')->group(function (): void {
         Route::get('/', [BuilderController::class, 'show'])->name('website.builder.show');

@@ -52,6 +52,17 @@ final class ImageLibrary
         return [...$this->old(), ...$uploaded];
     }
 
+    /** @return array<string, int> The size in bytes of every file of the website, by its path such as "pdf/voorwaarden.pdf" or "storage/images/pomp.jpg". */
+    public function files(): array
+    {
+        $files = self::listed();
+        foreach (SiteFile::query()->pluck('size_bytes', 'path')->all() as $path => $size) {
+            $files["storage/{$path}"] = is_int($size) ? $size : 0;
+        }
+
+        return $files;
+    }
+
     /** In bytes; null when there is no such image. */
     public function size(string $path): ?int
     {
@@ -100,9 +111,7 @@ final class ImageLibrary
     {
         if ($this->old === null) {
             $this->old = [];
-            /** @var array<string, int> $sizes */
-            $sizes = json_decode((string) file_get_contents(__DIR__.'/old-files.json'), true, flags: JSON_THROW_ON_ERROR);
-            foreach ($sizes as $path => $size) {
+            foreach (self::listed() as $path => $size) {
                 if (str_starts_with($path, 'storage/images/')) {
                     $this->old[substr($path, strlen('storage/'))] = $size;
                 }
@@ -110,5 +119,14 @@ final class ImageLibrary
         }
 
         return $this->old;
+    }
+
+    /** @return array<string, int> The files that came with the old site, by their whole path. */
+    private static function listed(): array
+    {
+        /** @var array<string, int> $sizes */
+        $sizes = json_decode((string) file_get_contents(__DIR__.'/old-files.json'), true, flags: JSON_THROW_ON_ERROR);
+
+        return $sizes;
     }
 }
