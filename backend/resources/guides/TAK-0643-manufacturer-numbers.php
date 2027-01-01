@@ -13,6 +13,7 @@ return new Guide(
         'Zijn er meer nummers dan rijen, dan komen er onderaan nieuwe rijen bij. Vul daar de code en de optiewaarde in. De naam wordt vanzelf het hoofdproduct met de optiewaarde, of wat je zelf intypt.',
         'Kijk in de kolom "Melding". Een los artikel dat het nummer al heeft, wordt gekoppeld. Bij twijfel kies je "Koppelen" of "Toch nieuw". Gebruikt een groothandel hetzelfde nummer voor iets anders, maak de variant dan met "+ Nieuw subartikel" en zet het nummer daarna in de lijst.',
         'Heeft het hoofdproduct een PDF, dan staat er ook bij als een nummer volgens de PDF bij een andere variant hoort. Varianten die alleen in de PDF staan, staan onderaan met "Toevoegen" en "Niet voeren".',
+        'Lees je bij "Specificaties" een PDF waarin codes per uitvoering staan, dan komen die als voorstel in de lege vakken. Controleer ze voor je opslaat. Staan er geen codes in de PDF, dan zie je dat boven de lijst.',
         'Klik op "Opslaan". Tot dat moment is er niets bewaard; met "Annuleren" gooi je alles weg. Met een PDF krijgt het blok "Specificaties" daarna een voorstel, dat je daar zelf controleert en opslaat.',
     ],
     modules: ['voorraad'],

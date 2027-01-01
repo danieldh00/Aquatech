@@ -5,10 +5,10 @@ import { ApiError } from '@/api/errors'
 import { addSeriesVariant, fetchLastVariants, readMissingVariants, stockVariant, unstockVariant, type MissingVariant, type SeriesVariants, type SpecGridRow, type UnstockedVariant } from '@/api/specifications'
 import { useSubmit } from '@/composables/useSubmit'
 
+import { numberKey } from './useSubItemSheet'
+
 type SubRow = Article['sub_items'][number]
 
-/** A number as the server compares it: without spaces, capitals and leading zeros. */
-const numberKey = (text: string): string => text.replace(/\s/g, '').toUpperCase().replace(/^0+/, '')
 /** A type name without spaces and punctuation, except the slash that is part of it. */
 const nameKey = (text: string): string => text.toLowerCase().replace(/[^a-z0-9/]/g, '')
 

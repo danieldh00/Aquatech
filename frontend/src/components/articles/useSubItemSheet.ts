@@ -10,6 +10,9 @@ const CHECK_DELAY_MS = 400
 
 type SubRow = Article['sub_items'][number]
 
+/** A number as the server compares it: without spaces, capitals and leading zeros. */
+export const numberKey = (text: string): string => text.replace(/\s/g, '').toUpperCase().replace(/^0+/, '')
+
 /** A new row at the bottom of the list; nothing exists on the server yet. */
 export interface AddedRow {
   key: string
@@ -21,6 +24,15 @@ export interface AddedRow {
   thread: string
   linkId: string | null
   confirmed: boolean
+}
+
+/** The parts of a text that tell one type from another: "4/9" as a whole, and every number. */
+const typeParts = (text: string): string[] => [...text.match(/\d+(?:\s*\/\s*\d+)+/g) ?? [], ...text.match(/\d+/g) ?? []].map((part) => part.replace(/\s/g, ''))
+
+/** Whether the type name of the PDF can be this sub-article: "S4 4/9" can be "Bronpomp 4/9 M", not "Bronpomp S4 1/9 M". */
+function fits(name: string, row: SubRow): boolean {
+  const ours = typeParts([row.code, row.name, ...Object.values(row.sub_values)].join(' '))
+  return typeParts(name).every((part) => ours.includes(part))
 }
 
 /** The first column of a pasted block; an empty cell stays in, because the numbers keep their place in the list. */
@@ -36,6 +48,8 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
   /** Typed numbers by sub-article. */
   const drafts = ref<Record<string, string>>({})
   const added = ref<AddedRow[]>([])
+  /** The numbers that came from a PDF, by sub-article. */
+  const proposed = ref<Record<string, string>>({})
   const checks = ref<Record<string, SubItemRowCheck>>({})
   const error = ref<string | null>(null)
   const saving = ref(false)
@@ -56,6 +70,7 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
   function cancel(): void {
     drafts.value = {}
     added.value = []
+    proposed.value = {}
     checks.value = {}
     error.value = null
   }
@@ -97,6 +112,27 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
   function setNumber(id: string, number: string): void {
     drafts.value = { ...drafts.value, [id]: number }
   }
+
+  /** Puts a number from the PDF in the field; it waits for Opslaan like a typed one. */
+  function propose(id: string, number: string): void {
+    setNumber(id, number)
+    proposed.value = { ...proposed.value, [id]: number }
+  }
+
+  /** Only empty fields, and only a number that is the one number of its sub-article, with a name that fits, and is not in the list yet. */
+  function proposeAll(numbers: readonly { number: string; name: string; article: string | null }[]): void {
+    if (saving.value) return
+    for (const row of rows.value) {
+      // The rest comes with a next reading, after these are saved.
+      if (pending.value.length >= MAX_ROWS) return
+      const own = numbers.filter((item) => item.article === row.id)
+      const inList = [...rows.value.map(numberOf), ...added.value.map((item) => item.number)].map(numberKey)
+      if (own[0] !== undefined && own.length === 1 && fits(own[0].name, row) && numberOf(row).trim() === '' && !inList.includes(numberKey(own[0].number))) propose(row.id, own[0].number)
+    }
+  }
+
+  /** Whether this number is still the one from the PDF and is not saved yet. */
+  const isProposed = (row: SubRow): boolean => numberOf(row) !== row.manufacturer_code && proposed.value[row.id] === numberOf(row)
 
   /** Changes a new row; an earlier choice for it no longer holds. Not while saving, because that empties the draft. */
   function change(row: AddedRow, fields: Partial<AddedRow>): void {
@@ -164,5 +200,5 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     }
   }
 
-  return { added, checks, error, saving, dirty: block.dirty, numberOf, setNumber, addRow, change, remove, paste, save, cancel }
+  return { added, checks, error, saving, dirty: block.dirty, numberOf, setNumber, propose, proposeAll, isProposed, addRow, change, remove, paste, save, cancel }
 }

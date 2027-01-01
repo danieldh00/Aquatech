@@ -97,9 +97,15 @@ const series = useSeriesVariants(() => props.group.id, variants, {
   added(row, number) {
     emit('added', row)
     // Its number from the PDF is a proposal too: it waits for Opslaan.
-    if (number !== '') sheet.setNumber(row.id, number)
+    if (number !== '') sheet.propose(row.id, number)
   },
 })
+
+/** A PDF that was read just now: its numbers go in the empty fields as a proposal. */
+watch(() => variants.value?.read_at, (readAt) => {
+  if (readAt !== undefined) sheet.proposeAll(variants.value?.numbers ?? [])
+}, { immediate: true })
+const noNumbers = computed(() => variants.value?.read_at !== undefined && variants.value.pdf && variants.value.numbers.length === 0)
 
 /** After saving, "Specificaties" gets a proposal from the PDF, once it is known that there is one. */
 async function afterNumbers(groupId: string, articleIds: string[]): Promise<void> {
@@ -127,6 +133,7 @@ const listRows = computed<ListRow[]>(() => [
 function remarkOf(row: ListRow): string {
   if (row.missing !== undefined) return row.missing.doubt !== '' ? `Controleer: ${row.missing.doubt}` : row.missing.source === '' ? '' : `Staat in PDF ${row.missing.source}.`
   const { added } = row
+  if (sheet.isProposed(row)) return 'Uit de PDF. Controleer de code.'
   return added === undefined ? series.remark(sheet.numberOf(row), row, `${row.name} ${valuesText(row.sub_values)}`) : series.remark(added.number, null, `${added.name} ${added.value}`.trim())
 }
 /** The existing article a new row is linked to, so its code and name need no input. */
@@ -347,9 +354,17 @@ watch(previewOptions, (options) => {
       </UiAlert>
       <p
         v-if="rows.length > 0"
+        id="fabrikantcodes"
         class="hint"
       >
         Klik in het eerste vak en plak (Ctrl+V) een kolom uit Excel.
+      </p>
+      <p
+        v-if="noNumbers"
+        class="hint"
+        role="status"
+      >
+        Geen fabrikantcodes in deze PDF gevonden.
       </p>
       <p
         v-if="series.comparing.value || series.compareError.value || series.notice.value"
