@@ -33,6 +33,7 @@ final class MeTest extends TestCase
                 'email' => 'eigenaar@example.com',
                 'start_page' => '',
                 'two_factor_enabled' => false,
+                'two_factor_missing' => false,
                 'role' => null,
                 'rights' => [],
                 'modules' => app(Modules::class)->flags(),

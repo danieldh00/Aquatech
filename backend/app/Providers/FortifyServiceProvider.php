@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Audit\FailedPasswordConfirmationResponse;
 use App\Domains\Audit\RecordAuthEvents;
 use App\Domains\Auth\DummyHash;
+use App\Domains\Auth\EndPasswordOnlySignIns;
 use App\Domains\Auth\LoginDelay;
 use App\Domains\Auth\NotifyOwnerOfSecurityChanges;
 use App\Domains\Auth\PasswordRehash;
@@ -24,6 +25,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\FailedPasswordConfirmationResponse as FailedPasswordConfirmationResponseContract;
+use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Fortify;
 
 /**
@@ -71,7 +73,7 @@ final class FortifyServiceProvider extends ServiceProvider
             PasswordRehash::ifNeeded($user, $password);
             // "Ingelogd blijven" (ADR 0013) for a user with mandatory 2FA only once it is confirmed: the remember cookie
             // skips the 2FA step later, so without confirmed 2FA it would stand for a sign-in with the password alone.
-            // Staff without the right `beheer` sign in with the password alone anyway, so they may use it (ADR 0020).
+            // Staff who do not need 2FA sign in with the password alone anyway, so they may use it (ADR 0198).
             if (RequireConfirmedTwoFactor::isMissingFor($user)) {
                 $request->merge(['remember' => false]);
             }
@@ -116,6 +118,7 @@ final class FortifyServiceProvider extends ServiceProvider
         Event::subscribe(RecordAuthEvents::class);
         Event::subscribe(RecordLoginDelay::class);
         Event::subscribe(NotifyOwnerOfSecurityChanges::class);
+        Event::listen(TwoFactorAuthenticationConfirmed::class, EndPasswordOnlySignIns::class);
     }
 
     /**

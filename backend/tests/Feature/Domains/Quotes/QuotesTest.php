@@ -132,7 +132,7 @@ final class QuotesTest extends TestCase
 
         $role = new Role;
         $role->forceFill(['key' => 'verkoper', 'name' => 'Verkoper', 'kind' => 'medewerker', 'rights' => ['offertes.volledig', 'offertes.versturen'], 'locked' => false, 'is_default' => false])->save();
-        $this->actingAs(User::factory()->withRole('verkoper')->create());
+        $this->actingAs(User::factory()->withRole('verkoper')->withTwoFactor()->create());
         $own = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
 
         $this->getJson('/api/quotes')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $own);

@@ -25,7 +25,7 @@ import RecoveryCodes from './RecoveryCodes.vue'
  * New recovery codes are a secondary action of that form, with the password and a code from the app. A lost authenticator without recovery codes is handled by
  * the server-side emergency brake (ADR 0013).
  */
-const props = defineProps<{ enabled: boolean, recoveryLeft?: number | null }>()
+const props = defineProps<{ enabled: boolean, required?: boolean, recoveryLeft?: number | null }>()
 const emit = defineEmits<{ changed: [] }>()
 const { busy, error, fieldError, run } = useSubmit()
 
@@ -238,7 +238,12 @@ function finish(): void {
     </form>
 
     <div v-else>
-      <p>Tweestapsverificatie is verplicht. Stel hem in voordat je verdergaat.</p>
+      <p v-if="props.required">
+        Tweestapsverificatie is verplicht voor jouw account. Zet een authenticator-app op je telefoon, bijvoorbeeld Microsoft Authenticator, en stel hem hier in. Daarna werkt de rest van de app.
+      </p>
+      <p v-else>
+        Je logt nu in met alleen je wachtwoord. Met tweestapsverificatie vraagt de app ook een code van je telefoon.
+      </p>
       <button
         class="btn btn-primary"
         type="button"

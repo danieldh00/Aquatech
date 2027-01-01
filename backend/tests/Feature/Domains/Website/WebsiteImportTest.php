@@ -42,6 +42,21 @@ final class WebsiteImportTest extends TestCase
         $this->assertSame(2, DB::table('audit_log')->where('event', 'website.imported')->count());
     }
 
+    public function test_the_texts_are_cleaned_after_the_checksum_and_keep_their_layout(): void
+    {
+        $rows = self::rows();
+        $rows['pages'][0]['text1'] = '<h2 style="padding-left: 40px; color: rgb(0, 158, 87)" onclick="alert(1)">Kop</h2><script>alert(1)</script><p><a href="javascript:alert(1)">klik</a> <img src="/storage/images/a.png" alt="Foto" onerror="alert(1)"></p>';
+        $rows['services'][0]['text2'] = '<p>Goed</p><iframe src="https://example.com"></iframe>';
+
+        $this->import($this->lines($rows));
+
+        $this->assertSame(
+            '<h2 style="padding-left: 40px; color: rgb(0, 158, 87)">Kop</h2><p>klik <img src="/storage/images/a.png" alt="Foto"></p>',
+            DB::table('site_pages')->where('old_id', $rows['pages'][0]['id'])->value('text1'),
+        );
+        $this->assertSame('<p>Goed</p>', DB::table('site_services')->value('text2'));
+    }
+
     public function test_a_key_is_encrypted_with_the_key_of_this_hub_and_never_in_the_audit_log(): void
     {
         $this->import($this->lines());

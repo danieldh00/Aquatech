@@ -37,7 +37,7 @@ describe('ProfielView', () => {
   })
 
   it('shows only the 2FA setup, without loading the profile, while 2FA is not confirmed', async () => {
-    const calls = stubFetch({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] })
+    const calls = stubFetch({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false, two_factor_missing: true }] })
     await refreshSession()
     const wrapper = await mountView()
     expect(calls).not.toContain('GET /api/account/profile')
@@ -45,13 +45,23 @@ describe('ProfielView', () => {
     expect(wrapper.find('form').exists()).toBe(false)
   })
 
+  it('loads the profile and offers 2FA to someone who does not need it', async () => {
+    const calls = stubFetch({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false, two_factor_missing: false }], 'GET /api/account/profile': [200, profile] })
+    await refreshSession()
+    const wrapper = await mountView()
+    expect(calls).toContain('GET /api/account/profile')
+    expect(wrapper.text()).toContain('Tweestapsverificatie instellen')
+    expect(wrapper.text()).not.toContain('is verplicht')
+  })
+
   it('loads the profile once 2FA gets confirmed on this page', async () => {
-    const me = { ...owner, two_factor_enabled: false }
+    const me = { ...owner, two_factor_enabled: false, two_factor_missing: true }
     const calls = stubFetch({ 'GET /api/me': [200, me], 'GET /api/account/profile': [200, profile] })
     await refreshSession()
     const wrapper = await mountView()
     expect(calls).not.toContain('GET /api/account/profile')
     me.two_factor_enabled = true
+    me.two_factor_missing = false
     wrapper.findComponent(TwoFactorSetup).vm.$emit('changed')
     await flushPromises()
     expect(calls).toContain('GET /api/account/profile')

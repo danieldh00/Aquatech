@@ -221,6 +221,10 @@ final class ShopOrderNativePageTest extends TestCase
         $wrong = $this->send('GET', "/bestelling/{$id}/?k=gst_".str_repeat('x', 40))->assertNotFound();
         $wrong->assertHeader('Referrer-Policy', 'no-referrer');
         $this->assertSame('guest-link-invalid', self::drawn($wrong)['page']['kind']);
+
+        // After two years the right link stops too.
+        DB::table('web_orders')->where('id', $id)->update(['created_at' => now()->subYears(2)->subDay()]);
+        $this->assertSame('guest-link-invalid', self::drawn($this->send('GET', "/bestelling/{$id}/?k={$token}")->assertNotFound())['page']['kind']);
     }
 
     /** Melding: TAK-0596. Google Ads and Tag Manager get the purchase too when Google Analytics is off. */

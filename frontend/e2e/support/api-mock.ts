@@ -63,7 +63,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
     }
     if (state.visitor === 'customer') return route.fulfill({ json: customerUser })
     if (state.visitor === 'app-user') return route.fulfill({ json: appUser })
-    return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner' } })
+    return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner', two_factor_missing: state.visitor !== 'owner' } })
   })
   await page.route('**/api/guides', (route) =>
     route.fulfill({

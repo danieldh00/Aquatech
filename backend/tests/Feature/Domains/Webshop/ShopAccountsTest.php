@@ -109,6 +109,9 @@ final class ShopAccountsTest extends TestCase
         $this->assertStringStartsWith('sps_', $session);
         $this->assertSame(hash('sha256', $session), DB::table('shop_sessions')->value('token_hash'));
         $this->assertSame(1, Customer::query()->whereNotNull('user_id')->count());
+        // Nobody proved this address (Melding: TAK-0652).
+        $response->assertJsonPath('account.email_verified', false);
+        $this->assertNull(User::query()->where('email', 'jan@example.nl')->value('email_verified_at'));
 
         $this->getJson('/api/shop/account', $this->sessionHeaders($session))->assertOk()->assertJsonPath('account.name', 'Jan Tuin');
         $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->assertConflict()->assertJsonPath('code', 'email_taken');
@@ -116,6 +119,17 @@ final class ShopAccountsTest extends TestCase
         $this->postJson('/api/shop/account/logout', [], $this->sessionHeaders($session))->assertNoContent();
         $this->getJson('/api/shop/account', $this->sessionHeaders($session))->assertUnauthorized();
         Mail::assertNothingQueued();
+    }
+
+    public function test_an_account_from_before_the_mail_worked_confirms_its_address_once_it_does(): void
+    {
+        $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->assertCreated()->assertJsonPath('pending_verification', false);
+        $login = ['email' => 'jan@example.nl', 'password' => self::PASSWORD];
+        $this->postJson('/api/shop/account/login', $login, $this->shopHeaders())->assertOk();
+
+        $this->withMail();
+        $this->postJson('/api/shop/account/login', $login, $this->shopHeaders())->assertForbidden()->assertJsonPath('code', 'email_unverified');
+        Mail::assertQueued(AccountMail::class, fn (AccountMail $mail): bool => $mail->kind === AccountMail::VERIFY && $mail->hasTo('jan@example.nl'));
     }
 
     public function test_a_business_registration_mails_the_company_once(): void

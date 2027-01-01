@@ -119,7 +119,7 @@ describe('TwoFactorSetup', () => {
       'GET /api/auth/user/two-factor-qr-code': [200, qr],
       'GET /api/auth/user/two-factor-recovery-codes': [200, codes],
     })
-    const wrapper = mount(TwoFactorSetup, { props: { enabled: false } })
+    const wrapper = mount(TwoFactorSetup, { props: { enabled: false, required: true } })
     await buttonByText(wrapper, 'Tweestapsverificatie instellen').trigger('click')
     await flushPromises()
     await buttonByText(wrapper, 'Annuleren').trigger('click')

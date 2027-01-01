@@ -40,6 +40,60 @@ final class RouteRightsTest extends TestCase
         'api/document-chain' => 'asking needs the right of the document kind; each part checks its own right (Quotes\DocumentChain)',
     ];
 
+    /**
+     * The API routes that work without a sign-in, with what guards them instead. A new public route fails the test below
+     * until somebody puts it here on purpose (Melding: TAK-0652).
+     *
+     * @var array<string, string>
+     */
+    private const array PUBLIC = [
+        'GET api/auth/microsoft' => 'whether the button is there',
+        'GET api/backups/files/{name}' => 'own token (RequireBackupPullToken)',
+        'GET api/backups/latest' => 'own token (RequireBackupPullToken)',
+        'GET api/health' => 'own token (RequireHealthToken)',
+        'GET api/health/logs' => 'own token (RequireHealthToken)',
+        'GET api/mail-logo/{hash}.png' => 'the logo in a mail',
+        'GET api/oauth/authorization-server' => 'public description of the AI connection',
+        'GET api/oauth/authorize' => 'sends the browser to the consent screen, which needs a sign-in',
+        'GET api/oauth/protected-resource' => 'public description of the AI connection',
+        'GET api/public/appointment' => 'token of the link',
+        'GET api/public/drawing' => 'token of the submitted drawing',
+        'GET api/public/invoices/{invoice}/pay/{signature}' => 'signature of the link',
+        'GET api/public/planner-catalog' => 'articles of the public planner, without prices',
+        'GET api/public/quote' => 'token of the link',
+        'GET api/public/quote/pdf' => 'token of the link',
+        'GET api/public/quote/terms' => 'token of the link',
+        'GET api/public/tracking' => 'token of the link for the supplier',
+        'GET api/setup' => 'whether the first account has to be made',
+        'GET api/status' => 'only that the API runs',
+        'GET api/theme.css' => 'the colours of the app',
+        'GET|PUT|PATCH|DELETE api/mcp' => 'answers only that the method does not exist',
+        'POST api/auth/login' => 'is the sign-in',
+        'POST api/auth/microsoft' => 'starts the sign-in',
+        'POST api/auth/microsoft/complete' => 'is the sign-in',
+        'POST api/auth/two-factor-challenge' => 'second step of the sign-in',
+        'POST api/backups/copy-result' => 'own token (RequireBackupPullToken)',
+        'POST api/backups/restore-test-result' => 'own token (RequireBackupPullToken)',
+        'POST api/mcp' => 'token of the AI connection (AuthenticateConnectorToken)',
+        'POST api/oauth/register' => 'an AI app makes itself known; gives no access',
+        'POST api/oauth/revoke' => 'the token is the proof',
+        'POST api/oauth/token' => 'the code or token is the proof',
+        'POST api/public/appointment/respond' => 'token of the link',
+        'POST api/public/drawing' => 'hand in a drawing',
+        'POST api/public/invoice-payment/{invoice}/webhook' => 'Mollie; the payment is fetched from Mollie itself',
+        'POST api/public/invoices/{invoice}/payments' => 'Mollie; the payment is fetched from Mollie itself',
+        'POST api/public/quote/preview' => 'token of the link',
+        'POST api/public/quote/renewal' => 'token of the link',
+        'POST api/public/quote/respond' => 'token of the link',
+        'POST api/public/tracking' => 'token of the link for the supplier',
+        'POST api/public/webshop/payments/{order}' => 'Mollie; the payment is fetched from Mollie itself',
+        'POST api/setup' => 'makes the first account, only while there is none',
+        'POST api/site-inquiries/aquatechservice' => 'own token (RequireServiceToken)',
+        'POST api/site-inquiries/aquatechshop' => 'own token (RequireShopToken)',
+        'POST api/team/set-password' => 'token of the mail',
+        'PUT api/site-figures/aquatechservice' => 'own token (RequireServiceToken)',
+    ];
+
     /** @var list<string> Writing methods an Inzien role may call: they compute an answer, or mark the news as read. */
     private const array VIEWER_MAY = [
         'POST api/articles/labels',
@@ -87,6 +141,22 @@ final class RouteRightsTest extends TestCase
         }
 
         $this->assertSame([], $missing, 'Signed-in routes without right:<key>');
+    }
+
+    public function test_only_the_routes_on_the_list_work_without_a_sign_in(): void
+    {
+        $public = [];
+        foreach (self::routes() as $route) {
+            $middleware = $route->gatherMiddleware();
+            // api/shop/... exists only in the tests (tests/Support/shop-api-routes.php).
+            if (! str_starts_with($route->uri(), 'api/') || str_starts_with($route->uri(), 'api/shop/') || in_array('auth:sanctum', $middleware, true) || in_array('auth:web', $middleware, true)) {
+                continue;
+            }
+            $public[] = implode('|', array_diff($route->methods(), ['HEAD'])).' '.$route->uri();
+        }
+        sort($public);
+
+        $this->assertSame(array_keys(self::PUBLIC), $public, 'API routes without a sign-in');
     }
 
     public function test_every_right_on_a_route_exists(): void

@@ -46,7 +46,7 @@ final class ShopRegistration
             return ['status' => $refusal['status'], 'message' => $refusal['message'], 'code' => $refusal['error'], 'spam' => true];
         }
         $pending = $this->links->verificationRequired();
-        $user = $this->customers->register($input, ! $pending);
+        $user = $this->customers->register($input, canMail: $pending);
         if (is_string($user)) {
             return ['status' => 409, 'message' => __('webshop.'.$user), 'code' => $user];
         }

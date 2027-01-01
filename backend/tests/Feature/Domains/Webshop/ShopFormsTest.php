@@ -297,6 +297,14 @@ final class ShopFormsTest extends TestCase
         $guest = $this->send('/bestelling/'.$id.'/opnieuw/', 'POST', [], ['aquatech_gastbestelling='.$id.'.'.$token]);
         $guest->assertStatus(303)->assertHeader('Location', '../../../winkelwagen/?opnieuw=2');
         $this->assertSame([['SPR-1', 1], ['PIJP-32', 3]], self::cartOf($guest));
+        // The link of an old mail stops, for the forms and the API alike.
+        $headers = ['X-Guest-Token' => $token];
+        DB::table('web_orders')->where('id', $id)->update(['created_at' => now()->subYears(2)->addDay()]);
+        $this->getJson('/api/shop/orders/'.$id.'/returns', $headers)->assertOk();
+        DB::table('web_orders')->where('id', $id)->update(['created_at' => now()->subYears(2)->subDay()]);
+        $this->send('/bestelling/'.$id.'/opnieuw/', 'POST', [], ['aquatech_gastbestelling='.$id.'.'.$token])->assertOk()->assertSee('"kind":"no-order-access"', false);
+        $this->getJson('/api/shop/orders/'.$id.'/returns', $headers)->assertNotFound();
+        DB::table('web_orders')->where('id', $id)->update(['created_at' => now()]);
         // Over https only the __Host- cookie counts.
         $this->send('/bestelling/'.$id.'/opnieuw/', 'POST', [], ['aquatech_gastbestelling='.$id.'.'.$token], ['HTTP_X_FORWARDED_PROTO' => 'https'])->assertOk();
         $secure = $this->send('/bestelling/'.$id.'/opnieuw/', 'POST', [], ['__Host-aquatech_gastbestelling='.$id.'.'.$token], ['HTTP_X_FORWARDED_PROTO' => 'https']);

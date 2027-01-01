@@ -57,7 +57,7 @@ final class GuestAccounts
             if ($free === null) {
                 return 'order_not_found';
             }
-            $user = $this->customers->register($input, ! $pending);
+            $user = $this->customers->register($input, canMail: $pending);
             if (is_string($user)) {
                 return $user;
             }

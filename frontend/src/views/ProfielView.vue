@@ -46,6 +46,8 @@ const createdAt = computed(() => {
   return created ? new Intl.DateTimeFormat('nl-NL', { dateStyle: 'long', timeZone: 'Europe/Amsterdam' }).format(new Date(created)) : ''
 })
 const twoFactorEnabled = computed(() => session.user?.two_factor_enabled === true)
+/** Mandatory and not set up yet: the server refuses everything but the set-up (ADR 0198). */
+const twoFactorMissing = computed(() => session.user?.two_factor_missing === true)
 
 /** Path of a menu entry; an entry without a route here (it cannot be a start page) gives ''. */
 function pathOf(target: RouteLocationRaw): string {
@@ -69,10 +71,10 @@ const startPages = computed(() => {
   return options
 })
 
-/** Loads the profile; without confirmed 2FA the server allows only the 2FA setup (403), so nothing is loaded then. */
+/** Loads the profile; without mandatory 2FA the server allows only the 2FA setup (403), so nothing is loaded then. */
 async function loadProfile(): Promise<void> {
   try {
-    if (!twoFactorEnabled.value) return
+    if (twoFactorMissing.value) return
     const profile = await fetchProfile()
     applyProfile(profile)
     loadError.value = null
@@ -131,7 +133,7 @@ async function onPasswordChanged(): Promise<void> {
 async function onSecurityChanged(): Promise<void> {
   await security.run(async () => {
     await refreshSession()
-    if (twoFactorEnabled.value) await loadProfile()
+    if (!twoFactorMissing.value) await loadProfile()
   })
 }
 </script>
@@ -172,7 +174,7 @@ async function onSecurityChanged(): Promise<void> {
     </UiAlert>
 
     <div class="grid">
-      <template v-if="!loading && !loadError && !passwordRequired && twoFactorEnabled">
+      <template v-if="!loading && !loadError && !passwordRequired && !twoFactorMissing">
         <form
           class="cell"
           novalidate
@@ -336,6 +338,7 @@ async function onSecurityChanged(): Promise<void> {
       <div class="cell">
         <TwoFactorSetup
           :enabled="twoFactorEnabled"
+          :required="twoFactorMissing"
           :recovery-left="info?.recovery_codes_left"
           @changed="onSecurityChanged"
         />

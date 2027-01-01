@@ -2,6 +2,7 @@
 
 namespace App\Domains\Account;
 
+use App\Domains\Auth\RequireConfirmedTwoFactor;
 use App\Domains\CustomerNotes\CustomerNotes;
 use App\Domains\Guides\GuideLibrary;
 use App\Domains\Inquiries\Inquiries;
@@ -32,8 +33,9 @@ final class MeController
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
-            // The SPA sends a user with the right `beheer` to 2FA setup while this is false (RequireConfirmedTwoFactor).
             'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
+            // The SPA sends the user to the 2FA setup while this is true: the API refuses everything else then.
+            'two_factor_missing' => RequireConfirmedTwoFactor::isMissingFor($user),
             // Page the SPA opens on the first visit of a tab (Mijn profiel > Startpagina); '' = the overview.
             'start_page' => ProfileData::of($user)['start_page'],
             'role' => $role === null ? null : ['key' => $role->key, 'name' => $role->name, 'kind' => $role->kind],

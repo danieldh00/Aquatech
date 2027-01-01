@@ -119,6 +119,9 @@ final class WebOrder extends Model
     /** Shipping is always charged at the standard VAT rate. */
     public const int SHIPPING_VAT_RATE = 21;
 
+    /** How long the link without signing in works, from the day of the order. */
+    public const int GUEST_LINK_YEARS = 2;
+
     /** The columns every reader of an order needs; never SELECT *. */
     public const array COLUMNS = [
         'id', 'number', 'customer_id', 'customer_group', 'wholesale', 'status', 'payment_method', 'pay_status', 'name', 'email',
@@ -230,6 +233,17 @@ final class WebOrder extends Model
     public static function hashToken(string $token): string
     {
         return hash('sha256', $token);
+    }
+
+    /**
+     * Whether a token opens this order without signing in. The link in the mails of a guest stops after GUEST_LINK_YEARS: long
+     * enough for the delivery, a return and the usual warranty, but an old mail does not show an address for ever.
+     */
+    public function opensWithGuestToken(?string $token): bool
+    {
+        return $this->customer_id === null && $this->guest_token_hash !== null && $token !== null && $token !== ''
+            && $this->created_at !== null && $this->created_at->addYears(self::GUEST_LINK_YEARS)->isFuture()
+            && hash_equals($this->guest_token_hash, self::hashToken($token));
     }
 
     /**
