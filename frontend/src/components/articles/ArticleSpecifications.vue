@@ -304,9 +304,9 @@ async function findVariants(): Promise<void> {
   progress.value = ''
 }
 
-/** Goes to the missing variants in the list of sub-articles; its card may still be closed. */
-async function showVariants(): Promise<void> {
-  const row = document.getElementById('ontbrekende-varianten')
+/** Goes to the missing variants or the numbers in the list of sub-articles; its card may still be closed. */
+async function showSubItems(place: 'ontbrekende-varianten' | 'fabrikantcodes'): Promise<void> {
+  const row = document.getElementById(place)
   row?.closest('.ui-card')?.querySelector<HTMLElement>('.ui-card__toggle[aria-expanded="false"]')?.click()
   await nextTick()
   row?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -562,9 +562,21 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
           {{ variants.missing.length === 1 ? '1 variant uit de PDF staat' : `${String(variants.missing.length)} varianten uit de PDF staan` }} nog niet in het systeem. <button
             type="button"
             class="spec-read__link"
-            @click="showVariants"
+            @click="showSubItems('ontbrekende-varianten')"
           >
             Bekijk ze bij Subartikelen
+          </button>
+        </p>
+        <p
+          v-if="variants?.read_at !== undefined && variants.numbers.length > 0"
+          class="spec-read__variants"
+        >
+          De PDF noemt ook fabrikantcodes. <button
+            type="button"
+            class="spec-read__link"
+            @click="showSubItems('fabrikantcodes')"
+          >
+            Controleer ze bij Subartikelen
           </button>
         </p>
         <datalist

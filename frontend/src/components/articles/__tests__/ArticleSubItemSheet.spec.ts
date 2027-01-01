@@ -187,6 +187,36 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     expect(wrapper.emitted('numbered')).toEqual([[[ids.article, ids.packaging]]])
   })
 
+  it('proposes the numbers of a PDF that was read just now in the empty fields, and says when it has none', async () => {
+    const filled = { ...group(), sub_items: group().sub_items.map((row, index) => ({ ...row, manufacturer_code: index === 1 ? '555' : '' })) }
+    const requests = server(() => answer())
+    const read = (numbers: SeriesVariants['numbers'], readAt?: number): SeriesVariants => ({ ...noPdf, pdf: true, numbers, ...(readAt === undefined ? {} : { read_at: readAt }) })
+    const both = [{ number: '60141234', name: '4/9', article: ids.article }, { number: '60141235', name: '4/15', article: ids.packaging }]
+    // A reading that the server kept fills nothing in by itself.
+    const wrapper = await mountIt(read(both))
+    await wrapper.setProps({ group: filled })
+    expect(numbers(wrapper)).toEqual(['', '555'])
+    await wrapper.setProps({ variants: read(both, 1) })
+    expect(numbers(wrapper)).toEqual(['60141234', '555'])
+    expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Uit de PDF. Controleer de code.')
+    expect(wrapper.text()).not.toContain('Geen fabrikantcodes')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(requests.map(({ method }) => method)).not.toContain('PUT')
+    await button(wrapper, 'Annuleren')?.trigger('click')
+    expect(numbers(wrapper)).toEqual(['', '555'])
+
+    // Two numbers for one sub-article, or one that stands at another row already: left empty.
+    await wrapper.setProps({ variants: read([...both, { number: '60141299', name: '4/9', article: ids.article }], 2) })
+    expect(numbers(wrapper)).toEqual(['', '555'])
+    await wrapper.setProps({ variants: read([{ number: '0555', name: '4/9', article: ids.article }], 3) })
+    expect(numbers(wrapper)).toEqual(['', '555'])
+    // The AI put it at 4/9, but the PDF names another type.
+    await wrapper.setProps({ variants: read([{ number: '60141236', name: '4/20', article: ids.article }], 5) })
+    expect(numbers(wrapper)).toEqual(['', '555'])
+    await wrapper.setProps({ variants: read([], 4) })
+    expect(wrapper.text()).toContain('Geen fabrikantcodes in deze PDF gevonden.')
+  })
+
   it('does not take 14/15 for 4/15, by article or by name', async () => {
     const longer = { ...group(), sub_items: [sub(ids.article, 'S4.15', '4/15'), sub(ids.packaging, 'S14.15', '14/15')] }
     server(() => answer())

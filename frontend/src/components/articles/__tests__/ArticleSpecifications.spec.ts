@@ -280,7 +280,7 @@ describe('ArticleSpecifications', () => {
     const newId = '0193a1c2-7d4e-7f00-8a00-0000000a0009'
     const found = { missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '', title: '', value: '' }], unstocked: [], numbers: [], pdf: true, all_read: true }
     const { wrapper } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [], found)
-    expect(wrapper.emitted('update:variants')).toEqual([[found]])
+    expect(wrapper.emitted('update:variants')).toEqual([[{ ...found, read_at: expect.any(Number) as number }]])
     await wrapper.setProps({ variants: found })
     expect(wrapper.text()).toContain('1 variant uit de PDF staat nog niet in het systeem.')
     // Typed before, and kept when the row is added.

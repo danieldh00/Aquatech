@@ -236,11 +236,12 @@ const seriesVariantsSchema = z.object({
   /** The manufacturer numbers in the PDFs (Melding: TAK-0643). */
   numbers: z.array(pdfNumberSchema),
 })
-export type SeriesVariants = z.infer<typeof seriesVariantsSchema>
+/** `read_at` is there when the PDFs were read on this screen just now, and not for an earlier reading that the server kept. */
+export type SeriesVariants = z.infer<typeof seriesVariantsSchema> & { read_at?: number }
 
 /** The variants of the series in the PDFs of a main product that it does not have, and those that are not stocked (Melding: TAK-0639). One AI request. */
-export function readMissingVariants(groupId: string, client: ApiClient = api): Promise<SeriesVariants> {
-  return client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { method: 'POST', schema: seriesVariantsSchema })
+export async function readMissingVariants(groupId: string, client: ApiClient = api): Promise<SeriesVariants> {
+  return { ...await client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { method: 'POST', schema: seriesVariantsSchema }), read_at: Date.now() }
 }
 
 /** What the last reading of those PDFs says now, without an AI request; null when they were never read. */
