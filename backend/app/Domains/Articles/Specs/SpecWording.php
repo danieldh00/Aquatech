@@ -35,7 +35,7 @@ final class SpecWording
         return (string) preg_replace_callback_array([
             '/(?<!\pL)(?:'.self::STAINLESS.'[\s,-]*)?(\()?AISI[\s-]*'.self::GRADE.'(?(1)\))(?:[\s-]*'.self::STAINLESS.'(?!\pL))?/iu' => static fn (array $match): string => $grade($match[2]),
             '/(?<!\pL)'.self::STAINLESS.'[\s-]*'.self::GRADE.'/iu' => static fn (array $match): string => $grade($match[1]),
-            '/(?<![\pL\d.,])'.self::GRADE.'[\s-]+'.self::STAINLESS.'(?!\pL)/iu' => static fn (array $match): string => $grade($match[1]),
+            '/(?<![\pL\d.,])((?:20[1-5]|3[0-4]\d|4[0-4]\d)(?:Ti|L|F)?)[\s-]+'.self::STAINLESS.'(?!\pL)/iu' => static fn (array $match): string => $grade($match[1]),
             '/(?<!\pL)'.self::STAINLESS.'(?!\pL)/iu' => static fn (): string => 'RVS',
         ], $value);
     }
@@ -50,7 +50,8 @@ final class SpecWording
 
     /**
      * Gives the same fact the same spelling in all proposals of one text attribute: the first known spelling, otherwise the
-     * most used one. Equal words in the source are one fact too, also when the AI wrote them down in two ways.
+     * most used one. Equal words in the source are one fact too, also when the AI wrote them down in two ways, unless they
+     * name more than one value or the values have other numbers.
      *
      * @param  list<Proposal>  $proposals  of one attribute
      * @param  list<string>  $known  spellings in use, the most important one first
@@ -70,21 +71,62 @@ final class SpecWording
         }
         $proposals = array_map(static fn (array $proposal): array => $proposal['values'] === [] ? $proposal : [...$proposal, 'values' => [$spelling[self::key($proposal['values'][0])]]], $proposals);
 
-        // By the words of the source: a spelling in use goes first, then a value without doubt, then the most used one.
         $bySource = [];
         foreach ($proposals as $proposal) {
-            if ($proposal['values'] !== []) {
+            if ($proposal['values'] !== [] && ! self::hasAlternatives($proposal['text'])) {
                 $bySource[self::key($proposal['text'])][] = $proposal;
             }
         }
+        $chosen = [];
         foreach ($bySource as $words => $same) {
-            $used = array_count_values(array_map(static fn (array $proposal): string => $proposal['values'][0], $same));
-            usort($same, static fn (array $left, array $right): int => [isset($isKnown[self::key($right['values'][0])]), $right['doubt'] === '', $used[$right['values'][0]]]
-                <=> [isset($isKnown[self::key($left['values'][0])]), $left['doubt'] === '', $used[$left['values'][0]]]);
-            $bySource[$words] = $same[0]['values'];
+            $value = self::sameFact($same, $isKnown);
+            if ($value !== null) {
+                $chosen[$words] = $value;
+            }
         }
 
-        return array_map(static fn (array $proposal): array => $proposal['values'] === [] ? $proposal : [...$proposal, 'values' => $bySource[self::key($proposal['text'])]], $proposals);
+        return array_map(static function (array $proposal) use ($chosen): array {
+            $value = $proposal['values'] === [] || self::hasAlternatives($proposal['text']) ? null : $chosen[self::key($proposal['text'])] ?? null;
+            if ($value === null || $value === $proposal['values'][0]) {
+                return $proposal;
+            }
+
+            return [...$proposal, 'values' => [$value], 'doubt' => $proposal['doubt'] ?: 'Controleer de waarde: in de bron staat "'.$proposal['text'].'".'];
+        }, $proposals);
+    }
+
+    /** Whether the words of the source name more than one value ("AISI 304 / AISI 316"): then two articles may really differ. */
+    private static function hasAlternatives(string $text): bool
+    {
+        return preg_match('#[/|;]|(?<!\pL)(?:or|of|en|and)(?!\pL)#iu', $text) === 1;
+    }
+
+    /**
+     * The one value for proposals with the same words in the source: with its number ("RVS 304" before "RVS"), then a
+     * spelling in use, then one without doubt, then the most used. Null when the numbers differ: those are other facts.
+     *
+     * @param  non-empty-list<Proposal>  $same
+     * @param  array<string, string>  $known
+     */
+    private static function sameFact(array $same, array $known): ?string
+    {
+        $values = array_map(static fn (array $proposal): string => $proposal['values'][0] ?? '', $same);
+        if (count(array_unique(array_filter(array_map(self::numbers(...), $values), static fn (string $text): bool => $text !== ''))) > 1) {
+            return null;
+        }
+        $used = array_count_values($values);
+        $rank = [];
+        foreach ($same as $index => $proposal) {
+            $rank[$index] = [self::numbers($values[$index]) !== '', isset($known[self::key($values[$index])]), $proposal['doubt'] === '', $used[$values[$index]] ?? 0];
+        }
+        arsort($rank);
+
+        return $values[array_key_first($rank)];
+    }
+
+    private static function numbers(string $value): string
+    {
+        return preg_match_all('/\d+(?:[.,]\d+)*/', $value, $found) > 0 ? implode(' ', $found[0]) : '';
     }
 
     private static function grade(string $grade): string

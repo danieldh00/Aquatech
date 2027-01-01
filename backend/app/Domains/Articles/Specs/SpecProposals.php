@@ -47,8 +47,7 @@ final class SpecProposals
     {
         $files = array_column($files, null, 'key');
         $attributes = array_column($attributes, null, 'key');
-        /** @var array<string, list<Proposal>> $byCell */
-        $byCell = [];
+        $found = [];
         foreach (is_array($answer['values'] ?? null) ? $answer['values'] : [] as $row) {
             if (! is_array($row)) {
                 continue;
@@ -67,12 +66,19 @@ final class SpecProposals
                 }
                 $proposal = self::proposal($field, $attribute, $article, $file);
                 if ($proposal !== null) {
-                    $byCell[$article.'.'.$attribute['key']][] = [...$proposal, 'series' => $series && $file['article'] === ''];
+                    $found[] = [...$proposal, 'series' => $series && $file['article'] === ''];
                 }
             }
         }
 
-        return self::alike(array_map(self::best(...), array_values($byCell)), $attributes);
+        // Before the choice per field: what another source says about one article is no doubt at the others.
+        /** @var array<string, non-empty-list<Proposal>> $byCell */
+        $byCell = [];
+        foreach (self::alike($found, $attributes) as $proposal) {
+            $byCell[$proposal['article'].'.'.$proposal['attribute']][] = $proposal;
+        }
+
+        return array_map(self::best(...), array_values($byCell));
     }
 
     /**

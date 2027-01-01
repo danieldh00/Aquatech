@@ -15,6 +15,7 @@ use App\Domains\Articles\Specs\ArticleSpecReader;
 use App\Domains\Articles\Specs\ArticleSpecSearcher;
 use App\Domains\Articles\Specs\SpecUnit;
 use App\Domains\Articles\Specs\SpecValidator;
+use App\Domains\Articles\Specs\SpecWording;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\AiModels;
 use App\Domains\Settings\Settings;
@@ -558,6 +559,20 @@ final class ArticleSpecReadingTest extends TestCase
             // The source keeps its own words.
             $this->assertSame($text, $found['G.1.k5']['text']);
         }
+        // One cell of the source with more than one value: every variant keeps its own.
+        foreach ([['AISI 304 / AISI 316', 'AISI 304', 'AISI 316', 'RVS 304', 'RVS 316'], ['1" / 1 1/4"', '1"', '1 1/4"', '1"', '1 1/4"'], ['brass / bronze', 'brass', 'bronze', 'Messing', 'Brons'], ['15 m 30 m', '15 m', '30 m', '15 m', '30 m']] as [$text, $one, $two, $expectedOne, $expectedTwo]) {
+            $this->answer = [self::value('k5', $text, $one), self::value('k5', $text, $two, ['article' => 'a2'])];
+            $found = $this->read($group, [$first, $second]);
+            $this->assertSame([[$expectedOne], [$expectedTwo]], [$found['G.1.k5']['values'], $found['G.2.k5']['values']], $text);
+        }
+        // The grade is not lost when the AI leaves it out at one variant; what our code changed is to be checked.
+        $this->answer = [self::value('k5', 'AISI 304', 'RVS'), self::value('k5', 'AISI 304', 'RVS 304', ['article' => 'a2'])];
+        $found = $this->read($group, [$first, $second]);
+        $this->assertSame([['RVS 304'], ['RVS 304']], [$found['G.1.k5']['values'], $found['G.2.k5']['values']]);
+        $this->assertNotSame('', $found['G.1.k5']['doubt']);
+        // A size or a count is no grade.
+        $this->assertSame(['slang 200 RVS', 'Set van 250 RVS klemmen', 'RVS 316L'], array_map(SpecWording::dutch(...), ['slang 200 inox', 'Set van 250 rvs klemmen', '316L stainless steel']));
+
         // What really differs stays different.
         $this->answer = [self::value('k5', 'AISI 304', 'RVS 304'), self::value('k5', 'AISI 316L', 'RVS 316L', ['article' => 'a2'])];
         $found = $this->read($group, [$first, $second]);
@@ -600,6 +615,13 @@ final class ArticleSpecReadingTest extends TestCase
         $found = $this->read($group, [$first, $second]);
 
         $this->assertSame(['Betreft de pompas.', 'Betreft de pompas.'], [$found['G.1.k5']['doubt'], $found['G.2.k5']['doubt']]);
+
+        // What a photo of one variant says is no doubt at the other one.
+        $this->addPhoto($first);
+        $this->answer = [self::value('k5', 'AISI 304', 'RVS 304'), self::value('k5', 'AISI 304', 'RVS 304', ['article' => 'a2']), self::value('k5', 'AISI 316', 'RVS 316', ['source' => 'b2'])];
+        $found = $this->read($group, [$first, $second]);
+        $this->assertStringContainsString('AISI 316', is_string($found['G.1.k5']['doubt']) ? $found['G.1.k5']['doubt'] : '');
+        $this->assertSame('', $found['G.2.k5']['doubt']);
     }
 
     /** Melding: TAK-0641. */
