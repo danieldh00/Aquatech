@@ -20,8 +20,8 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * The confirmation mail of a webshop order (ADR 0048): on account at placing, online once it is paid, a prepaid sales
- * order at entering (with how to pay) and once more when its payment came in, with the text of
+ * The confirmation mail of a webshop order (ADR 0048): on account at placing, online once it is paid, an order that is
+ * paid up front by bank at entering (with how to pay) and once more when its payment came in, with the text of
  * the old shop (OrderConfirmationText), plus the notice of the new order to the company address. Through the queue
  * (ADR 0019), after the commit. Without mail settings nothing is queued (it would only fail in the queue).
  *
@@ -87,7 +87,7 @@ final class OrderConfirmations
         $paid = $order->pay_status === WebOrder::PAY_PAID;
         $reason = match (true) {
             $order->status === WebOrder::CANCELLED => 'confirmation_cancelled',
-            ! $paid && $order->source === WebOrder::SOURCE_SHOP && $order->payment_method === WebOrder::ONLINE => 'confirmation_unpaid',
+            ! $paid && $order->payment_method === WebOrder::ONLINE && ! $order->isPrepaidSale() => 'confirmation_unpaid',
             trim($order->email) === '' => 'confirmation_no_email',
             $this->mail->source() === 'none' => 'confirmation_no_mail',
             default => null,

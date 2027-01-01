@@ -42,6 +42,6 @@ final class ShowShopOrderController
         }
         $prepayment = $found->isPrepaidSale() ? app(PrepaymentInstructions::class)->of($found) : null;
 
-        return new JsonResponse(['order' => [...OrderData::full($found, $found->lines), 'fulfilment' => $backorders->forOrder($found), 'deliveries' => app(OrderDeliveries::class)->of($found), 'edit' => $edit, ...($prepayment === null ? [] : ['prepayment' => $prepayment])]]);
+        return new JsonResponse(['order' => [...OrderData::full($found, $found->lines), 'fulfilment' => $backorders->forOrder($found), 'deliveries' => app(OrderDeliveries::class)->of($found), 'edit' => $edit, ...($prepayment === null ? [] : ['prepayment' => [...$prepayment, 'qr' => app(PrepaymentInstructions::class)->qr($found)]])]]);
     }
 }

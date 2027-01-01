@@ -85,6 +85,7 @@ const returnDetailSchema = z.object({
     email: sensitiveText(),
     payment_method: z.enum(['online', 'rekening']),
     pay_status: z.nullable(z.enum(['open', 'betaald', 'mislukt', 'verlopen'])),
+    bank_transfer: z.optional(z.boolean()),
     total_incl_cents: sensitiveNumber(),
   }),
   refundable_cents: sensitiveNumber(),

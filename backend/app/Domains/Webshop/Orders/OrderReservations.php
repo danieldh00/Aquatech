@@ -78,7 +78,7 @@ final class OrderReservations
     public function holdForPayment(WebOrder $order): void
     {
         DB::transaction(function () use ($order): void {
-            $current = WebOrder::query()->whereKey($order->id)->lockForUpdate()->first(['id', 'status', 'created_at', 'reservation_released_at', 'pay_status', 'payment_method', 'source', 'stock_hold_until']);
+            $current = WebOrder::query()->whereKey($order->id)->lockForUpdate()->first(['id', 'status', 'created_at', 'reservation_released_at', 'pay_status', 'payment_method', 'source', 'bank_transfer', 'stock_hold_until']);
             if ($current === null || $current->status !== WebOrder::NEW) {
                 return;
             }

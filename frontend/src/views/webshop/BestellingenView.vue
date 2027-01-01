@@ -275,7 +275,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
     </UiButton>
   </div>
   <p class="wo-note">
-    Bestellingen uit de eigen webshop (startpagina /). Een nieuwe bestelling reserveert de voorraad; <i>Verzonden</i> boekt de artikelen af, <i>Annuleren</i> geeft de reservering vrij. Betalen gaat op rekening of online via Mollie; een online bestelling kan pas verzonden worden als hij betaald is.
+    Bestellingen uit de eigen webshop (startpagina /). Een nieuwe bestelling reserveert de voorraad; <i>Verzonden</i> boekt de artikelen af, <i>Annuleren</i> geeft de reservering vrij. Betalen gaat op rekening, online via Mollie of vooraf per bank; een bestelling die online of vooraf betaald wordt, kan pas gepickt worden als hij betaald is.
   </p>
   <ul
     v-if="drafts.length > 0"

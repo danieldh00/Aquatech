@@ -1061,6 +1061,9 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .order-card { padding: 16px 20px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; min-width: 0; }
 .order-card h2 { margin: 0 0 8px; font-size: 1.05rem; color: var(--at-shop-navy); }
 .order-card > :last-child { margin-bottom: 0; }
+.pay-qr { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.pay-qr svg { flex: none; width: 168px; height: 168px; background: #fff; fill: #000; stroke: none; }
+.pay-qr span { flex: 1 1 140px; }
 .order-side { display: grid; gap: 16px; min-width: 0; }
 /* The table "Levering" has five columns in the narrow card on the right: small cells, headings that wrap, and it scrolls inside the card when that is not enough. */
 @media (min-width: 900px) {
