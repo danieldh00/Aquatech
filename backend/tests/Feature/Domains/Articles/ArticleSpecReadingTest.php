@@ -27,6 +27,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -768,10 +769,15 @@ final class ArticleSpecReadingTest extends TestCase
         ], 'problem' => '']);
         $this->assertSame(['STAINLESS STEEL AISI 304'], ArticleSpecValue::query()->sole()->values, 'Nothing is stored.');
 
+        // A failure of the AI service is in the audit log, a switch that is off is not.
+        $this->translator(static fn (): array => throw new OrderDocumentFailed('auth', 'De API-sleutel wordt geweigerd.'));
+        $ask(['Oil filled'])->assertOk()->assertExactJson(['changes' => [], 'problem' => 'De API-sleutel wordt geweigerd.']);
+        $this->assertDatabaseHas('audit_log', ['event' => 'articles.specs_dutch_failed']);
         app(Settings::class)->set('aiEnabled', false);
         // What needs no AI is not lost, and the reason comes along.
         $ask(['Oil filled', 'STAINLESS STEEL 304'])->assertOk()->assertJsonPath('changes', [['attribute' => $material, 'text' => 'STAINLESS STEEL 304', 'dutch' => 'RVS 304']])
             ->assertJsonPath('problem', 'Vertalen met AI staat uit (Beheer > Koppelingen > AI-sleutel).');
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'articles.specs_dutch_failed')->count());
         $ask([])->assertUnprocessable();
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
         $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);

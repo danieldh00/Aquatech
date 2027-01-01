@@ -4,6 +4,9 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Specs\ArticleSpecReading;
+use App\Domains\Audit\AuditLog;
+use App\Domains\Purchasing\Http\ReadOrderDocumentController;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -12,8 +15,16 @@ use Illuminate\Http\JsonResponse;
  */
 final class DutchSpecsController
 {
-    public function __invoke(DutchSpecsRequest $request, Article $article, ArticleSpecReading $reading): JsonResponse
+    public function __invoke(DutchSpecsRequest $request, Article $article, ArticleSpecReading $reading, AuditLog $audit): JsonResponse
     {
-        return new JsonResponse($reading->dutch($article, $request->texts()), 200, ['Cache-Control' => 'no-store']);
+        /** @var User $user */
+        $user = $request->user();
+        ['changes' => $changes, 'error' => $error] = $reading->dutch($article, $request->texts());
+        if ($error !== null) {
+            // Only for the audit log: what needs no AI is still an answer.
+            ReadOrderDocumentController::failed($error, $audit, $user, 'articles.specs_dutch_failed');
+        }
+
+        return new JsonResponse(['changes' => $changes, 'problem' => $error?->getMessage() ?? ''], 200, ['Cache-Control' => 'no-store']);
     }
 }
