@@ -23,7 +23,7 @@ final class ManufacturerNumber
     }
 
     /**
-     * The same comparison in PostgreSQL; the unique index of migration 0699 uses this expression.
+     * The same comparison in PostgreSQL; the unique index of migration 0700 uses this expression.
      *
      * @param  literal-string  $column
      * @return literal-string

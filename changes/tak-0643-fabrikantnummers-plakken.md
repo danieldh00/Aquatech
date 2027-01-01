@@ -8,4 +8,4 @@ bump: minor
 - [artikelen.bewerken] Een nummer dat al bestaat, wordt nooit een tweede artikel. Een los artikel wordt gekoppeld; staat het nummer ergens anders, dan zie je waar.
 
 ## Changelog
-- Melding: TAK-0643. Nieuwe kolom `articles.manufacturer_code` (migratie 0699, uniek per bedrijf zonder spaties en voorloopnullen), los van het artikelnummer van de leverancier. `POST /api/articles/{id}/sub-items/check` beoordeelt de rijen, `PUT /api/articles/{id}/sub-items` bewaart ze allemaal of geen.
+- Melding: TAK-0643. Nieuwe kolom `articles.manufacturer_code` (migratie 0700, uniek per bedrijf zonder spaties en voorloopnullen), los van het artikelnummer van de leverancier. `POST /api/articles/{id}/sub-items/check` beoordeelt de rijen, `PUT /api/articles/{id}/sub-items` bewaart ze allemaal of geen.
