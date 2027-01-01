@@ -79,8 +79,8 @@ jobs:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.backend == 'true'
     runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    # Normally 17 to 24 minutes; a slow runner takes about twice as long (Melding: TAK-0439).
-    timeout-minutes: 50
+    # Normally 12 to 16 minutes; a slow runner takes about twice as long (Melding: TAK-0439).
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
