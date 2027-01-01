@@ -47,7 +47,9 @@ case "$url" in
 esac
 SH
 chmod +x "$WORK"/bin/*; export PATH="$WORK/bin:$PATH"
-printf 'tunnel%.0s' $(seq 1 12) >"$WORK/token"; echo een-hoofdsleutel-van-minstens-tweeendertig-tekens >"$WORK/key"
+# Made-up tunnel tokens: base64 of {"a":account,"t":tunnel,"s":secret}.
+tunnel_token() { printf '{"a":"0123456789abcdef0123456789abcdef","t":"%s","s":"%s"}' "$1" "$(printf 'geen-echt-geheim' | base64)" | base64 -w0; }
+tunnel_token 00000000-0000-4000-8000-000000000001 >"$WORK/token"; echo een-hoofdsleutel-van-minstens-tweeendertig-tekens >"$WORK/key"
 export TUNNEL_TOKEN_FILE="$WORK/token" MASTER_KEY_FILE="$WORK/key"
 
 run() { : >"$FAKE_STATE/calls"; : >"$FAKE_STATE/urls"; env -u STACK -u TASKS_REF -u YES "${VARS[@]}" bash "$REPO_SRC/deploy/vps/servertaken.sh" "$@" </dev/null >"$WORK/out" 2>&1; }
@@ -112,6 +114,26 @@ grep -q '004-stack-starten' "$LEDGER" && fail "the failed task is not recorded"
 grep -q "^0001 hub-test $SHA$" "$FAKE_STATE/calls" || fail "0001 at the commit"
 grep -q '^INGRESS=cloudflared$' "$STACK_DIR/.env" && grep -q '^APP_DOMAIN=hub.example.test$' "$STACK_DIR/.env" || fail "stand-alone stack settings"
 pass "a new server: tasks run in order, a failure stops the run and stays open"
+
+# The token of a stack that never started (Melding: TAK-0662): at a terminal (`script`), one line of input per question.
+typed() { : >"$FAKE_STATE/calls"; env -u STACK -u TASKS_REF -u YES -u TUNNEL_TOKEN_FILE script -qec "bash '$REPO_SRC/deploy/vps/servertaken.sh' ${2:-}" /dev/null < <(while IFS= read -r line; do sleep 1; printf '%s\n' "$line"; done <<<"$1"; sleep 2) >"$WORK/out" 2>&1; }
+stored() { cat "$STACK_DIR/secrets/tunnel_token"; }
+other="$(tunnel_token 00000000-0000-4000-8000-000000000002)"; wrong="$(printf 'tunnel%.0s' $(seq 1 12))"
+json="$(printf '{"iets":"anders","en":"dit is geen token van een tunnel maar wel base64 van JSON"}' | base64 -w0)"
+typed "$(printf 'ja\n%s\n%s\nsudo cloudflared service install %s' "$wrong" "$json" "$other")" || true
+[ "$(grep -c 'dat is geen tunnel-token' "$WORK/out")" = 2 ] && [ "$(stored)" = "$other" ] || fail "a wrong paste is asked again, the install command is fine"
+grep -qF -e "$wrong" -e "$json" -e "$other" "$WORK/out" && fail "a pasted text was shown"
+typed "$(printf 'ja\n\nx')" || true
+grep -q 'blijft zoals het was' "$WORK/out" && [ "$(stored)" = "$other" ] && grep -q '^0002' "$FAKE_STATE/calls" || fail "Enter keeps the token"
+chmod u+w "$STACK_DIR/secrets/tunnel_token"; printf '%s' "$wrong" >"$STACK_DIR/secrets/tunnel_token"
+typed "$(printf 'ja\n\n%s' "$(cat "$WORK/token")")" || true
+grep -q 'het opgeslagen tunnel-token klopt niet' "$WORK/out" && [ "$(stored)" = "$(cat "$WORK/token")" ] || fail "a wrong token from before is replaced, Enter does not keep it"
+printf '%s' "$wrong" >"$WORK/wrong"; chmod u+w "$STACK_DIR/secrets/tunnel_token"; printf '%s' "$wrong" >"$STACK_DIR/secrets/tunnel_token"; VARS=("TUNNEL_TOKEN_FILE=$WORK/wrong")
+if run --yes; then fail "a wrong token in the file"; fi
+grep -q 'geen geldig tunnel-token; niets opgeslagen' "$WORK/out" && ! grep -q '^0002' "$FAKE_STATE/calls" || fail "a wrong token never reaches the start"
+VARS=(); if run --yes; then fail "0002 still fails"; fi
+[ "$(stored)" = "$(cat "$WORK/token")" ] || fail "the token of the file"
+pass "a wrong tunnel token is asked again, also by a next run as long as the stack never started; nothing pasted is shown"
 
 rm "$FAKE_STATE/fail"; VARS=()
 run --yes || fail "second run"

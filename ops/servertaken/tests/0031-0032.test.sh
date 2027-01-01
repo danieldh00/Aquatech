@@ -86,6 +86,21 @@ printf '/ aaa\n/contact xxx\n' >"$FAKE_STATE/new"; if take hub-prod --vergelijke
 called inlezen && fail "comparing changes nothing"
 pass "a page that differs or is missing stops the switch"
 
+# The real comparison of one page, with a `docker exec` that runs here and a `wget` that reads the file `page`.
+mkdir "$WORK/page"
+printf '#!/usr/bin/env bash\nexec "${@:3}"\n' >"$WORK/page/docker"
+printf '#!/usr/bin/env bash\ncase "${@: -1}" in */sitemap.xml) echo "<loc>https://x.nl/a</loc><loc>https://x.nl/login</loc>" ;; *) cat "$FAKE_STATE/page" ;; esac\n' >"$WORK/page/wget"
+chmod +x "$WORK/page/"*
+sums() { printf '<title data-x>T</title><h2 class="y">K</h2>%s<p>z</p>' "$1" >"$FAKE_STATE/page"; (PATH="$WORK/page:$PATH"; log() { :; }; source "$HERE/../website-lib.sh"; page_sums web x.nl); }
+base="$(sums '<img style="font-family: '"'Segoe UI'"', sans-serif;" src="/old/folder/foto.webp" alt="Een pomp" width="3">')"
+[[ "$base" =~ ^/a\ [0-9a-f]{16}$ ]] || fail "one line per page, without /login: $base"
+[ "$(sums '<img src="/new/foto.webp" alt="Een pomp" width="3" style="x">')" = "$base" ] || fail "the order of attributes and the folder do not count"
+for other in '<img src="/new/andere.webp" alt="Een pomp">' '<img src="/new/foto.webp" alt="Iets anders">' '<img src="/new/foto.webp">' ''; do
+  [ "$(sums "$other")" != "$base" ] || fail "not seen: $other"
+done
+[ "$(sums '<img src="/a/foto.webp">')" = "$(sums '<img src="/a/foto.webp" alt="">')" ] || fail "no alt text is the same as an empty one"
+pass "compares the file name and the alt text of an image, whatever the order of its attributes"
+
 reset
 if take hub-test --aanvragen; then fail "real requests on a test stand"; fi
 if take hub-prod --alles; then fail "unknown option"; fi

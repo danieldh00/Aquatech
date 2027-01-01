@@ -48,6 +48,8 @@ hostname pointing at `http://hub-web:8080` (each stack has its own Docker networ
 
 1. `sudo aquatech-servertaken productie`. It asks for a yes, the address (`https://<host>`), the token of the new tunnel, the master key
    from the vault (the same one) and, at the end, the e-mail address and password of the first account. Stopped halfway? Run it again.
+   The token may be pasted with the whole install command of Cloudflare around it. Something else is refused and asked again, and as
+   long as the stack never started a next run asks for it again (Enter keeps the stored one), because a token of another tunnel looks right.
 2. Sign in on `https://<host>/app/`, set up two-step verification, then in Beheer: Koppelingen (mail, Microsoft), Gebruikers (invite), and
    Systeem > Back-ups (Google Drive). Put the new `app_key` in the vault: `sudo cat /opt/aquatech-hub/hub-prod/secrets/app_key`.
 3. `sudo aquatech-servertaken controle` looks at both stacks. The test stand keeps its red lines for the test address and the way out.
