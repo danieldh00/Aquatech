@@ -18,6 +18,7 @@ require_cmd docker sha256sum
 [ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt; draai eerst 0001"
 [ "$(env_get DB_MODE "$STACK_DIR/.env")" = eigen ] || die "alleen voor een losse server met een eigen database (DB_MODE=eigen)"
 source "$(dirname "$0")/back-up-lib.sh"
+source "$(dirname "$0")/switch-lib.sh"
 
 MIN_DISK_GB="${MIN_DISK_GB:-12}"            # updates stop under 8 GB; the same margin as Bewaking
 MIN_MEMORY_MB="${MIN_MEMORY_MB:-400}"
@@ -57,10 +58,18 @@ if [ "$(setting TESTDATA)" = aan ]; then red "testdata: staat aan; zet TESTDATA=
 # ---------- what runs ----------
 expected="db app queue scheduler ssr web"
 if [ "$(setting INGRESS)" = cloudflared ]; then expected+=" tunnel"; else red "tunnel: deze stack heeft geen eigen tunnel (INGRESS in .env)"; fi
-broken=""
+[ ! -f "$EDGE_DIR/slot" ] || expected+=" hub-edge"
+broken=""; live="$(live_slot)"
+# Found by service, not by name: an update starts new containers next to the old ones, so their number changes. Of app, ssr
+# and web only the set that serves the visitors counts.
 for service in $expected; do
-  state="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$STACK-$service-1" 2>/dev/null || true)"
-  [ "$state" = "running healthy" ] || broken+=" $service"
+  works=false
+  for id in $(containers "$service"); do
+    if [[ "$service" =~ ^(app|ssr|web)$ ]] && [ "$(slot_of "$id")" != "$live" ]; then continue; fi
+    state="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$id" 2>/dev/null || true)"
+    [ "$state" != "running healthy" ] || works=true
+  done
+  [ "$works" = true ] || broken+=" $service"
 done
 if [ -z "$broken" ]; then green "onderdelen: draaien allemaal gezond ($expected)"; else red "onderdelen: niet gezond:$broken"; fi
 case "$(json_value "$STATUS_DIR/status.json" opsBehind)" in

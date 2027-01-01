@@ -71,16 +71,55 @@ jobs:
             if [ "$waarde" = true ] && [ "$EVENT" = push ] && bash .github/scripts/al-getest.sh "$4" "$3"; then waarde=false; fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
-          deel backend backend '^backend/' backend
+          # Backend tests also use these files outside backend/, so a change to one of them runs the tests too.
+          buiten='^ops/docker/web/nginx\.conf$|^deploy/vps/servertaken\.sh$|^frontend/src/(planner/kern/|website/pages/|api/__tests__/contracts/|(api/parcels|views/website/builder/site-blocks|page-builder/blocks)\.ts$)'
+          deel backend backend "^backend/|$buiten" backend
           deel frontend frontend '^frontend/' frontend
 
-  # Pint, PHPStan/Larastan en de tests tegen PostgreSQL met dekking (minimaal 80%).
-  backend:
+  # Pint and PHPStan/Larastan, next to the tests: together about 3 minutes.
+  backend-stijl:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.backend == 'true'
     runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    # Normally 12 to 16 minutes; a slow runner takes about twice as long (Melding: TAK-0439).
-    timeout-minutes: 30
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2 # the audit compares the lock file with the base
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: pdo_pgsql, intl, mbstring
+          coverage: none
+      - name: Afhankelijkheden
+        run: composer install --no-interaction --no-progress --prefer-dist
+      # A security advisory that this change adds to the locked packages fails the build. One that was there already does not:
+      # it must not block unrelated work, nor an update that solves another advisory. pakketten.yml looks every day and opens the update PR (Melding: TAK-0547).
+      - name: Composer audit (alleen bij een gewijzigde composer.lock)
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- composer.lock; then echo "composer.lock is niet gewijzigd."; exit 0; fi
+          ../.github/scripts/pakketten.sh --nieuw HEAD^1 .
+      - name: Pint (codestijl)
+        run: vendor/bin/pint --test --parallel
+      - name: PHPStan / Larastan
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+  # The tests against PostgreSQL in parts side by side, each with its own database (Melding: TAK-0658). Which file goes into which part:
+  # .github/scripts/backend-test-parts.php. Another number of parts only needs another list here.
+  backend-tests:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.backend == 'true'
+    strategy:
+      fail-fast: false # one run shows every failure
+      matrix:
+        deel: [1, 2, 3, 4]
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
+    # About 5 minutes of tests per part plus the start (one job with everything took 22 to 30 minutes, measured 2027-01-01).
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -97,7 +136,6 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 2 # the audit compares the lock file with the base
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -110,18 +148,59 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Afhankelijkheden
         run: composer install --no-interaction --no-progress --prefer-dist
-      # A security advisory that this change adds to the locked packages fails the build. One that was there already does not:
-      # it must not block unrelated work, nor an update that solves another advisory. pakketten.yml looks every day and opens the update PR (Melding: TAK-0547).
-      - name: Composer audit (alleen bij een gewijzigde composer.lock)
+      - name: Tests van dit deel (PostgreSQL, met dekking)
+        env:
+          DEEL: ${{ matrix.deel }}
+          DELEN: ${{ strategy.job-total }}
         run: |
-          if git diff --quiet HEAD^1 HEAD -- composer.lock; then echo "composer.lock is niet gewijzigd."; exit 0; fi
-          ../.github/scripts/pakketten.sh --nieuw HEAD^1 .
-      - name: Pint (codestijl)
-        run: vendor/bin/pint --test --parallel
-      - name: PHPStan / Larastan
-        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
-      - name: Tests met dekking (PostgreSQL, minimaal 80%)
-        run: php artisan test --coverage --min=80
+          php ../.github/scripts/backend-test-parts.php "$DEEL" "$DELEN" > "$RUNNER_TEMP/tests.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/tests.txt") testbestanden"
+          touch .env # without this file every test gets a warning
+          php artisan test --test-files-file="$RUNNER_TEMP/tests.txt" --coverage-php="$RUNNER_TEMP/$DEEL.cov"
+      - name: Dekking bewaren voor de optelling
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: backend-dekking-${{ matrix.deel }}
+          path: ${{ runner.temp }}/${{ matrix.deel }}.cov
+          if-no-files-found: error
+          retention-days: 7 # "Re-run failed jobs" still finds the parts that had passed
+          overwrite: true # a second attempt of this part
+
+  # The outcome of the whole backend, under the name that al-getest.sh looks up: every part green and together at least 80% coverage.
+  backend:
+    needs: [wijzigingen, backend-stijl, backend-tests]
+    if: always() && needs.wijzigingen.outputs.backend == 'true'
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Stijl en alle testdelen geslaagd?
+        working-directory: .
+        env:
+          STIJL: ${{ needs.backend-stijl.result }}
+          TESTS: ${{ needs.backend-tests.result }}
+        run: |
+          echo "stijl: $STIJL, tests: $TESTS"
+          [ "$STIJL" = success ] && [ "$TESTS" = success ]
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: pdo_pgsql, intl, mbstring
+          coverage: none
+      - name: Afhankelijkheden
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: backend-dekking-*
+          path: ${{ runner.temp }}/dekking
+          merge-multiple: true
+      - name: Dekking van alle delen samen (minimaal 80%)
+        run: php ../.github/scripts/backend-coverage.php "$RUNNER_TEMP/dekking" 80
 
   # ESLint, vue-tsc, Vitest met dekking (drempels van 80% in vitest.config.ts), de build en de bundelgrens.
   frontend:
@@ -166,7 +245,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [wijzigingen, backend, frontend]
+    needs: [wijzigingen, backend-stijl, backend-tests, backend, frontend]
     runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-slim"') }}
     timeout-minutes: 5
     steps:

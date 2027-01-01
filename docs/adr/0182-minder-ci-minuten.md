@@ -19,6 +19,12 @@ push, and the smoke tests waited up to 50 minutes for the roll-out on a normal r
 4. **No waiting on a paid runner.** `release.yml` no longer sleeps: a release is one pull request (ADR 0169), so there is nothing to collect. Its safety net runs
    every three hours instead of every half hour. The smoke tests wait in four rounds on `ubuntu-slim`.
 
+5. **The backend tests run in four parts** (added 2027-01-01, Melding: TAK-0658). One job took 22 to 30 minutes and was cancelled once at its limit. Now
+   `backend-stijl` (Pint, PHPStan) and four jobs `backend-tests` run side by side, each part with its own PostgreSQL. `backend-test-parts.php` divides the
+   files by size, so there is no list of times to keep. The job `backend` keeps its name for `al-getest.sh`: it needs every part, adds the coverage
+   together (`backend-coverage.php`) and keeps the minimum of 80% on the total. Chosen over several processes in one job: a runner has
+   four cores and one PostgreSQL to share, and that needs an extra package. The price is about four extra job starts of under a minute each.
+
 The names of the required checks do not change, and a pull request runs what it ran before.
 
 ## Consequences
