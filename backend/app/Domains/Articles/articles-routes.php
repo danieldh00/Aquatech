@@ -92,6 +92,7 @@ use App\Domains\Articles\Specifications\Http\DeleteSpecAttributeController;
 use App\Domains\Articles\Specifications\Http\ExportSpecsController;
 use App\Domains\Articles\Specifications\Http\ImportSpecsController;
 use App\Domains\Articles\Specifications\Http\ListSpecAttributesController;
+use App\Domains\Articles\Specifications\Http\MergeSpecRangeController;
 use App\Domains\Articles\Specifications\Http\ShowArticleSpecsController;
 use App\Domains\Articles\Specifications\Http\ShowCategorySpecsController;
 use App\Domains\Articles\Specifications\Http\StoreSpecAttributeController;
@@ -209,6 +210,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix(
     Route::post('/categories/merge', MergeCategoriesController::class)->middleware('throttle:10,1,articles-merge-categories')->middleware('right:artikelen.volledig')->name('articles.categories.merge');
     // Beheer > Specificaties (TAK-0160): the attributes and which categories have them.
     Route::post('/spec-attributes', StoreSpecAttributeController::class)->middleware('right:artikelen.volledig')->name('articles.spec-attributes.store');
+    Route::post('/spec-attributes/merge-range', MergeSpecRangeController::class)->middleware('right:artikelen.volledig')->name('articles.spec-attributes.merge-range');
     Route::put('/spec-attributes/{specAttribute}', UpdateSpecAttributeController::class)->whereUuid('specAttribute')->middleware('right:artikelen.volledig')->name('articles.spec-attributes.update');
     Route::delete('/spec-attributes/{specAttribute}', DeleteSpecAttributeController::class)->whereUuid('specAttribute')->middleware('right:artikelen.volledig')->name('articles.spec-attributes.destroy');
     Route::put('/categories/{category}/specs', UpdateCategorySpecsController::class)->whereUuid('category')->middleware('right:artikelen.volledig')->name('articles.categories.specs.update');

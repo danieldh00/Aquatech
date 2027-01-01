@@ -249,6 +249,30 @@ final class ArticleSpecReadingTest extends TestCase
         $this->assertSame([['4.57'], 'Controleer de eenheid: in de bron staat "15 voet".'], [$found['P.1.k3']['values'], $found['P.1.k3']['doubt']]);
     }
 
+    public function test_a_range_gets_both_numbers_at_once_in_its_own_unit(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $this->addPdf($article);
+        $this->attributes['k1']->update(['name' => 'Min - max debiet', 'type' => SpecAttribute::RANGE]);
+        foreach ([
+            // text, unit, amount, amount_to, values, doubt
+            ['1,8 - 5,4 m3/h', 'm3/h', '1.8', '5.4', ['1800', '5400'], ''],
+            ['30 - 90 l/min', 'l/min', '30', '90', ['1800', '5400'], ''],
+            ['5,4 m3/h', 'm3/h', '5.4', '', ['5400'], ''],
+            ['1800 - 5400 l/h', 'l/h', '1800', '54000', ['1800', '54000'], 'Controleer het getal: in de bron staat "1800 - 5400 l/h".'],
+            ['5400 - 1800 l/h', 'l/h', '5400', '1800', ['1800', '5400'], 'Controleer het bereik: in de bron staat "5400 - 1800 l/h".'],
+        ] as [$text, $unit, $amount, $amountTo, $values, $doubt]) {
+            $this->answer = [self::value('k1', $text, '', ['amount' => $amount, 'amount_to' => $amountTo, 'unit' => $unit])];
+            $found = $this->read($article, [$article])['P.1.k1'];
+            $this->assertSame([$values, $doubt], [$found['values'], $found['doubt']], $text);
+        }
+        $this->assertSame(SpecAttribute::RANGE, $this->asked['attributes'][0]['type'] ?? null);
+        // Without a readable second number there is no proposal: half a range would look complete.
+        $this->answer = [self::value('k1', '1800 - ? l/h', '', ['amount' => '1800', 'amount_to' => 'onbekend', 'unit' => 'l/h'])];
+        $this->assertSame([], $this->read($article, [$article]));
+    }
+
     public function test_a_number_that_is_ten_or_a_thousand_times_off_is_a_doubt(): void
     {
         $this->actingAs(User::factory()->staff()->create());
@@ -677,6 +701,9 @@ final class ArticleSpecReadingTest extends TestCase
             $body = (string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $this->assertStringContainsString(substr((string) json_encode(AnthropicArticleSpecReader::WORDING, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1), $body);
             $this->assertStringContainsString('bestaande_waarden', $body);
+            // Both numbers of a range (Melding: TAK-0640).
+            $this->assertStringContainsString('amount_to', $body);
+            $this->assertStringContainsString('soort \\"bereik\\"', $body);
             $this->assertStringContainsString('RVS 304', $body);
         }
     }

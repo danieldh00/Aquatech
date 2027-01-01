@@ -33,6 +33,17 @@ describe('category page with specification filters', () => {
     expect(html).toContain('<span id="filters"></span>')
   })
 
+  it('asks what the customer needs for a range (TAK-0640)', async () => {
+    const model = browseModel({ 'f-diameter-van': '21' })
+    if (!model.specFilters) throw new Error('the golden has no filters')
+    model.specFilters.groups = [{ key: 'debiet', name: 'Min - max debiet', unit: 'liter per uur', kind: 'contains', fieldName: 'f-debiet', value: '3000', min: '500', max: '9.000' }]
+    model.specFilters.params = [{ name: 'f-debiet', value: '3000' }]
+    document.body.innerHTML = await renderToString(createSSRApp(BrowsePage, { model }))
+    const field = document.querySelector<HTMLInputElement>('.spec-filter input')
+    expect([field?.name, field?.value, field?.placeholder, field?.closest('label')?.textContent.trim()]).toEqual(['f-debiet', '3000', '500 tot 9.000', 'Nodig'])
+    expect(document.querySelectorAll('.filter-form [name="f-debiet"]')).toHaveLength(1)
+  })
+
   it('sends the price and every specification in one form with one button (TAK-0546)', async () => {
     const model = browseModel({ 'f-kleur': 'Bruin', 'f-diameter-tot': '20' })
     if (!model.specFilters) throw new Error('the golden has no filters')

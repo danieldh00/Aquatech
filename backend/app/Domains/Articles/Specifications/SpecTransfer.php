@@ -122,8 +122,11 @@ final class SpecTransfer
             }
         }
 
+        // As text, so that Excel does not make a date of a typed 5-10.
+        $texts = array_map(static fn (int $position): int => $position + 3, array_keys(array_filter($attributes, static fn (array $attribute): bool => $attribute['type'] === SpecAttribute::RANGE)));
+
         return $this->writer->build([
-            ['name' => 'Specificaties', 'header' => [self::CODE, self::NAME, self::SUPPLIER_CODE, ...array_map(self::heading(...), $attributes)], 'rows' => $rows, 'lists' => $lists],
+            ['name' => 'Specificaties', 'header' => [self::CODE, self::NAME, self::SUPPLIER_CODE, ...array_map(self::heading(...), $attributes)], 'rows' => $rows, 'lists' => $lists, 'texts' => $texts],
             ['name' => 'Keuzes', 'header' => array_map(self::heading(...), $choiceColumns), 'rows' => $choiceRows],
         ]);
     }
@@ -208,7 +211,13 @@ final class SpecTransfer
 
                     continue;
                 }
-                if ($attribute['type'] === SpecAttribute::NUMBER && in_array($index, $table['numbers'][$row['line']] ?? [], true)) {
+                $isNumber = in_array($index, $table['numbers'][$row['line']] ?? [], true);
+                if ($attribute['type'] === SpecAttribute::RANGE && $isNumber && self::mayBeDate($cell)) {
+                    $plan['errors'][] = ['line' => $row['line'], 'code' => $code, 'attribute' => $attribute['name'], 'message' => ArticleText::get('spec_range_date')];
+
+                    continue;
+                }
+                if ($isNumber && in_array($attribute['type'], [SpecAttribute::NUMBER, SpecAttribute::RANGE], true)) {
                     // Excel writes its own numbers with a decimal point: 1,125 arrives as "1.125" and is not a thousand.
                     $cell = str_replace('.', ',', $cell);
                 }
@@ -332,6 +341,12 @@ final class SpecTransfer
     private static function choicesOf(array $attribute): array
     {
         return $attribute['type'] === SpecAttribute::YES_NO ? ['ja', 'nee'] : $attribute['choices'];
+    }
+
+    /** A whole number that Excel also uses for a day between 2000 and 2100: a typed 5-10 may have become one. */
+    private static function mayBeDate(string $cell): bool
+    {
+        return preg_match('/^\d{5}$/', $cell) === 1 && (int) $cell >= 36526 && (int) $cell < 73416;
     }
 
     /** Column letters of a zero-based index. */

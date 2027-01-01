@@ -59,6 +59,31 @@ final class ShopSpecFiltersLooseCardsTest extends TestCase
         $this->assertSame(3, $result['model']['resultCount']);
     }
 
+    /** The customer types what is needed; what has it within its range fits (Melding: TAK-0640). */
+    public function test_a_range_filter_finds_what_contains_the_needed_number(): void
+    {
+        $specs = [
+            'attributes' => [['key' => 'debiet', 'name' => 'Min - max debiet', 'type' => 'bereik', 'unit' => 'liter per uur', 'choices' => []]],
+            'filters' => [self::CATEGORY => [['key' => 'debiet', 'mode' => 'contains', 'step' => null, 'position' => 0]]],
+        ];
+        $values = ['SL.10' => ['1800', '5400'], 'SL.20' => ['6000', '9000'], 'SL.30' => ['3000'], 'LOS' => ['500', '3000']];
+        $articles = static fn (string $code): ?array => isset($values[$code]) ? ['code' => $code, 'spec_values' => ['debiet' => $values[$code]], 'spec_category_id' => self::CATEGORY] : null;
+        foreach (['3000' => ['SL.10', 'SL.30', 'LOS'], '3.000' => ['SL.10', 'SL.30', 'LOS'], '1800' => ['SL.10', 'LOS'], '5400' => ['SL.10'], '5400,5' => [], '9000' => ['SL.20']] as $typed => $expected) {
+            $result = ShopSpecFilters::apply(self::products(), $specs, $articles, ['f-debiet' => (string) $typed]);
+            $this->assertSame($expected, array_column($result['products'], 'code'), (string) $typed);
+        }
+        foreach (['', 'veel', ['3000']] as $typed) {
+            $this->assertSame(['SL', 'LOS'], array_column(ShopSpecFilters::apply(self::products(), $specs, $articles, ['f-debiet' => $typed])['products'], 'code'));
+        }
+
+        $model = ShopSpecFilters::apply(self::products(), $specs, $articles, ['f-debiet' => '3.000'])['model'];
+        $this->assertNotNull($model);
+        $json = json_decode(json_encode($model, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($json);
+        $this->assertSame(['contains', 'f-debiet', '3000', '500', '9.000'], [data_get($json, 'groups.0.kind'), data_get($json, 'groups.0.fieldName'), data_get($json, 'groups.0.value'), data_get($json, 'groups.0.min'), data_get($json, 'groups.0.max')]);
+        $this->assertSame('Min - max debiet 3.000 liter per uur', data_get($json, 'chips.0.label'));
+    }
+
     public function test_without_a_chosen_filter_the_group_card_stays(): void
     {
         $result = ShopSpecFilters::apply(self::products(), self::specs(), self::articles(), []);

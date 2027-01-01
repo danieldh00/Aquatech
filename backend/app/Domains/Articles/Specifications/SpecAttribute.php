@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * An attribute ("kenmerk") for technical specifications (Melding: TAK-0160): a number with a unit, a choice list (one or
+ * An attribute ("kenmerk") for technical specifications (Melding: TAK-0160): a number with a unit, a range with a unit, a choice list (one or
  * more values), yes/no or free text. One attribute can belong to several categories, so its values and filter are shared.
  *
  * @property string $id
@@ -31,7 +31,10 @@ final class SpecAttribute extends Model
 
     public const string TEXT = 'tekst';
 
-    public const array TYPES = [self::NUMBER, self::CHOICE, self::YES_NO, self::TEXT];
+    /** From one number to another, or a single number (Melding: TAK-0640). */
+    public const string RANGE = 'bereik';
+
+    public const array TYPES = [self::NUMBER, self::RANGE, self::CHOICE, self::YES_NO, self::TEXT];
 
     /** @var list<string> */
     protected $fillable = ['name', 'type', 'unit', 'choices', 'multiple', 'customer_help'];

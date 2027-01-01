@@ -11,10 +11,11 @@ use NumberFormatter;
  * matches when one of its subartikelen matches all chosen filters, and each fitting subartikel then is a card of its own
  * (Melding: TAK-0340).
  *
- * Address parameters: f-<key>=<value> (repeatable) for a list or a step class, f-<key>-van / f-<key>-tot for a range.
+ * Address parameters: f-<key>=<value> (repeatable) for a list or a step class, f-<key>-van / f-<key>-tot for a number, and
+ * f-<key>=<number> for a range attribute: what the customer needs has to lie within it (Melding: TAK-0640).
  *
  * @phpstan-type Filter array{key: string, attribute: array<string, mixed>, mode: string, step: float, position: float}
- * @phpstan-type Choice array{values?: list<string>, from?: ?float, to?: ?float}
+ * @phpstan-type Choice array{values?: list<string>, from?: ?float, to?: ?float, needed?: float}
  * @phpstan-type Pair array{0: string, 1: string}
  * @phpstan-type Variant array{item: mixed, values: array<mixed>, category: mixed}
  * @phpstan-type Entry array{product: array<string, mixed>, variants: list<Variant>}
@@ -88,7 +89,11 @@ final class ShopSpecFilters
                     continue;
                 }
                 $step = self::numeric($setting['step'] ?? null);
-                $mode = ($attribute['type'] ?? null) === 'getal' ? (($setting['mode'] ?? null) === 'steps' && $step > 0 ? 'steps' : 'range') : 'list';
+                $mode = match ($attribute['type'] ?? null) {
+                    'getal' => ($setting['mode'] ?? null) === 'steps' && $step > 0 ? 'steps' : 'range',
+                    'bereik' => 'contains',
+                    default => 'list',
+                };
                 $filters["\0".$key] = ['key' => $key, 'attribute' => $attribute, 'mode' => $mode, 'step' => is_nan($step) ? 0.0 : $step, 'position' => self::numberOr0($setting['position'] ?? null)];
             }
         }
@@ -102,6 +107,9 @@ final class ShopSpecFilters
             $key = substr($slot, 1);
             foreach ($choice['values'] ?? [] as $value) {
                 $params[] = [self::PREFIX.$key, $value];
+            }
+            if (isset($choice['needed'])) {
+                $params[] = [self::PREFIX.$key, self::paramNumber($choice['needed'])];
             }
             if (($choice['from'] ?? null) !== null) {
                 $params[] = [self::PREFIX.$key.'-van', self::paramNumber($choice['from'])];
@@ -150,6 +158,9 @@ final class ShopSpecFilters
             $key = substr($slot, 1);
             foreach ($choice['values'] ?? [] as $value) {
                 $chips[] = ['label' => $filter['mode'] === 'steps' ? self::stepLabel($filter['attribute'], $value, $filter['step']) : self::valueLabel($filter['attribute'], $value), 'remove' => [[self::PREFIX.$key, $value]]];
+            }
+            if (isset($choice['needed'])) {
+                $chips[] = ['label' => JsValue::string($filter['attribute']['name'] ?? null).' '.self::dutch($choice['needed']).(JsValue::truthy($filter['attribute']['unit'] ?? null) ? ' '.JsValue::string($filter['attribute']['unit']) : ''), 'remove' => [[self::PREFIX.$key, self::paramNumber($choice['needed'])]]];
             }
             $from = $choice['from'] ?? null;
             $to = $choice['to'] ?? null;
@@ -229,7 +240,7 @@ final class ShopSpecFilters
                 $others[] = $fitting;
             }
         }
-        if ($filter['mode'] === 'range') {
+        if ($filter['mode'] === 'range' || $filter['mode'] === 'contains') {
             $numbers = [];
             foreach ($others as $list) {
                 foreach ($list as $variant) {
@@ -240,6 +251,13 @@ final class ShopSpecFilters
                         }
                     }
                 }
+            }
+            if ($filter['mode'] === 'contains') {
+                return $numbers === [] && ! isset($choice['needed']) ? null : [
+                    'key' => $key, 'name' => $attribute['name'] ?? null, 'unit' => JsValue::truthy($attribute['unit'] ?? null) ? $attribute['unit'] : '', ...self::help($attribute), 'kind' => 'contains',
+                    'fieldName' => self::PREFIX.$key, 'value' => isset($choice['needed']) ? self::paramNumber($choice['needed']) : '',
+                    'min' => $numbers !== [] ? self::dutch(min($numbers)) : '', 'max' => $numbers !== [] ? self::dutch(max($numbers)) : '',
+                ];
             }
             if ($numbers === [] && ($choice['from'] ?? null) === null && ($choice['to'] ?? null) === null) {
                 return null;
@@ -337,6 +355,14 @@ final class ShopSpecFilters
                 continue;
             }
             $raw = $query[self::PREFIX.$key] ?? null;
+            if ($filter['mode'] === 'contains') {
+                $needed = self::typedNumber($raw);
+                if ($needed !== null) {
+                    $chosen[$slot] = ['needed' => $needed];
+                }
+
+                continue;
+            }
             $list = is_array($raw) && array_is_list($raw) ? $raw : [$raw];
             $values = [];
             foreach (array_slice(array_values(array_filter($list, static fn (mixed $value): bool => is_string($value) && $value !== '')), 0, 50) as $value) {
@@ -397,6 +423,11 @@ final class ShopSpecFilters
 
             return false;
         }
+        if ($filter['mode'] === 'contains') {
+            $numbers = array_values(array_filter(array_map(self::numberOf(...), $values), static fn (?float $number): bool => $number !== null));
+
+            return $numbers !== [] && isset($choice['needed']) && $choice['needed'] >= min($numbers) && $choice['needed'] <= max($numbers);
+        }
         $wanted = $choice['values'] ?? [];
         foreach ($values as $value) {
             if ($filter['mode'] === 'steps') {
@@ -453,6 +484,14 @@ final class ShopSpecFilters
         $value = JsValue::number($clean);
 
         return is_finite($value) ? $value : null;
+    }
+
+    /** A number as a customer types it: "3.000" is three thousand. */
+    private static function typedNumber(mixed $text): ?float
+    {
+        $plain = is_string($text) ? preg_replace('/\s+/u', '', $text) ?? '' : '';
+
+        return self::numberOf(preg_match('/^-?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/', $plain) === 1 ? str_replace('.', '', $plain) : $plain);
     }
 
     /** A number for the address bar: no thousands separator, Dutch comma (paramNumber). */

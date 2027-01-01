@@ -430,6 +430,10 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
                     @keydown.enter="onEnter($event, rowIndex, columnIndex)"
                     @paste="onPaste($event, rowIndex, columnIndex)"
                   >
+                  <small
+                    v-if="cellError(row, attribute)"
+                    class="spec-grid__message"
+                  >{{ cellError(row, attribute) }}</small>
                   <ArticleSpecSource
                     :proposal="proposalOf(row, attribute)"
                     compact
@@ -568,6 +572,9 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
 
 .spec-grid__message {
   color: var(--color-danger);
+  display: block;
+  max-width: 320px;
+  white-space: normal;
 }
 
 .spec-read {
