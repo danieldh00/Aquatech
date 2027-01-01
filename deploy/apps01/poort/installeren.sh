@@ -3,17 +3,18 @@
 # it is updated.
 #
 #   bash installeren.sh <commit> [--proef]     install or update; --proef only shows what would happen
+#   PROJECTEN="name ..." bash installeren.sh <commit> --projecten   only allow these projects of projecten.json as well; asks nothing
 #   bash installeren.sh <commit> --verwijderen  take everything away again (the log on this host stays)
 #
 # On this host:  /usr/local/sbin/servertaken-poort (the gate), /usr/local/sbin/aquatech-servertaken (the fixed starter, renewed),
-#                /etc/servertaken-poort/projecten.json (which projects; an existing file is never changed), the user
+#                /etc/servertaken-poort/projecten.json (which projects; an existing file only changes with --projecten), the user
 #                servertaken-poort without password, and one sudo rule: that user may only run `servertaken-poort verzoek`.
 # On apps01:     /opt/apps/servertaken-mcp with two containers: the MCP server and its own Cloudflare tunnel. No port is opened.
 #                The ssh key is made there and never leaves it; on this host it can only start the gate, and only from apps01.
 # Questions:     host name, Access team, AUD tag, e-mail address and (hidden) the token of the tunnel. As a setting: MCP_HOST, MCP_TEAM,
 #                MCP_AUD, MCP_EMAIL. Run again: Enter keeps the earlier answer.
 # Settings:      APPS01_SSH (default daniel@apps01, sudo without password; kept for the gate and for a next time), PROJECTEN (default "aquatech avanta": which projects of
-#                projecten.json are allowed; only used the first time).
+#                projecten.json are allowed; only used the first time and with --projecten).
 set -euo pipefail
 umask 022
 
@@ -35,6 +36,7 @@ REF=""; MODE=installeren
 for argument in "$@"; do
   case "$argument" in
     --proef) MODE=proef ;;
+    --projecten) MODE=projecten ;;
     --verwijderen) MODE=verwijderen ;;
     *) REF="$argument" ;;
   esac
@@ -76,6 +78,29 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 log "bestanden ophalen (commit ${REF:0:10})"
 fetch() { curl -fsSL -m 60 "$RAW_BASE/$REF/deploy/apps01/$1" -o "$WORK/$(basename "$1")" || die "ophalen van $1 mislukt."; }
+
+if [[ "$MODE" == projecten ]]; then
+  [[ -n "${PROJECTEN:-}" ]] || die "geef PROJECTEN=\"naam ...\" mee."
+  [[ -f "$CONFIG_DIR/projecten.json" ]] || die "de poort staat nog niet op deze host; installeer hem eerst."
+  fetch poort/projecten.json
+  # Adds what is missing. A project that is already allowed stays as it is, also when the owner changed it here.
+  # shellcheck disable=SC2086  # on purpose: one argument per project
+  python3 -I - "$WORK/projecten.json" "$CONFIG_DIR/projecten.json" "$WORK/keuze.json" $PROJECTEN <<'PYTHON' || die "er is niets veranderd."
+import json, sys
+source, current, target, *names = sys.argv[1:]
+known = json.load(open(source, encoding="utf-8"))
+allowed = json.load(open(current, encoding="utf-8"))
+unknown = [name for name in names if name not in known]
+if unknown or not names:
+    sys.exit(f"Onbekend project: {', '.join(unknown)}. Bekend: {', '.join(known)}.")
+for name in names:
+    allowed.setdefault(name, known[name])
+json.dump(allowed, open(target, "w", encoding="utf-8"), indent=2)
+PYTHON
+  install -m 600 -o root -g root "$WORK/keuze.json" "$CONFIG_DIR/projecten.json"
+  log "klaar. Toegestane projecten: $(python3 -I -c 'import json, sys; print(", ".join(json.load(open(sys.argv[1], encoding="utf-8"))))' "$CONFIG_DIR/projecten.json")"
+  exit 0
+fi
 for file in pve/aquatech-servertaken.sh poort/servertaken-poort.py poort/projecten.json poort/mcp/server.mjs poort/mcp/Dockerfile poort/mcp/compose.yaml; do fetch "$file"; done
 bash -n "$WORK/aquatech-servertaken.sh" || die "aquatech-servertaken.sh is geen geldig script."
 python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$WORK/servertaken-poort.py" || die "servertaken-poort.py is geen geldig script."

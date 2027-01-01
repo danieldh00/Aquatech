@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const GATE = path.join(ROOT, 'deploy/apps01/poort/servertaken-poort.py');
@@ -277,7 +277,7 @@ test('the owner can close the gate on the host', async (t) => {
   await gate(['uit']);
   assert.match((await ask({ action: 'projects' })).error, /closed the gate/);
   await gate(['aan']);
-  assert.deepStrictEqual(Object.keys((await ask({ action: 'projects' })).projects), ['aquatech', 'avanta']);
+  assert.deepStrictEqual(Object.keys((await ask({ action: 'projects' })).projects), ['aquatech', 'avanta', 'basisproject', 'hardlooptool']);
 });
 
 test('the installer recognises the sign-in of Access', () => {
@@ -287,6 +287,37 @@ test('the installer recognises the sign-in of Access', () => {
   assert.match('www-authenticate: Bearer realm="OAuth", error="invalid_token", resource_metadata="https://host.example/.well-known/cloudflare-access-protected-resource/mcp"', pattern);
   assert.match('location: https://team.cloudflareaccess.com/cdn-cgi/access/login/host.example', pattern);
   for (const other of ['HTTP/2 530', 'location: https://host.example/login', 'www-authenticate: Basic realm="x"']) assert.doesNotMatch(other, pattern);
+});
+
+test('the installer adds a project to a gate that is already there, and nothing else', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'poort-projecten-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const inside = (name) => path.join(directory, name);
+  fs.mkdirSync(inside('bin'));
+  fs.mkdirSync(inside(`raw/danieldh00/Aquatech/${NEW}/deploy/apps01/poort`), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'deploy/apps01/poort/projecten.json'), inside(`raw/danieldh00/Aquatech/${NEW}/deploy/apps01/poort/projecten.json`));
+  // ssh fails on purpose: this may not touch apps01.
+  for (const [name, body] of [['id', 'echo 0'], ['pveversion', ''], ['ssh', 'exit 1'], ['install', 'cp "${@: -2:1}" "${@: -1}"']]) {
+    fs.writeFileSync(inside(`bin/${name}`), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+  }
+  const script = fs.readFileSync(path.join(ROOT, 'deploy/apps01/poort/installeren.sh'), 'utf8').replace('CONFIG_DIR=/etc/servertaken-poort', `CONFIG_DIR=${inside('etc')}`);
+  fs.writeFileSync(inside('installeren.sh'), script);
+  const add = (names) => spawnSync('bash', [inside('installeren.sh'), NEW, '--projecten'], {
+    encoding: 'utf8', env: { ...process.env, PATH: `${inside('bin')}:${process.env.PATH}`, AQUATECH_RAW_BASE: `file://${inside('raw')}`, PROJECTEN: names },
+  });
+  const list = () => JSON.parse(fs.readFileSync(inside('etc/projecten.json'), 'utf8'));
+
+  assert.match(add('hardlooptool').stderr, /installeer hem eerst/);
+  fs.mkdirSync(inside('etc'));
+  const own = { aquatech: { repo: 'changed/by-the-owner' } };
+  fs.writeFileSync(inside('etc/projecten.json'), JSON.stringify(own));
+  for (const wrong of ['', 'hardlooptool onbekend']) assert.notStrictEqual(add(wrong).status, 0);
+  assert.deepStrictEqual(list(), own, 'a mistake changes nothing');
+  const result = add('basisproject hardlooptool aquatech');
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Toegestane projecten: aquatech, basisproject, hardlooptool/);
+  assert.deepStrictEqual(list().aquatech, own.aquatech);
+  assert.deepStrictEqual(list().hardlooptool.checks, ['review', 'security']);
 });
 
 test('every task in zonder-akkoord.txt exists and has a reason', () => {
