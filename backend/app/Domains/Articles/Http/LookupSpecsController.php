@@ -22,7 +22,7 @@ final class LookupSpecsController
         /** @var User $user */
         $user = $request->user();
         try {
-            $result = $reading->lookUp($article, $request->ids('articles'), $request->ids('attributes'), $request->known());
+            $result = $reading->lookUp($article, $request->ids('articles'), $request->ids('attributes'), $request->known(), $request->rowValues());
         } catch (OrderDocumentFailed $error) {
             return ReadOrderDocumentController::failed($error, $audit, $user, 'articles.specs_lookup_failed');
         }

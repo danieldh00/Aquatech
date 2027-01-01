@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { addSeriesVariant, readMissingVariants, stockVariant, unstockVariant, type MissingVariant, type SpecGridRow, type UnstockedVariant } from '@/api/specifications'
+import { addSeriesVariant, stockVariant, unstockVariant, type MissingVariant, type SeriesVariants, type SpecGridRow, type UnstockedVariant } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiHelp from '@/components/ui/UiHelp.vue'
@@ -9,42 +9,42 @@ import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
- * Which variants of the series stand in the PDFs of a main product but not under it (Melding: TAK-0639). "Toevoegen" makes
- * the variant, "Niet voeren" keeps it from being reported again and "Toch voeren" takes that back. The block "Specificaties"
- * calls `read` after it read the files; the same box shows nothing when nothing is missing.
+ * Which variants of the series stand in the PDFs of a main product but not under it (Melding: TAK-0639), at its
+ * sub-articles. "Toevoegen" makes the variant, "Niet voeren" keeps it from being reported again and "Toch voeren" takes that
+ * back. The block "Specificaties" finds them when it reads the files; without any this shows nothing.
  */
 
-const props = defineProps<{
-  groupId: string
-  /** The block is reading or saving. */
-  disabled: boolean
-}>()
+const props = defineProps<{ groupId: string }>()
+/** What the last reading found; null before the first one. */
+const variants = defineModel<SeriesVariants | null>({ required: true })
 const emit = defineEmits<{ added: [row: SpecGridRow] }>()
 
-const missing = ref<MissingVariant[]>([])
-const unstocked = ref<UnstockedVariant[]>([])
 const acting = useSubmit()
 /** The name whose button is busy. */
 const busyWith = ref('')
+const notice = ref('')
 
-async function read(): Promise<void> {
-  const found = await readMissingVariants(props.groupId)
-  missing.value = found.missing
-  unstocked.value = found.unstocked
+function without(list: MissingVariant[], name: string): MissingVariant[] {
+  return list.filter((variant) => variant.name !== name)
 }
 
-defineExpose({ read })
-
-function drop(variant: MissingVariant): void {
-  missing.value = missing.value.filter(({ name }) => name !== variant.name)
+/** Runs one action on the list that is there now. */
+async function act(name: string, action: (found: SeriesVariants) => Promise<SeriesVariants>): Promise<void> {
+  if (!variants.value) return
+  const found = variants.value
+  busyWith.value = name
+  notice.value = ''
+  await acting.run(async () => {
+    variants.value = await action(found)
+  })
 }
 
 async function add(variant: MissingVariant): Promise<void> {
-  busyWith.value = variant.name
-  await acting.run(async () => {
+  await act(variant.name, async (found) => {
     const row = await addSeriesVariant(props.groupId, variant.name)
-    drop(variant)
+    notice.value = `${variant.name} is toegevoegd. De kenmerken uit de PDF komen bij "Specificaties"; controleer ze daar en klik op "Opslaan".`
     emit('added', row)
+    return { ...found, missing: without(found.missing, variant.name) }
   })
 }
 
@@ -52,28 +52,27 @@ async function add(variant: MissingVariant): Promise<void> {
 const reported = new Map<string, MissingVariant>()
 
 async function skip(variant: MissingVariant): Promise<void> {
-  busyWith.value = variant.name
-  await acting.run(async () => {
+  await act(variant.name, async (found) => {
     const stored = await unstockVariant(props.groupId, variant.name)
     reported.set(stored.id, variant)
-    drop(variant)
-    unstocked.value = [...unstocked.value, stored]
+    return { missing: without(found.missing, variant.name), unstocked: [...found.unstocked, stored] }
   })
 }
 
 async function restore(variant: UnstockedVariant): Promise<void> {
-  busyWith.value = variant.name
-  await acting.run(async () => {
+  await act(variant.name, async (found) => {
     await stockVariant(props.groupId, variant.id)
-    unstocked.value = unstocked.value.filter(({ id }) => id !== variant.id)
-    missing.value = [...missing.value, reported.get(variant.id) ?? { name: variant.name, source: '', doubt: '' }]
+    return {
+      missing: [...found.missing, reported.get(variant.id) ?? { name: variant.name, source: '', doubt: '' }],
+      unstocked: found.unstocked.filter(({ id }) => id !== variant.id),
+    }
   })
 }
 </script>
 
 <template>
   <section
-    v-if="missing.length > 0 || unstocked.length > 0"
+    v-if="variants !== null && (variants.missing.length > 0 || variants.unstocked.length > 0 || notice !== '')"
     class="missing-variants"
     aria-label="Varianten uit de PDF"
   >
@@ -81,15 +80,21 @@ async function restore(variant: UnstockedVariant): Promise<void> {
       v-if="acting.error.value"
       tone="error"
     >
-      {{ acting.error.value }}
+      {{ acting.fieldError('name') ?? acting.error.value }}
     </UiAlert>
-    <template v-if="missing.length > 0">
+    <p
+      class="missing-variants__notice"
+      role="status"
+    >
+      {{ notice }}
+    </p>
+    <template v-if="variants.missing.length > 0">
       <UiHelp text="Toevoegen maakt de variant onder dit hoofdproduct en vult de kenmerken uit de PDF in als voorstel. Hij komt pas in de webshop als je de artikelcode en de prijs invult en hem aanzet. Niet voeren onthoudt je keuze: de variant wordt bij dit product niet meer gemeld.">
-        <strong>{{ missing.length === 1 ? '1 variant uit deze PDF staat' : `${String(missing.length)} varianten uit deze PDF staan` }} nog niet in het systeem</strong>
+        <strong>{{ variants.missing.length === 1 ? '1 variant uit deze PDF staat' : `${String(variants.missing.length)} varianten uit deze PDF staan` }} nog niet in het systeem</strong>
       </UiHelp>
       <ul class="missing-variants__list">
         <li
-          v-for="variant in missing"
+          v-for="variant in variants.missing"
           :key="variant.name"
           class="missing-variants__row"
         >
@@ -108,7 +113,7 @@ async function restore(variant: UnstockedVariant): Promise<void> {
             <UiButton
               :aria-label="`${variant.name} toevoegen`"
               :busy="acting.busy.value && busyWith === variant.name"
-              :disabled="disabled || acting.busy.value"
+              :disabled="acting.busy.value"
               @click="add(variant)"
             >
               Toevoegen
@@ -116,7 +121,7 @@ async function restore(variant: UnstockedVariant): Promise<void> {
             <UiButton
               variant="ghost"
               :aria-label="`${variant.name} niet voeren`"
-              :disabled="disabled || acting.busy.value"
+              :disabled="acting.busy.value"
               @click="skip(variant)"
             >
               Niet voeren
@@ -125,11 +130,11 @@ async function restore(variant: UnstockedVariant): Promise<void> {
         </li>
       </ul>
     </template>
-    <details v-if="unstocked.length > 0">
-      <summary>{{ unstocked.length === 1 ? '1 variant wordt' : `${String(unstocked.length)} varianten worden` }} niet gevoerd</summary>
+    <details v-if="variants.unstocked.length > 0">
+      <summary>{{ variants.unstocked.length === 1 ? '1 variant wordt' : `${String(variants.unstocked.length)} varianten worden` }} niet gevoerd</summary>
       <ul class="missing-variants__list">
         <li
-          v-for="variant in unstocked"
+          v-for="variant in variants.unstocked"
           :key="variant.id"
           class="missing-variants__row"
         >
@@ -138,7 +143,7 @@ async function restore(variant: UnstockedVariant): Promise<void> {
             variant="ghost"
             :aria-label="`${variant.name} toch voeren`"
             :busy="acting.busy.value && busyWith === variant.name"
-            :disabled="disabled || acting.busy.value"
+            :disabled="acting.busy.value"
             @click="restore(variant)"
           >
             Toch voeren
@@ -157,7 +162,16 @@ async function restore(variant: UnstockedVariant): Promise<void> {
   padding: 12px;
   border: 1px solid var(--at-teal);
   border-radius: var(--radius-sm);
+  scroll-margin-top: 80px;
   background: color-mix(in srgb, var(--at-teal) 10%, var(--color-surface));
+}
+
+.missing-variants__notice {
+  margin: 0;
+}
+
+.missing-variants__notice:empty {
+  display: none;
 }
 
 .missing-variants__list {

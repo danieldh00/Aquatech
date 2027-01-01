@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, toRaw, watch, type Component } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, toRaw, useTemplateRef, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import type { SeriesVariants, SpecGridRow } from '@/api/specifications'
 import { fetchStockArticle, type StockArticle } from '@/api/stock'
 import {
   archiveArticle,
@@ -43,6 +44,7 @@ import ArticleShipping from '@/components/articles/ArticleShipping.vue'
 import ArticleShippingClass from '@/components/articles/ArticleShippingClass.vue'
 import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
 import ArticlePumpCurve from '@/components/articles/ArticlePumpCurve.vue'
+import ArticleMissingVariants from '@/components/articles/ArticleMissingVariants.vue'
 import ArticleSpecifications from '@/components/articles/ArticleSpecifications.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
@@ -287,6 +289,19 @@ function replaceFromBlock(changed: Article, message: string | null): void {
   refreshForm(changed)
   confirmingDelete.value = false
   if (message !== null) notice.value = message
+}
+
+/** The variants in the PDFs that this main product does not have yet: found by "Specificaties", shown at "Subartikelen" (Melding: TAK-0639). */
+const seriesVariants = ref<SeriesVariants | null>(null)
+watch(() => article.value?.id, () => {
+  seriesVariants.value = null
+})
+const specifications = useTemplateRef('specifications')
+
+/** A new variant goes in the grid of "Specificaties" and in the list of sub-articles. */
+async function onVariantAdded(row: SpecGridRow, id: string): Promise<void> {
+  void specifications.value?.addRow(row)
+  await reloadFromBlock(id)
 }
 
 /** Reads the article again after a block changed it on the server (a booking or a purchase price); typed fields stay. */
@@ -1019,8 +1034,9 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <UiEditArea v-if="hasId && article.group_id === null" right="artikelen.bewerken">
         <ArticleSpecifications
           :key="`${article.id}-${article.category_id ?? ''}`"
+          ref="specifications"
+          v-model:variants="seriesVariants"
           :article-id="article.id"
-          @added="reloadFromBlock(article.id)"
         />
       </UiEditArea>
       <ArticlePendingCard
@@ -1153,6 +1169,13 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :message="pendingMessage"
       />
       <UiEditArea v-if="hasId && isGroup" right="artikelen.bewerken">
+        <ArticleMissingVariants
+          id="ontbrekende-varianten"
+          :key="article.id"
+          v-model="seriesVariants"
+          :group-id="article.id"
+          @added="onVariantAdded($event, article.id)"
+        />
         <ArticleSubItems
           :group="article"
           @saved="replaceFromBlock($event, 'De subartikelen zijn bijgewerkt.')"

@@ -13,7 +13,7 @@ use App\Domains\Articles\Specifications\SpecValueFormat;
  * @phpstan-import-type SpecQuestion from ArticleSpecReader
  *
  * @phpstan-type SpecSource array{key: string, kind: string, name: string, article: string, ...}
- * @phpstan-type Proposal array{article: string, attribute: string, status: string, values: list<string>, text: string, source: string, kind: string, row: string, quote: string, converted: bool, doubt: string, series: bool}
+ * @phpstan-type Proposal array{article: string, attribute: string, status: string, values: list<string>, text: string, source: string, kind: string, row: string, quote: string, converted: bool, doubt: string, series: bool, option: string, options: list<array{label: string, values: list<string>, text: string, quote: string, converted: bool, doubt: string}>}
  */
 final class SpecProposals
 {
@@ -32,6 +32,9 @@ final class SpecProposals
 
     /** The source has it, but not clear for which article: left empty. */
     public const string ROW_UNKNOWN = 'row_unknown';
+
+    /** The source has several rows for this article, such as two motors: the user picks one of `options` (Melding: TAK-0641). */
+    public const string CHOOSE = 'choose';
 
     /** The AI gives a fact of the whole series once, with this as the article (Melding: TAK-0641). */
     public const string SERIES = 'alle';
@@ -78,7 +81,34 @@ final class SpecProposals
             $byCell[$proposal['article'].'.'.$proposal['attribute']][] = $proposal;
         }
 
-        return array_map(self::best(...), array_values($byCell));
+        return array_map(self::pick(...), array_values($byCell));
+    }
+
+    /**
+     * One proposal for a field. `option` names the row of a value when the source has several rows for the article: equal
+     * values need no choice, different ones are for the user (Melding: TAK-0641).
+     *
+     * @param  non-empty-list<Proposal>  $proposals
+     * @return Proposal
+     */
+    private static function pick(array $proposals): array
+    {
+        $best = self::best($proposals);
+        if ($best['status'] !== self::FOUND || $best['option'] === '') {
+            return $best;
+        }
+        $options = [];
+        foreach ($proposals as $proposal) {
+            // Only the rows of one source: another one may name them differently.
+            if ($proposal['status'] === self::FOUND && $proposal['option'] !== '' && $proposal['source'] === $best['source'] && $proposal['series'] === $best['series']) {
+                $options[$proposal['option']] ??= ['label' => $proposal['option'], 'values' => $proposal['values'], 'text' => $proposal['text'], 'quote' => $proposal['quote'], 'converted' => $proposal['converted'], 'doubt' => $proposal['doubt']];
+            }
+        }
+        if (count(array_unique(array_map(static fn (array $option): string => implode(';', $option['values']), $options))) < 2) {
+            return $best;
+        }
+
+        return [...$best, 'status' => self::CHOOSE, 'values' => [], 'text' => '', 'quote' => '', 'row' => '', 'converted' => false, 'doubt' => '', 'options' => array_values($options)];
     }
 
     /**
@@ -120,7 +150,7 @@ final class SpecProposals
         $base = [
             'article' => $article, 'attribute' => $attribute['key'], 'status' => self::FOUND, 'values' => [], 'text' => mb_substr($field('text'), 0, 200),
             'source' => $file['name'], 'kind' => $file['kind'], 'row' => mb_substr($field('row'), 0, 120), 'quote' => mb_substr($field('quote'), 0, 300),
-            'converted' => false, 'doubt' => '', 'series' => false,
+            'converted' => false, 'doubt' => '', 'series' => false, 'option' => mb_substr($field('option'), 0, 60), 'options' => [],
         ];
         if ($field('certainty') === 'rij_onbekend') {
             return [...$base, 'status' => self::ROW_UNKNOWN];

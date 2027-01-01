@@ -52,27 +52,37 @@ final class MissingVariants
             array_push($used, ...array_diff($variant['parts'], count($first) === 1 ? $first : []));
         }
         $unused = [...$words, ...array_diff($shared, $used)];
-        $own = static fn (string $text, array $without): array => array_values(array_diff(self::parts($text), $without)) ?: self::parts($text);
-        $skip = array_map(static fn (string $name): string => self::key($own($name, $common)), $unstocked);
+        $skip = array_map(static fn (string $name): string => self::key(self::without($name, $common)), $unstocked);
 
         $missing = [];
         foreach ($named as $row) {
-            $key = self::key($own($row['name'], $common));
+            $key = self::key(self::without($row['name'], $common));
             if (isset($missing[$key]) || in_array($key, $skip, true)) {
                 continue;
             }
-            $parts = $own($row['name'], $unused);
+            $parts = self::without($row['name'], $unused);
             // One short number alone ("2") also stands in a power or a voltage, so that proves nothing.
             $telling = count($parts) > 1 || preg_match('/^\d{1,2}$/', $parts[0] ?? '') !== 1;
             $same = array_filter($known, static fn (array $variant): bool => array_diff($parts, $variant['parts']) === []);
             if ($same !== [] && $telling) {
                 continue;
             }
-            $like = reset($same) ?: $known[$row['like']] ?? self::similar($own($row['name'], $common), $known);
+            $like = reset($same) ?: $known[$row['like']] ?? self::similar(self::without($row['name'], $common), $known);
             $missing[$key] = ['name' => $row['name'], 'source' => $row['source'], 'doubt' => mb_substr($like === null ? $row['reason'] : 'Lijkt op "'.$like['label'].'".', 0, 200)];
         }
 
         return array_slice(array_values($missing), 0, self::MAX);
+    }
+
+    /**
+     * The parts of a name without these words, or all of them when nothing else is left.
+     *
+     * @param  list<string>  $words
+     * @return list<string>
+     */
+    private static function without(string $text, array $words): array
+    {
+        return array_values(array_diff(self::parts($text), $words)) ?: self::parts($text);
     }
 
     /** A word or a series code ("KIT", "S4"); a type number ("4/9") or a measure ("230V") always tells something. */

@@ -74,13 +74,14 @@ final class ArticleSpecReading
      * @param  list<string>  $articleIds  the article itself, or variants of the article group
      * @param  list<string>  $attributeIds  attributes of its category
      * @param  array<string, list<string>>  $known  attribute id => spellings of the values on the screen that are not saved yet
+     * @param  array<string, array<string, string>>  $filled  article id => attribute id => value on the screen: tells which row of a table belongs to the article
      * @return array{proposals: list<Proposal>, model: string} `article` and `attribute` of a proposal are ids
      *
      * @throws OrderDocumentFailed when there is nothing to read, AI is off or not set up, the ceiling is reached or reading failed
      */
-    public function read(Article $article, array $articleIds, array $attributeIds, array $known = []): array
+    public function read(Article $article, array $articleIds, array $attributeIds, array $known = [], array $filled = []): array
     {
-        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known);
+        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known, $filled);
         $apiKey = $this->apiKey('Lezen');
         $model = $this->settings->string('aiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
@@ -166,13 +167,14 @@ final class ArticleSpecReading
      * @param  list<string>  $articleIds  the article itself, or variants of the article group
      * @param  list<string>  $attributeIds  attributes of its category
      * @param  array<string, list<string>>  $known  attribute id => spellings of the values on the screen that are not saved yet
+     * @param  array<string, array<string, string>>  $filled  article id => attribute id => value on the screen: tells which row of a table belongs to the article
      * @return array{proposals: list<Proposal>, model: string} `source` of a proposal is the address of the page
      *
      * @throws OrderDocumentFailed when AI is off or not set up, the ceiling is reached or the search failed
      */
-    public function lookUp(Article $article, array $articleIds, array $attributeIds, array $known = []): array
+    public function lookUp(Article $article, array $articleIds, array $attributeIds, array $known = [], array $filled = []): array
     {
-        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known);
+        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known, $filled);
         $apiKey = $this->apiKey('Opzoeken');
         $model = $this->settings->string('relatedAiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::LIGHT;
@@ -194,11 +196,12 @@ final class ArticleSpecReading
      * @param  list<string>  $articleIds
      * @param  list<string>  $attributeIds
      * @param  array<string, list<string>>  $known
+     * @param  array<string, array<string, string>>  $filled
      * @return array{array<string, string>, list<SpecTarget>, array<string, string>, list<SpecQuestion>} article ids by key, the articles, attribute ids by key, the attributes
      *
      * @throws OrderDocumentFailed
      */
-    private function question(Article $article, array $articleIds, array $attributeIds, array $known): array
+    private function question(Article $article, array $articleIds, array $attributeIds, array $known, array $filled): array
     {
         if ($article->group_id !== null) {
             throw new OrderDocumentFailed('sub_article', 'Een subartikel volgt zijn artikelgroep: haal de informatie op bij de artikelgroep.', 422);
@@ -211,8 +214,16 @@ final class ArticleSpecReading
         }
         $articleOf = [];
         $targets = [];
+        $names = array_column($grid['attributes'], 'name', 'id');
+        foreach ($rows as $index => $row) {
+            $articleOf['a'.($index + 1)] = $row['id'];
+            foreach ($filled[$row['id']] ?? [] as $id => $value) {
+                if (isset($names[$id])) {
+                    $rows[$index]['filled'][$names[$id]] = $value;
+                }
+            }
+        }
         foreach ($this->targets($article, $rows) as $index => $text) {
-            $articleOf['a'.($index + 1)] = $rows[$index]['id'];
             $targets[] = ['key' => 'a'.($index + 1), 'text' => $text];
         }
         $attributeOf = [];
@@ -312,7 +323,7 @@ final class ArticleSpecReading
     /**
      * How the AI recognises each article in a data sheet of a series: codes, name, variant and the numbers of the suppliers.
      *
-     * @param  list<array{id: string, code: string, name: string, label: string, ...}>  $rows
+     * @param  list<array{id: string, code: string, name: string, label: string, filled?: array<string, string>, ...}>  $rows
      * @return list<string>
      */
     private function targets(Article $article, array $rows): array
@@ -328,6 +339,7 @@ final class ArticleSpecReading
         return array_map(static fn (array $row): string => json_encode(array_filter([
             'artikelcode' => $row['code'], 'naam' => $row['name'], 'variant' => $row['label'], 'artikelgroep' => $row['id'] === $article->id ? '' : $article->name,
             'merk' => is_string($brand) ? $brand : '', 'nummers_leverancier' => array_values(array_unique($skus[$row['id']] ?? [])), 'ean' => is_string($eans[$row['id']] ?? null) ? $eans[$row['id']] : '',
+            'ingevuld' => $row['filled'] ?? [],
         ]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), $rows);
     }
 

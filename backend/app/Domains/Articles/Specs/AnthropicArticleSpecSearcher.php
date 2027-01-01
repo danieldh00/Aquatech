@@ -17,6 +17,7 @@ final class AnthropicArticleSpecSearcher extends AnthropicArticleSpecResearcher 
         .'Staat iets er niet, laat het dan weg. Verzin niets en leid niets af uit de naam. '
         .AnthropicArticleSpecReader::WORDING
         .AnthropicArticleSpecReader::RANGE
+        .AnthropicArticleSpecReader::ROWS
         .'Per gevonden waarde: attribute en article (de sleutels uit de lijsten, of article "alle"), source (het volledige webadres van de gevonden pagina), '
         .'text (alleen de waarde met eenheid, letterlijk zoals op de pagina; bij een bereik het deel dat het kenmerk vraagt, dus bij een maximum de hoogste waarde), '
         .'amount (bij een getal: het getal uit text als decimaal met een punt en zonder scheiding van duizendtallen, anders leeg), unit (de eenheid van de pagina, anders leeg), '
@@ -26,7 +27,7 @@ final class AnthropicArticleSpecSearcher extends AnthropicArticleSpecResearcher 
         .'quote (de zin of tabelregel van de pagina waarin de waarde staat, letterlijk, hoogstens 250 tekens), '
         .'certainty ("zeker", "twijfel" of "rij_onbekend") en reason (bij twijfel kort waarom, in het Nederlands, anders leeg). '
         .'Spreken twee pagina\'s elkaar tegen, geef dan beide. Vind je geen betrouwbare bron, geef dan een lege lijst. '
-        .'Antwoord alleen met één JSON-object: {"values": [{"attribute": "", "article": "", "source": "", "text": "", "amount": "", "amount_to": "", "unit": "", "value": "", "row": "", "quote": "", "certainty": "", "reason": ""}]}.';
+        .'Antwoord alleen met één JSON-object: {"values": [{"attribute": "", "article": "", "source": "", "text": "", "amount": "", "amount_to": "", "unit": "", "value": "", "row": "", "option": "", "quote": "", "certainty": "", "reason": ""}]}.';
 
     protected function system(): string
     {

@@ -89,7 +89,7 @@ describe('ArticleSpecifications', () => {
   /** One proposal as the server sends it. */
   function proposal(attributeId: string, extra: Record<string, unknown> = {}) {
     return {
-      article: subId, attribute: attributeId, status: 'found', values: [], text: '', source: 'dab.pdf', kind: 'pdf', row: '', quote: '', converted: false, doubt: '', series: false, ...extra,
+      article: subId, attribute: attributeId, status: 'found', values: [], text: '', source: 'dab.pdf', kind: 'pdf', row: '', quote: '', converted: false, doubt: '', series: false, options: [], ...extra,
     }
   }
 
@@ -226,51 +226,70 @@ describe('ArticleSpecifications', () => {
     expect(wrapper.get(`#spec-${last}-${voltId}`).attributes('title')).toBe('RVS 316')
   })
 
-  it('names the variants of the PDF that are missing, adds one with its values and remembers what is not stocked (TAK-0639)', async () => {
+  it('hands over which variants of the PDF are missing, and reads the values of an added one (TAK-0639)', async () => {
     const newId = '0193a1c2-7d4e-7f00-8a00-0000000a0009'
-    const skippedId = '0193a1c2-7d4e-7f00-8a00-0000000d0001'
-    const { wrapper } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [], {
-      missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '' }, { name: 'DW 0,37 KIT', source: 'serie.pdf', doubt: 'Lijkt op "0,37 kW".' }, { name: 'DW 1,1', source: 'serie.pdf', doubt: '' }],
-      unstocked: [],
-    })
-    expect(wrapper.text()).toContain('3 varianten uit deze PDF staan nog niet in het systeem')
-    expect(wrapper.text()).toContain('Lijkt op "0,37 kW".')
-    expect(wrapper.findAll('.missing-variants .ui-pill')).toHaveLength(1)
+    const found = { missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '' }], unstocked: [] }
+    const { wrapper } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [], found)
+    expect(wrapper.emitted('update:variants')).toEqual([[found]])
+    await wrapper.setProps({ variants: found })
+    expect(wrapper.text()).toContain('1 variant uit de PDF staat nog niet in het systeem.')
     // Typed before, and kept when the row is added.
     await wrapper.get(`#spec-${subId}-${kwId}`).setValue('0,4')
 
-    const bodies: unknown[] = []
     const calls = stubFetch({
-      [`POST /api/articles/${groupId}/series-variants`]: [201, { row: { id: newId, code: 'NIEUW-DW-0-55', name: 'Ebara DW DW 0,55', label: 'DW 0,55', new: true, values: {} } }],
       [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals: [proposal(kwId, { article: newId, values: ['0.55'], text: '0,55 kW' })], model: 'x' }],
-      [`POST /api/articles/${groupId}/unstocked-variants`]: [201, { id: skippedId, name: 'DW 1,1' }],
-      [`DELETE /api/articles/${groupId}/unstocked-variants/${skippedId}`]: [204, null],
     })
-    const answering = globalThis.fetch
-    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-      if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body))
-      return answering(input, init)
-    })
-    await wrapper.get('button[aria-label="DW 0,55 toevoegen"]').trigger('click')
+    await wrapper.vm.addRow({ id: newId, code: 'NIEUW-DW-0-55', name: 'Ebara DW 0,55', label: 'DW 0,55', new: true, values: {} })
     await flushPromises()
-    expect(bodies[0]).toEqual({ name: 'DW 0,55' })
-    expect(bodies[1]).toMatchObject({ articles: [newId] })
-    expect(wrapper.emitted('added')).toHaveLength(1)
     expect((wrapper.get(`#spec-${newId}-${kwId}`).element as HTMLInputElement).value).toBe('0,55')
     expect(valueOf(wrapper, kwId)).toBe('0,4')
     expect(wrapper.text()).toContain('Niet in de webshop: vul code en prijs in')
-    expect(wrapper.text()).toContain('2 varianten uit deze PDF staan')
+    // Only the new row is read; the series is not compared again.
+    expect(calls).toEqual([`POST /api/articles/${groupId}/documents/specs`])
+  })
 
-    await wrapper.get('button[aria-label="DW 1,1 niet voeren"]').trigger('click')
+  it('reads variants that are added during a reading together afterwards (TAK-0639)', async () => {
+    const ids = ['0193a1c2-7d4e-7f00-8a00-0000000a0011', '0193a1c2-7d4e-7f00-8a00-0000000a0012']
+    stubFetch({ [`GET /api/articles/${groupId}/specs`]: [200, grid({}, {})] })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
     await flushPromises()
-    expect(wrapper.text()).toContain('1 variant wordt niet gevoerd')
-    expect(wrapper.text()).toContain('1 variant uit deze PDF staat')
-    await wrapper.get('button[aria-label="DW 1,1 toch voeren"]').trigger('click')
+    const asked: string[][] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ missing: [], unstocked: [] }), { status: 200 }))
+      asked.push((JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { articles: string[] }).articles)
+      return Promise.resolve(new Response(JSON.stringify({ proposals: [], model: 'x' }), { status: 200 }))
+    })
+    void wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await Promise.all(ids.map((id) => wrapper.vm.addRow({ id, code: id, name: 'Ebara', label: id, new: true, values: {} })))
     await flushPromises()
-    expect(wrapper.text()).not.toContain('niet gevoerd')
-    expect(wrapper.find('button[aria-label="DW 1,1 toevoegen"]').exists()).toBe(true)
-    // Adding one reads only that one; the series is not compared again.
-    expect(calls.filter((call) => call.endsWith('/documents/variants'))).toEqual([])
+    expect(asked).toEqual([[subId], ids])
+  })
+
+  it('lets the user choose between two rows of the source, for all fields at once (TAK-0641)', async () => {
+    const data = grid({}, {})
+    const otherId = '0193a1c2-7d4e-7f00-8a00-0000000a0008'
+    const rows = [data.rows[0], { ...data.rows[0], id: otherId, code: 'EB.DW.2' }]
+    const option = (label: string, value: string) => ({ label, values: [value], text: `${value} V`, quote: `In ${value}`, converted: false, doubt: '' })
+    const waiting = (article: string, low: string, high: string) => proposal(voltId, { article, status: 'choose', options: [option('4OL (olie)', low), option('4GG (hars)', high)] })
+    const { wrapper } = await readWith({ ...data, rows }, [waiting(subId, '4', '5'), waiting(otherId, '8', '9'), proposal(kwId, { values: ['0.37'], text: '0,37 kW' })])
+    const volt = (id: string) => (wrapper.get(`#spec-${id}-${voltId}`).element as HTMLInputElement).value
+    expect([volt(subId), volt(otherId)]).toEqual(['', ''])
+    expect(wrapper.text()).toContain('voor alle 2 velden')
+    // The other variant has no kW, while the source gave it for this one.
+    expect(wrapper.text()).toContain('Niet met zekerheid gevonden.')
+
+    await wrapper.get('.spec-source__option').trigger('click')
+    expect([volt(subId), volt(otherId)]).toEqual(['4', ''])
+    expect(wrapper.text()).toContain('Uit PDF dab.pdf (4OL (olie)).')
+    // One field left: its own buttons are enough.
+    expect(wrapper.find('.spec-read__choices').exists()).toBe(false)
+    wrapper.unmount()
+
+    const second = await readWith({ ...data, rows }, [waiting(subId, '4', '5'), waiting(otherId, '8', '9')])
+    expect(second.wrapper.text()).toContain('Kies bij 2 velden welke rij van de bron klopt.')
+    await second.wrapper.findAll('.spec-read__choices button').find((button) => button.text() === '4GG (hars)')?.trigger('click')
+    const after = [subId, otherId].map((id) => (second.wrapper.get(`#spec-${id}-${voltId}`).element as HTMLInputElement).value)
+    expect(after).toEqual(['5', '9'])
   })
 
   it('splits the attributes when a category has very many', async () => {
