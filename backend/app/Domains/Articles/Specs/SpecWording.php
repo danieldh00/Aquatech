@@ -40,6 +40,14 @@ final class SpecWording
         ], $value);
     }
 
+    /** Whether the whole value is a material in the words of `dutch`, such as "RVS 304" or "Cast iron". */
+    public static function isMaterial(string $value): bool
+    {
+        $dutch = self::dutch(trim($value));
+
+        return in_array($dutch, self::MATERIALS, true) || preg_match('/^RVS(?: '.self::GRADE.')?$/u', $dutch) === 1;
+    }
+
     /** The same for two spellings of one fact: no difference in capitals, and none in spaces or hyphens next to a letter. */
     public static function key(string $value): string
     {

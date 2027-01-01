@@ -65,8 +65,6 @@ export interface CardItem extends ShopItem {
 /** One block of the specification filters in the side bar (TAK-0162): a van–tot range or a list of checkboxes. */
 export type SpecFilterGroup =
   | { key: string; name: string; unit: string; help?: string; kind: 'range'; fromName: string; toName: string; from: string; to: string; min: string; max: string }
-  /** A range attribute: the customer fills in what is needed, and what has it within its range fits (Melding: TAK-0640). */
-  | { key: string; name: string; unit: string; help?: string; kind: 'contains'; fieldName: string; value: string; min: string; max: string }
   | { key: string; name: string; unit: string; help?: string; kind: 'list'; fieldName: string; options: { value: string; label: string; count: number; checked: boolean }[] }
 
 /** The specification filters of a category or search page (storefront-vue-model.js, specFiltersModelOf); new shop only. */

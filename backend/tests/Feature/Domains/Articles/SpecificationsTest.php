@@ -8,7 +8,6 @@ use App\Domains\Articles\Category;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\CategorySpecAttribute;
 use App\Domains\Articles\Specifications\SpecAttribute;
-use App\Domains\Articles\Specifications\SpecValueFormat;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
@@ -16,11 +15,11 @@ use App\Support\Spreadsheet\XlsxWriter;
 use App\Support\Spreadsheet\ZipReader;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Tests\Support\ExcelSaved;
 use Tests\TestCase;
 
 /**
@@ -432,203 +431,32 @@ final class SpecificationsTest extends TestCase
         $upload($edited)->assertOk()->assertJsonPath('change_count', 1)->assertJsonPath('changes.0.new', '2,2 kW')->assertJsonPath('error_count', 1);
     }
 
-    /** A typed range and how it is stored and shown; an error is the key of its message (Melding: TAK-0640). */
-    public function test_a_range_is_read_as_people_type_it(): void
-    {
-        $flow = ['type' => SpecAttribute::RANGE, 'unit' => 'liter per uur', 'choices' => [], 'multiple' => false];
-        foreach ([
-            ['1800-5400', ['1800', '5400'], '1.800 - 5.400 liter per uur', '1800-5400'],
-            ['1800 - 5400', ['1800', '5400'], '1.800 - 5.400 liter per uur', '1800-5400'],
-            ['1.800 tot 5.400 liter per uur', ['1800', '5400'], '1.800 - 5.400 liter per uur', '1800-5400'],
-            ['1 800 – 5 400', ['1800', '5400'], '1.800 - 5.400 liter per uur', '1800-5400'],
-            ['0,5-2,5', ['0.5', '2.5'], '0,5 - 2,5 liter per uur', '0,5-2,5'],
-            ['-10 tot 40', ['-10', '40'], '-10 tot 40 liter per uur', '-10 tot 40'],
-            ['-10--5', ['-10', '-5'], '-10 tot -5 liter per uur', '-10 tot -5'],
-            ['5400', ['5400'], '5.400 liter per uur', '5400'],
-            ['7-7', ['7'], '7 liter per uur', '7'],
-            // The stored form: a point is a decimal point.
-            [['1.125', '2.375'], ['1.125', '2.375'], '1,125 - 2,375 liter per uur', '1,125-2,375'],
-            [['1.125'], ['1.125'], '1,125 liter per uur', '1,125'],
-        ] as [$typed, $values, $shown, $cell]) {
-            $label = json_encode($typed, JSON_THROW_ON_ERROR);
-            $this->assertSame(['values' => $values], SpecValueFormat::parse($flow, $typed), $label);
-            $this->assertSame([$shown, $cell], [SpecValueFormat::display($flow, $values), SpecValueFormat::cell($flow, $values)], $label);
-            $this->assertSame(['values' => $values], SpecValueFormat::parse($flow, $cell), 'Downloaded and uploaded again: '.$label);
-        }
-        foreach (['5400-1800' => 'spec_range_order', 'veel' => 'spec_not_a_range', '1800-' => 'spec_not_a_range', '1-2-3' => 'spec_not_a_range', '1800; 5400' => 'spec_not_a_range', '1800 - 5400 m3/h' => 'spec_not_a_range'] as $typed => $error) {
-            $this->assertSame(['error' => $error], SpecValueFormat::parse($flow, (string) $typed), (string) $typed);
-        }
-    }
-
-    public function test_a_range_attribute_is_filled_in_on_the_screen_and_in_excel(): void
+    /** The type "bereik" is gone; what was filled in stays as text (Melding: TAK-0640). */
+    public function test_a_range_of_before_becomes_a_text_without_losing_a_number(): void
     {
         $this->actingAs(User::factory()->admin()->create());
+        $migration = require database_path('migrations/0704_turn_range_spec_attributes_into_text.php');
+        $this->assertInstanceOf(Migration::class, $migration);
+        $this->assertTrue(method_exists($migration, 'down') && method_exists($migration, 'up'));
+        $migration->down();
         $category = $this->category('Bronpompen', 'Losse bronpompen');
-        $this->postJson('/api/articles/spec-attributes', ['name' => 'Min - max debiet', 'type' => 'bereik', 'unit' => 'liter per uur'])->assertSuccessful();
-        $id = SpecAttribute::query()->where('type', SpecAttribute::RANGE)->sole()->id;
-        $this->link($category, [['spec_attribute_id' => $id, 'position' => 0, 'default' => '1000-2000']]);
-        $pump = $this->article('POMP-1', $category);
-        $this->article('POMP-2', $category);
-
-        $this->putJson("/api/articles/{$pump->id}/specs", ['cells' => [$pump->id => [$id => '5400-1800']]])->assertUnprocessable()
-            ->assertJsonPath('errors', ["cells.{$pump->id}.{$id}" => ['Het eerste getal is groter dan het tweede.']]);
-        $this->assertSame(0, ArticleSpecValue::query()->count());
-        $this->putJson("/api/articles/{$pump->id}/specs", ['cells' => [$pump->id => [$id => '1800 tot 5400']]])->assertOk()->assertJsonPath("rows.0.values.{$id}", ['1800', '5400']);
-
-        $download = (string) $this->get("/api/articles/specs/export?category_id={$category->id}")->assertOk()->getContent();
-        $table = (new XlsxReader)->read($download);
-        $this->assertSame('Min - max debiet (liter per uur)', $table['headers'][3]);
-        $this->assertSame(['1800-5400', '1.000 - 2.000 liter per uur (standaard categorie)'], array_map(static fn (array $row): string => $row['cells'][3] ?? '', $table['rows']));
-        // The whole column has the format Text, so Excel leaves a typed 5-10 alone.
-        $this->assertMatchesRegularExpression('/<col min="4" max="4"[^>]* style="2"/', (string) (new ZipReader($download))->read('xl/worksheets/sheet1.xml'));
-        $upload = fn (string $bytes): TestResponse => $this->postJson('/api/articles/specs/import', ['file' => UploadedFile::fake()->createWithContent('specificaties.xlsx', $bytes)])->assertOk();
-        $upload($download)->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 0);
-
-        $file = static fn (string|float|int $cell): string => (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Min - max debiet (liter per uur)'], 'rows' => [['POMP-2', $cell]]]]);
-        $upload($file('5-10'))->assertJsonPath('changes.0.new', '5 - 10 liter per uur')->assertJsonPath('error_count', 0);
-        $upload($file(2.5))->assertJsonPath('changes.0.new', '2,5 liter per uur');
-        // A typed 5-10 that Excel made a date of is the day number 46300 or so: never silently a flow.
-        foreach ([[46300, 'd\\-mmm'], [219268, 'mmm\\-yy'], [18384, '[$-413]mmm yy']] as [$day, $format]) {
-            $upload(ExcelSaved::withFormat($file($day), $format))->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 1);
+        $flow = $this->attribute('Min - max debiet', 'bereik', 'liter per uur');
+        $other = $this->attribute('Max debiet', SpecAttribute::NUMBER, 'liter per uur');
+        $this->link($category, [['spec_attribute_id' => $flow->id, 'position' => 0]]);
+        CategorySpecAttribute::query()->update(['default_values' => json_encode(['-10', '40.5'])]);
+        $stored = [];
+        foreach (['A' => ['1800', '5400'], 'B' => ['10800'], 'C' => ['0.5', '2.25']] as $code => $values) {
+            $stored[$code] = ArticleSpecValue::query()->create(['article_id' => $this->article($code, $category)->id, 'spec_attribute_id' => $flow->id, 'values' => $values])->id;
         }
-        // The same number without a date format is just a number.
-        foreach ([7000, 46300] as $number) {
-            $upload($file($number))->assertJsonPath('change_count', 1)->assertJsonPath('error_count', 0);
-            $upload(ExcelSaved::withFormat($file($number), '#,##0 "m3/day"'))->assertJsonPath('change_count', 1)->assertJsonPath('error_count', 0);
-        }
-        $upload($file('46300'))->assertJsonPath('change_count', 1);
-    }
+        $number = ArticleSpecValue::query()->create(['article_id' => Article::query()->where('code', 'A')->sole()->id, 'spec_attribute_id' => $other->id, 'values' => ['5400']]);
 
-    /**
-     * A minimum and a maximum on an article group, variants, loose articles and a category default.
-     *
-     * @return array{low: SpecAttribute, high: SpecAttribute, category: Category, articles: array<string, Article>}
-     */
-    private function minAndMax(): array
-    {
-        $category = $this->category('Bronpompen', 'Losse bronpompen');
-        $low = $this->attribute('Min debiet', SpecAttribute::NUMBER, 'l/u');
-        $high = $this->attribute('Max debiet', SpecAttribute::NUMBER, 'l/u');
-        $high->update(['customer_help' => 'Hoeveel water de pomp geeft.', 'search_hints' => 'Qmax']);
-        $low->update(['search_hints' => 'Qmin']);
-        $this->link($category, [
-            ['spec_attribute_id' => $low->id, 'position' => 3, 'filter' => false],
-            ['spec_attribute_id' => $high->id, 'position' => 1, 'filter' => true, 'required' => true, 'default' => '9000'],
-        ]);
-        $group = $this->article('GRP', $category, ['is_group' => true, 'sale_price_cents' => null]);
-        $articles = [
-            'GRP' => $group,
-            'GRP-1' => $this->article('GRP-1', $category, ['group_id' => $group->id, 'sub_values' => ['Maat' => '1']]),
-            'GRP-2' => $this->article('GRP-2', $category, ['group_id' => $group->id, 'sub_values' => ['Maat' => '2']]),
-            'LOS' => $this->article('LOS', $category),
-            // Without a category there is no default: only the minimum is known.
-            'KAAL' => $this->article('KAAL', null),
-        ];
-        foreach ([['GRP', $low, '1800'], ['GRP-1', $high, '5400'], ['LOS', $low, '1.125'], ['LOS', $high, '2.5'], ['KAAL', $low, '700']] as [$code, $attribute, $number]) {
-            ArticleSpecValue::query()->create(['article_id' => $articles[$code]->id, 'spec_attribute_id' => $attribute->id, 'values' => [$number]]);
-        }
+        $migration->up();
 
-        return ['low' => $low, 'high' => $high, 'category' => $category, 'articles' => $articles];
-    }
-
-    public function test_a_minimum_and_a_maximum_become_one_range_after_a_preview(): void
-    {
-        $this->actingAs(User::factory()->admin()->create());
-        ['low' => $low, 'high' => $high, 'category' => $category, 'articles' => $articles] = $this->minAndMax();
-        $body = ['low' => $low->id, 'high' => $high->id, 'name' => 'Min - max debiet'];
-
-        $preview = $this->postJson('/api/articles/spec-attributes/merge-range', $body)->assertOk()
-            ->assertJsonPath('merged', false)->assertJsonPath('complete', 3)->assertJsonPath('incomplete', 2)->assertJsonPath('wrong', 0);
-        $rows = [];
-        foreach ((array) $preview->json('rows') as $row) {
-            $this->assertIsArray($row);
-            /** @var array{code: string, name: string, low: string, high: string, result: string, problem: string} $row */
-            $rows[$row['code'] ?: $row['name']] = [$row['low'], $row['high'], $row['result'], $row['problem']];
-        }
-        $this->assertEquals([
-            $category->name => ['', '9.000', '9.000 l/u', 'incomplete'],
-            'GRP' => ['1.800', '9.000', '1.800 - 9.000 l/u', ''],
-            'GRP-1' => ['1.800', '5.400', '1.800 - 5.400 l/u', ''],
-            'LOS' => ['1,125', '2,5', '1,125 - 2,5 l/u', ''],
-            'KAAL' => ['700', '', '700 l/u', 'incomplete'],
-        ], $rows);
-        $this->assertSame('incomplete', $preview->json('rows.0.problem'), 'What needs a look goes first.');
-        $this->assertSame([2, 5], [SpecAttribute::query()->count(), ArticleSpecValue::query()->count()], 'A preview changes nothing.');
-
-        $this->postJson('/api/articles/spec-attributes/merge-range', [...$body, 'fingerprint' => $preview->json('fingerprint')])->assertOk()->assertJsonPath('merged', true);
-        $range = SpecAttribute::query()->sole();
-        $this->assertSame(['Min - max debiet', SpecAttribute::RANGE, 'l/u', 'Hoeveel water de pomp geeft.'], [$range->name, $range->type, $range->unit, $range->customer_help]);
-        $this->assertSame("Qmin\nQmax", $range->search_hints);
-        $link = CategorySpecAttribute::query()->sole();
-        $this->assertSame([$category->id, 1, true, true, ['9000']], [$link->category_id, $link->position, $link->required, $link->filter, $link->default_values]);
-        $values = ArticleSpecValue::query()->get()->mapWithKeys(static fn (ArticleSpecValue $value): array => [$value->article_id => $value->values])->all();
-        $this->assertEquals([
-            $articles['GRP']->id => ['1800', '9000'], $articles['GRP-1']->id => ['1800', '5400'],
-            $articles['LOS']->id => ['1.125', '2.5'], $articles['KAAL']->id => ['700'],
-        ], $values);
-        $this->assertDatabaseHas('audit_log', ['event' => 'articles.spec_attributes_merged']);
-    }
-
-    public function test_a_subcategory_keeps_the_settings_of_its_parent_in_the_range(): void
-    {
-        $this->actingAs(User::factory()->admin()->create());
-        $parent = $this->category('Pompen', 'Alle pompen');
-        $child = $this->category('Bronpompen', 'Losse bronpompen');
-        $child->forceFill(['parent_id' => $parent->id])->save();
-        $low = $this->attribute('Min debiet', SpecAttribute::NUMBER, 'l/u');
-        $high = $this->attribute('Max debiet', SpecAttribute::NUMBER, 'l/u');
-        $this->link($parent, [['spec_attribute_id' => $low->id, 'position' => 1, 'filter' => true, 'required' => true]]);
-        $this->link($child, [['spec_attribute_id' => $high->id, 'position' => 4, 'filter' => false, 'required' => false]]);
-        $body = ['low' => $low->id, 'high' => $high->id, 'name' => 'Min - max debiet'];
-
-        $fingerprint = $this->postJson('/api/articles/spec-attributes/merge-range', $body)->assertOk()->json('fingerprint');
-        $this->postJson('/api/articles/spec-attributes/merge-range', [...$body, 'fingerprint' => $fingerprint])->assertOk()->assertJsonPath('merged', true);
-
-        $link = CategorySpecAttribute::query()->where('category_id', $child->id)->sole();
-        $this->assertSame([1, true, true], [$link->position, $link->required, $link->filter]);
-    }
-
-    public function test_a_join_stops_when_the_preview_is_old_or_a_minimum_is_above_its_maximum(): void
-    {
-        $this->actingAs(User::factory()->admin()->create());
-        ['low' => $low, 'high' => $high, 'articles' => $articles] = $this->minAndMax();
-        $body = ['low' => $low->id, 'high' => $high->id, 'name' => 'Min debiet'];
-        $fingerprint = $this->postJson('/api/articles/spec-attributes/merge-range', $body)->assertOk()->json('fingerprint');
-
-        ArticleSpecValue::query()->where('article_id', $articles['LOS']->id)->where('spec_attribute_id', $high->id)->update(['values' => json_encode(['1'])]);
-        $this->postJson('/api/articles/spec-attributes/merge-range', [...$body, 'fingerprint' => $fingerprint])->assertConflict()->assertJsonPath('code', 'changed');
-        $wrong = $this->postJson('/api/articles/spec-attributes/merge-range', $body)->assertOk()->assertJsonPath('wrong', 1)->assertJsonPath('rows.0.code', 'LOS')->assertJsonPath('rows.0.result', '');
-        $this->postJson('/api/articles/spec-attributes/merge-range', [...$body, 'fingerprint' => $wrong->json('fingerprint')])->assertConflict();
-        $this->assertSame([2, 5], [SpecAttribute::query()->count(), ArticleSpecValue::query()->count()]);
-
-        // The name of one of the two may be used again.
-        ArticleSpecValue::query()->where('article_id', $articles['LOS']->id)->where('spec_attribute_id', $high->id)->update(['values' => json_encode(['3'])]);
-        $fresh = $this->postJson('/api/articles/spec-attributes/merge-range', $body)->assertOk()->json('fingerprint');
-        $this->postJson('/api/articles/spec-attributes/merge-range', [...$body, 'fingerprint' => $fresh])->assertOk();
-        $this->assertSame('Min debiet', SpecAttribute::query()->sole()->name);
-    }
-
-    public function test_only_two_numbers_of_the_own_organisation_with_the_same_unit_can_be_joined_by_an_admin(): void
-    {
-        $url = '/api/articles/spec-attributes/merge-range';
-        $low = $this->attribute('Min debiet', SpecAttribute::NUMBER, 'l/u');
-        $high = $this->attribute('Max debiet', SpecAttribute::NUMBER, 'l/u');
-        $body = ['low' => $low->id, 'high' => $high->id, 'name' => 'Min - max debiet'];
-        $this->postJson($url, $body)->assertUnauthorized();
-        $this->actingAs(User::factory()->withRights('artikelen.bewerken')->create());
-        $this->postJson($url, $body)->assertForbidden();
-
-        $this->actingAs(User::factory()->admin()->create());
-        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
-        $foreign = $this->foreign(new SpecAttribute, $other->id, ['name' => 'Max debiet', 'type' => SpecAttribute::NUMBER, 'unit' => 'l/u', 'choices' => [], 'multiple' => false]);
-        $height = $this->attribute('Max opvoerhoogte', SpecAttribute::NUMBER, 'm');
-        $text = $this->attribute('Materiaal', SpecAttribute::TEXT);
-        $this->attribute('Bezet', SpecAttribute::TEXT, 'l/u');
-        foreach ([['high', $foreign->id], ['high', $height->id], ['high', $text->id], ['high', $low->id], ['high', 'x'], ['name', 'Bezet'], ['name', '']] as [$field, $value]) {
-            $this->postJson($url, [...$body, $field => $value])->assertUnprocessable()->assertJsonValidationErrors($field);
-        }
-        $this->postJson($url, [...$body, 'fingerprint' => str_repeat('a', 64)])->assertConflict();
-        $this->assertSame(5, SpecAttribute::query()->count());
+        $this->assertSame(SpecAttribute::TEXT, $flow->refresh()->type);
+        $this->assertSame([['1.800 - 5.400 liter per uur'], ['10.800 liter per uur'], ['0,5 - 2,25 liter per uur']], array_map(static fn (string $id): array => ArticleSpecValue::query()->findOrFail($id)->values, array_values($stored)));
+        $this->assertSame(['-10 tot 40,5 liter per uur'], CategorySpecAttribute::query()->sole()->default_values);
+        $this->assertSame([SpecAttribute::NUMBER, ['5400']], [$other->refresh()->type, $number->refresh()->values]);
+        $this->postJson('/api/articles/spec-attributes', ['name' => 'Nog een', 'type' => 'bereik', 'unit' => ''])->assertJsonValidationErrors('type');
     }
 
     /**

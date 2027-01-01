@@ -63,17 +63,6 @@ final class XlsxTest extends TestCase
         $this->assertSame([['line' => 3, 'cells' => ['Jan de Vries', '', '612345678']]], $table['rows']);
     }
 
-    public function test_a_number_that_shows_as_a_date_is_reported(): void
-    {
-        $bytes = (new XlsxWriter)->build([['name' => 'A', 'header' => ['Code', 'Debiet'], 'rows' => [['5', 46300], ['x', null]]]]);
-
-        $this->assertSame([1 => [], 2 => [], 3 => []], (new XlsxReader)->read($bytes)['dates']);
-        $this->assertSame([1 => [], 2 => [1], 3 => []], (new XlsxReader)->read(ExcelSaved::withFormat($bytes, 'd\\-mmm'))['dates']);
-        foreach (['General', '0.00', '[Red]#,##0 "dagen"', '#,##0\\ \\d'] as $format) {
-            $this->assertSame([1 => [], 2 => [], 3 => []], (new XlsxReader)->read(ExcelSaved::withFormat($bytes, $format))['dates'], $format);
-        }
-    }
-
     public function test_something_that_is_not_an_xlsx_is_refused(): void
     {
         $this->expectException(SpreadsheetException::class);
