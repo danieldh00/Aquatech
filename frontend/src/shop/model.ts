@@ -220,6 +220,8 @@ export interface ProductPageModel {
     /** help = the explanation behind the "?" (Melding: TAK-0632). */
     specifications: { name: string; value: string; help?: string }[]
     documents: { id: string; name: string; size: number }[]
+    /** Measuring points of the pumps of this product, only when the shown one has them (Melding: TAK-0637). */
+    pumpCurves?: PumpCurveSeries[]
   }
   related: {
     fits: CardItem[]
@@ -227,6 +229,13 @@ export interface ProductPageModel {
     bundle: { codes: string[]; names: string[]; total: number } | null
   } | null
   readMore: { path: string; title: string }[]
+}
+
+/** The pump curve of one variant: pairs of m³ per hour and metres, sorted by flow. */
+export interface PumpCurveSeries {
+  label: string
+  current: boolean
+  points: [number, number][]
 }
 
 /** One category in the side tree of a browse page; subcategories only along the path to the current page. */

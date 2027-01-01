@@ -14,7 +14,7 @@ use App\Domains\Webshop\KeywordLists;
  * @phpstan-type Spec array{name: string, value: string, key?: string}
  * @phpstan-type SpecHelp array{keys: array<string, string>, names: array<string, string>}
  * @phpstan-type Document array{id: string, name: string, size: int|float}
- * @phpstan-type Details array{description: string, specifications: list<Spec>, ean: string, documents: list<Document>, brand?: string, seoTitle?: string, seoDescription?: string}
+ * @phpstan-type Details array{description: string, specifications: list<Spec>, ean: string, documents: list<Document>, brand?: string, seoTitle?: string, seoDescription?: string, pumpCurve?: list<array{float, float}>}
  * @phpstan-type Rule array{method: string, minQty: int|float, maxQty: int|float|null}
  * @phpstan-type LeadInfo array{override: array{min: int|float, max: int|float}|null, supplierLeadDays: int|float|null, expectedDate: string, itemRules: list<Rule>}
  * @phpstan-type Lead array{min: int, max: int}
@@ -59,7 +59,7 @@ final class ShopProductFeed
         foreach ($articles as $article) {
             $groupShown = JsValue::truthy($article['group_id'] ?? null) ? ($groupDetails[JsValue::string($article['group_id'])] ?? null) : null;
             $code = JsValue::string($article['code'] ?? null);
-            $details[$code] = [...self::shown($article, $groupShown), 'documents' => [...self::documents($article), ...($groupShown['documents'] ?? [])]];
+            $details[$code] = [...self::shown($article, $groupShown), 'documents' => [...self::documents($article), ...($groupShown['documents'] ?? [])], ...self::pumpCurve($article['pump_curve'] ?? null)];
             $lead[$code] = self::leadInfo($article['delivery'] ?? null);
         }
         $byId = [];
@@ -107,6 +107,18 @@ final class ShopProductFeed
             'seoTitle' => JsValue::trim(JsValue::text($owner['seo_title'] ?? null)),
             'seoDescription' => $seoDescription !== '' ? $seoDescription : ($group['seoDescription'] ?? ''),
         ];
+    }
+
+    /**
+     * The measuring points of a pump (Melding: TAK-0637) as pairs of m³ per hour and metres; nothing without at least two.
+     *
+     * @return array{pumpCurve?: list<array{float, float}>}
+     */
+    private static function pumpCurve(mixed $raw): array
+    {
+        $points = array_map(static fn (array $point): array => [self::number($point['flow'] ?? null), self::number($point['head'] ?? null)], ShopKnowledge::listOf($raw));
+
+        return count($points) > 1 ? ['pumpCurve' => $points] : [];
     }
 
     /** A description as the shop keeps it (sanitizeDescription). */

@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $sort
  * @property string|null $price_factor
  * @property int|null $install_minutes_hundredths installation time per unit for the articles below it (TAK-0362)
+ * @property bool $pump_curve articles of this category and below have a pump curve (TAK-0637)
  * @property CarbonImmutable|null $archived_at
  */
 final class Category extends Model
@@ -45,6 +46,7 @@ final class Category extends Model
             'sort' => 'integer',
             'price_factor' => 'decimal:4',
             'install_minutes_hundredths' => 'integer',
+            'pump_curve' => 'boolean',
             'archived_at' => 'immutable_datetime',
         ];
     }

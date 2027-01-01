@@ -42,6 +42,7 @@ import ArticleDelivery from '@/components/articles/ArticleDelivery.vue'
 import ArticleShipping from '@/components/articles/ArticleShipping.vue'
 import ArticleShippingClass from '@/components/articles/ArticleShippingClass.vue'
 import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
+import ArticlePumpCurve from '@/components/articles/ArticlePumpCurve.vue'
 import ArticleSpecifications from '@/components/articles/ArticleSpecifications.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
@@ -1026,6 +1027,12 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         title="Specificaties"
         :message="pendingMessage"
       />
+      <UiEditArea v-if="hasId" right="artikelen.bewerken">
+        <ArticlePumpCurve
+          :key="`${article.id}-${article.category_id ?? ''}`"
+          :article-id="article.id"
+        />
+      </UiEditArea>
       <UiEditArea v-if="hasId" right="artikelen.bewerken">
         <ArticleShopTerms
           :article-id="article.id"

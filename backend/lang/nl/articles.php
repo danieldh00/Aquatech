@@ -164,5 +164,8 @@ return [
     'spec_choice_in_default' => 'De keuze ":choice" is de standaardwaarde van een categorie en kan niet weg.',
     'spec_multiple_in_default' => 'Een categorie heeft meerdere standaardwaarden; zet "Meerdere waarden toegestaan" pas uit als dat er één is.',
     'spec_import_default_changed' => 'Deze cel is de standaardwaarde van de categorie. Haal "(standaard categorie)" weg om een eigen waarde in te vullen.',
+    'pump_curve_unknown' => 'Dit artikel heeft geen pompcurve. Vernieuw de pagina.',
+    'pump_curve_too_short' => 'Een pompcurve heeft minstens twee punten.',
+    'pump_curve_same_flow' => 'Twee punten hebben dezelfde capaciteit.',
     'spec_import_has_errors' => 'Het bestand heeft fouten; die rijen worden overgeslagen.',
 ];
