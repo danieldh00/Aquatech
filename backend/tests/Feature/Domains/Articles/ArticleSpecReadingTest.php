@@ -585,6 +585,16 @@ final class ArticleSpecReadingTest extends TestCase
         $this->assertSame(['found', ['4.5']], [($one = $this->read($group, [$first])['G.1.k3'])['status'], $one['values']]);
     }
 
+    /** Melding: TAK-0642. */
+    public function test_the_hints_of_an_attribute_go_along_with_its_question_only(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$group, $first] = $this->series();
+        $this->attributes['k5']->update(['search_hints' => 'Housing. Niet: waaier.']);
+        $this->postJson("/api/articles/{$group->id}/documents/specs", $this->question([$first]))->assertOk();
+        $this->assertSame(['k5' => 'Housing. Niet: waaier.'], array_filter(array_column($this->asked['attributes'] ?? [], 'hints', 'key')));
+    }
+
     /** Melding: TAK-0641. */
     public function test_what_is_filled_in_goes_along_to_pick_the_row(): void
     {
@@ -723,7 +733,7 @@ final class ArticleSpecReadingTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'model' => 'x', 'content' => [['type' => 'text', 'text' => '{"values":[]}']]])]);
-        $attributes = [['key' => 'k1', 'name' => 'Materiaal', 'type' => 'tekst', 'unit' => '', 'choices' => [], 'multiple' => false, 'known' => ['RVS 304']]];
+        $attributes = [['key' => 'k1', 'name' => 'Materiaal', 'type' => 'tekst', 'unit' => '', 'choices' => [], 'multiple' => false, 'known' => ['RVS 304'], 'hints' => 'Casing. Niet: waaier.']];
         $articles = [['key' => 'a1', 'text' => 'Pomp 4/9']];
         (new AnthropicArticleSpecReader)->read('sk-test', AiModels::DEFAULT, [['key' => 'b1', 'kind' => 'pdf', 'name' => 'x', 'article' => '', 'media_type' => 'application/pdf', 'base64' => 'AAAA']], $attributes, $articles);
         app(AnthropicArticleSpecSearcher::class)->search('sk-test', AiModels::LIGHT, $attributes, $articles);
@@ -734,6 +744,9 @@ final class ArticleSpecReadingTest extends TestCase
             $body = (string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $this->assertStringContainsString(substr((string) json_encode(AnthropicArticleSpecReader::WORDING, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1), $body);
             $this->assertStringContainsString('bestaande_waarden', $body);
+            // What the admin typed at the attribute, with the rule to follow it (Melding: TAK-0642).
+            $this->assertStringContainsString('Casing. Niet: waaier.', $body);
+            $this->assertStringContainsString('komen die van de beheerder', $body);
             // Both numbers of a range (Melding: TAK-0640).
             $this->assertStringContainsString('amount_to', $body);
             // Which row to take, and a choice when there are more (Melding: TAK-0641).

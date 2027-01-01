@@ -229,10 +229,11 @@ final class ArticleSpecReading
         $attributeOf = [];
         $questions = [];
         $known = $this->known($grid, $attributes, $known);
+        $hints = SpecAttribute::query()->whereIn('id', array_column($attributes, 'id'))->get(['id', 'search_hints'])->mapWithKeys(static fn (SpecAttribute $attribute): array => [$attribute->id => $attribute->search_hints])->all();
         foreach ($attributes as $index => $attribute) {
             $key = 'k'.($index + 1);
             $attributeOf[$key] = $attribute['id'];
-            $questions[] = ['key' => $key, 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices'], 'multiple' => $attribute['multiple'], 'known' => $known[$attribute['id']] ?? []];
+            $questions[] = ['key' => $key, 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices'], 'multiple' => $attribute['multiple'], 'known' => $known[$attribute['id']] ?? [], 'hints' => $hints[$attribute['id']] ?? ''];
         }
 
         return [$articleOf, $targets, $attributeOf, $questions];

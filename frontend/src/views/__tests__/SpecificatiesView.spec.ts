@@ -19,7 +19,7 @@ const catalogue = {
   kpis: { articles: 0, article_groups: 0, without_category: 0, following_factor: 0, archived: 0 },
   price_settings: { default_factor: null, rounding_mode: 'cent', rounding_direction: 'dichtstbij' },
 }
-const attribute = (id: string, name: string) => ({ id, name, type: 'getal', unit: '', choices: [], multiple: false, customer_help: '' })
+const attribute = (id: string, name: string) => ({ id, name, type: 'getal', unit: '', choices: [], multiple: false, customer_help: '', search_hints: '' })
 const specRow = (categoryId: string, name: string) => ({
   ...attribute(attributeId, name), position: 0, required: false, filter: false, filter_position: 0, filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId,
   own_default: [] as string[], default_values: [] as string[],
@@ -124,9 +124,9 @@ describe('SpecificatiesView', () => {
     expect((required().element as HTMLInputElement).checked).toBe(true)
   })
 
-  it('shows and saves the explanation for customers of a kenmerk (TAK-0632)', async () => {
+  it('shows and saves the explanation for customers and the search terms of a kenmerk (TAK-0632, TAK-0642)', async () => {
     const sent: Record<string, unknown>[] = []
-    const stored = { ...attribute(attributeId, 'Opvoerhoogte'), customer_help: 'Oude uitleg' }
+    const stored = { ...attribute(attributeId, 'Opvoerhoogte'), customer_help: 'Oude uitleg', search_hints: 'In, Nennstrom' }
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
       if (init?.method === 'PUT') {
@@ -141,9 +141,12 @@ describe('SpecificatiesView', () => {
     const field = wrapper.get('#spec-attribute-form textarea')
     expect((field.element as HTMLTextAreaElement).value).toBe('Oude uitleg')
     await field.setValue(' Hoe hoog de pomp perst. ')
+    const hints = wrapper.get('#spec-attribute-form .ui-field:last-of-type textarea')
+    expect((hints.element as HTMLTextAreaElement).value).toBe('In, Nennstrom')
+    await hints.setValue(' In, rated current. Niet: Imax. ')
     await wrapper.get('#spec-attribute-form').trigger('submit')
     await flushPromises()
-    expect(sent).toEqual([{ name: 'Opvoerhoogte', type: 'getal', unit: '', choices: [], multiple: false, customer_help: 'Hoe hoog de pomp perst.' }])
+    expect(sent).toEqual([{ name: 'Opvoerhoogte', type: 'getal', unit: '', choices: [], multiple: false, customer_help: 'Hoe hoog de pomp perst.', search_hints: 'In, rated current. Niet: Imax.' }])
   })
 
   it('adds several kenmerken at once, without the ones the category has already (TAK-0630)', async () => {

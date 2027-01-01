@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property list<string> $choices
  * @property bool $multiple
  * @property string $customer_help Explanation behind the "?" in the webshop; empty = no "?" (Melding: TAK-0632)
+ * @property string $search_hints Search terms and hints of the admin for the AI that finds values; never shown to customers (Melding: TAK-0642)
  */
 final class SpecAttribute extends Model
 {
@@ -37,10 +38,10 @@ final class SpecAttribute extends Model
     public const array TYPES = [self::NUMBER, self::RANGE, self::CHOICE, self::YES_NO, self::TEXT];
 
     /** @var list<string> */
-    protected $fillable = ['name', 'type', 'unit', 'choices', 'multiple', 'customer_help'];
+    protected $fillable = ['name', 'type', 'unit', 'choices', 'multiple', 'customer_help', 'search_hints'];
 
     /** @var array<string, string> */
-    protected $attributes = ['customer_help' => ''];
+    protected $attributes = ['customer_help' => '', 'search_hints' => ''];
 
     /**
      * @return array<string, string>

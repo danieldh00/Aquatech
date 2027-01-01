@@ -35,7 +35,10 @@ const attributeSchema = z.object({
 export type SpecAttribute = z.infer<typeof attributeSchema>
 
 const attributeListSchema = z.object({
-  attributes: z.array(z.extend(attributeSchema, { categories: z.int(), defaults: z.int(), articles: z.int() })),
+  attributes: z.array(z.extend(attributeSchema, {
+    /** Search terms and hints for reading and looking up values; only here, never for customers (Melding: TAK-0642). */
+    search_hints: z.string(),
+    categories: z.int(), defaults: z.int(), articles: z.int() })),
 })
 export type SpecAttributeUsage = z.infer<typeof attributeListSchema>['attributes'][number]
 
@@ -88,6 +91,7 @@ export interface SpecAttributeInput {
   choices: string[]
   multiple: boolean
   customer_help: string
+  search_hints: string
 }
 
 export interface CategorySpecInput {

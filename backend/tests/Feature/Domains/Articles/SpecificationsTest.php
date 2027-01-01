@@ -177,6 +177,27 @@ final class SpecificationsTest extends TestCase
         $this->putJson($url, [...$fields, 'customer_help' => ''])->assertOk()->assertJsonPath('customer_help', '');
     }
 
+    /** Melding: TAK-0642. */
+    public function test_search_hints_are_stored_per_attribute_and_only_sent_to_beheer(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->postJson('/api/articles/spec-attributes', ['name' => 'Stroom', 'type' => 'getal', 'unit' => 'A', 'search_hints' => " In, rated current.\nNiet: Imax. "])
+            ->assertCreated()->assertJsonPath('search_hints', "In, rated current.\nNiet: Imax.")->json('id');
+        $id = is_string($id) ? $id : '';
+        $url = '/api/articles/spec-attributes/'.$id;
+        $fields = ['name' => 'Stroom', 'type' => 'getal', 'unit' => 'A'];
+        $this->putJson($url, [...$fields, 'search_hints' => str_repeat('a', 1001)])->assertUnprocessable()->assertJsonValidationErrors('search_hints');
+        // Not sent by a screen from before this field: stays.
+        $this->putJson($url, $fields)->assertOk()->assertJsonPath('search_hints', "In, rated current.\nNiet: Imax.");
+        $this->getJson('/api/articles/spec-attributes')->assertOk()->assertJsonPath('attributes.0.search_hints', "In, rated current.\nNiet: Imax.");
+
+        $category = $this->category('Bronpompen', 'Losse bronpompen');
+        $this->link($category, [['spec_attribute_id' => $id, 'position' => 0]]);
+        $article = $this->article('POMP-1', $category);
+        $this->assertStringNotContainsString('Imax', (string) $this->getJson("/api/articles/{$article->id}/specs")->assertOk()->getContent());
+        $this->putJson($url, [...$fields, 'search_hints' => ''])->assertOk()->assertJsonPath('search_hints', '');
+    }
+
     public function test_subcategories_inherit_attributes_and_can_override_the_settings(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -485,7 +506,8 @@ final class SpecificationsTest extends TestCase
         $category = $this->category('Bronpompen', 'Losse bronpompen');
         $low = $this->attribute('Min debiet', SpecAttribute::NUMBER, 'l/u');
         $high = $this->attribute('Max debiet', SpecAttribute::NUMBER, 'l/u');
-        $high->update(['customer_help' => 'Hoeveel water de pomp geeft.']);
+        $high->update(['customer_help' => 'Hoeveel water de pomp geeft.', 'search_hints' => 'Qmax']);
+        $low->update(['search_hints' => 'Qmin']);
         $this->link($category, [
             ['spec_attribute_id' => $low->id, 'position' => 3, 'filter' => false],
             ['spec_attribute_id' => $high->id, 'position' => 1, 'filter' => true, 'required' => true, 'default' => '9000'],
@@ -533,6 +555,7 @@ final class SpecificationsTest extends TestCase
         $this->postJson('/api/articles/spec-attributes/merge-range', [...$body, 'fingerprint' => $preview->json('fingerprint')])->assertOk()->assertJsonPath('merged', true);
         $range = SpecAttribute::query()->sole();
         $this->assertSame(['Min - max debiet', SpecAttribute::RANGE, 'l/u', 'Hoeveel water de pomp geeft.'], [$range->name, $range->type, $range->unit, $range->customer_help]);
+        $this->assertSame("Qmin\nQmax", $range->search_hints);
         $link = CategorySpecAttribute::query()->sole();
         $this->assertSame([$category->id, 1, true, true, ['9000']], [$link->category_id, $link->position, $link->required, $link->filter, $link->default_values]);
         $values = ArticleSpecValue::query()->get()->mapWithKeys(static fn (ArticleSpecValue $value): array => [$value->article_id => $value->values])->all();

@@ -77,7 +77,7 @@ const attributeSaving = useSubmit()
 const dialogOpen = ref(false)
 const mergeOpen = ref(false)
 const editingId = ref<string | null>(null)
-const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean; customerHelp: string }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '' })
+const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean; customerHelp: string; searchHints: string }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '', searchHints: '' })
 
 const labels = computed(() => categoryLabels(categories.value))
 const categoryOptions = computed(() => [
@@ -289,7 +289,7 @@ function inUse(attribute: SpecAttributeUsage): string | undefined {
 
 function openNew(): void {
   editingId.value = null
-  form.value = { name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '' }
+  form.value = { name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '', searchHints: '' }
   attributeSaving.error.value = null
   attributeSaving.fieldErrors.value = {}
   dialogOpen.value = true
@@ -297,7 +297,7 @@ function openNew(): void {
 
 function openEdit(attribute: SpecAttributeUsage): void {
   editingId.value = attribute.id
-  form.value = { name: attribute.name, type: attribute.type, unit: attribute.unit, choices: attribute.choices.join('\n'), multiple: attribute.multiple, customerHelp: attribute.customer_help }
+  form.value = { name: attribute.name, type: attribute.type, unit: attribute.unit, choices: attribute.choices.join('\n'), multiple: attribute.multiple, customerHelp: attribute.customer_help, searchHints: attribute.search_hints }
   attributeSaving.error.value = null
   attributeSaving.fieldErrors.value = {}
   dialogOpen.value = true
@@ -340,6 +340,7 @@ async function saveAttribute(): Promise<void> {
     choices: form.value.type === 'keuzelijst' ? form.value.choices.split('\n').map((choice) => choice.trim()).filter((choice) => choice !== '') : [],
     multiple: form.value.type === 'keuzelijst' && form.value.multiple,
     customer_help: form.value.customerHelp.trim(),
+    search_hints: form.value.searchHints.trim(),
   }
   const id = editingId.value
   const ok = await attributeSaving.run(async () => {
@@ -741,6 +742,21 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
         <UiTextarea
           :id="id"
           v-model="form.customerHelp"
+          :rows="4"
+          :maxlength="1000"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Zoektermen en aanwijzingen"
+        hint="Zo noemen leveranciers dit kenmerk, en wat juist niet bedoeld is. Het ophalen uit een PDF of foto en het opzoeken gebruiken dit. Bijvoorbeeld: In, rated current, Nennstrom. Niet: aanloopstroom, Imax. Klanten zien dit niet. Leeg mag."
+        :error="attributeSaving.fieldError('search_hints')"
+      >
+        <UiTextarea
+          :id="id"
+          v-model="form.searchHints"
           :rows="4"
           :maxlength="1000"
           :described-by="describedBy"
