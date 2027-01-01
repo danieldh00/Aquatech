@@ -278,7 +278,7 @@ describe('ArticleSpecifications', () => {
 
   it('hands over which variants of the PDF are missing, and reads the values of an added one (TAK-0639)', async () => {
     const newId = '0193a1c2-7d4e-7f00-8a00-0000000a0009'
-    const found = { missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '' }], unstocked: [], numbers: [], pdf: true, all_read: true }
+    const found = { missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '', title: '', value: '' }], unstocked: [], numbers: [], pdf: true, all_read: true }
     const { wrapper } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [], found)
     expect(wrapper.emitted('update:variants')).toEqual([[found]])
     await wrapper.setProps({ variants: found })

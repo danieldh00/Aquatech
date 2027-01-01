@@ -87,6 +87,8 @@ describe('the section on the product page', () => {
     expect(large?.querySelectorAll('.pump-curve-line')).toHaveLength(4)
     expect(large?.querySelector('.pump-curve-name.current')?.textContent).toBe('4/9')
     expect(document.body.textContent).toContain('grijs zijn de andere pompen uit deze serie.')
+    // No text under the table.
+    expect(document.querySelector('.pump-curve-points')?.nextElementSibling?.tagName).toBe('H2')
   })
 
   it('does not speak of other pumps when there is one', async () => {

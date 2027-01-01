@@ -126,7 +126,7 @@ final class SubItemRowsTest extends TestCase
 
         $own = $this->article('EIGEN', null, ['manufacturer_code' => '9001']);
         (new ArticleSupplier)->forceFill(['article_id' => $own->id, 'supplier_id' => $link->supplier_id, 'supplier_sku' => '9002', 'order_qty' => 1])->save();
-        $this->assertStringContainsString('houdt fabrikantnummer 9001', $this->checked(self::newRow('9002', '', 'z'))['message']);
+        $this->assertStringContainsString('houdt fabrikantcode 9001', $this->checked(self::newRow('9002', '', 'z'))['message']);
     }
 
     public function test_an_article_without_a_number_that_looks_the_same_is_a_question(): void

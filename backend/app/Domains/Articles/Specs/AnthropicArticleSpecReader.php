@@ -86,6 +86,9 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader, PumpCurveRe
         .'Per uitvoering: name (de typenaam zoals in het document, zonder merk en zonder omschrijving), source (de sleutel van het bestand), quote (de regel of kop waarin de typenaam staat, letterlijk), '
         .'like (de sleutel van de variant uit de lijst waar hij veel op lijkt en die misschien dezelfde is, anders leeg), '
         .'certainty ("zeker" of "twijfel") en reason (bij twijfel kort waarom, in het Nederlands, anders leeg). '
+        .'Geef per uitvoering ook title en value: de naam en de optiewaarde die hij in het systeem krijgt. Neem als voorbeeld "naam" en "optiewaarde" (of "variant" als die er niet staat) van de variant uit de lijst die er het meest op lijkt: dezelfde onderdelen in dezelfde volgorde, met dezelfde woorden, leestekens en eenheden, en met de waarden van deze uitvoering uit het document. Gebruik een decimale komma. '
+        .'Zet in title en value een onderdeel dat niet of niet eenduidig in het document staat tussen vierkante haken met een vraagteken: "[?]", of met de mogelijkheden erin: "[230V of 400V?]". Doe dat ook als alle varianten in de lijst daar dezelfde waarde hebben. Raad nooit en laat geen eenheid zonder getal staan. Is de lijst leeg, laat title en value dan leeg. '
+        .'Geef in evidence de regels en koppen uit het document waar de getallen in title en value staan, letterlijk. '
         .'Geef daarnaast in numbers het artikelnummer of bestelnummer van de fabrikant per uitvoering van deze serie, ook van de uitvoeringen die al in de lijst staan: '
         .'number (letterlijk zoals in het document), name (de typenaam in het document), article (de sleutel van dezelfde uitvoering in de lijst, leeg als die er niet in staat of als je twijfelt), source en quote (alleen het stuk van de regel met het nummer, letterlijk en zo kort mogelijk). '
         .'Staan er geen artikelnummers in het document, laat numbers dan leeg. Een typenummer is geen artikelnummer.';
@@ -100,7 +103,7 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader, PumpCurveRe
     public static function variantSchema(): array
     {
         $text = ['type' => 'string'];
-        $fields = ['name' => $text, 'source' => $text, 'quote' => $text, 'like' => $text, 'certainty' => ['type' => 'string', 'enum' => ['zeker', 'twijfel']], 'reason' => $text];
+        $fields = ['name' => $text, 'source' => $text, 'quote' => $text, 'like' => $text, 'certainty' => ['type' => 'string', 'enum' => ['zeker', 'twijfel']], 'reason' => $text, 'title' => $text, 'value' => $text, 'evidence' => $text];
 
         $numbers = ['number' => $text, 'name' => $text, 'article' => $text, 'source' => $text, 'quote' => $text];
         $list = static fn (array $of): array => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($of), 'properties' => $of]];

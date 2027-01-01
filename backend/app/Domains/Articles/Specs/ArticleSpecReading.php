@@ -16,6 +16,7 @@ use App\Domains\Articles\SeriesVariants\PdfNumbers;
 use App\Domains\Articles\SeriesVariants\SeriesReading;
 use App\Domains\Articles\SeriesVariants\SeriesVariant;
 use App\Domains\Articles\SeriesVariants\SeriesVariantReader;
+use App\Domains\Articles\SeriesVariants\VariantTitle;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Articles\Specifications\SpecSchema;
@@ -199,13 +200,18 @@ final class ArticleSpecReading
         $existing = [];
         $variants = $this->existingVariants($article);
         foreach ($variants as $id => $variant) {
-            $existing[$keys[$id] ?? 'n'.count($existing)] = ['label' => $variant['label'], 'text' => trim($variant['text'].' '.($added->get($id)->name ?? ''))];
+            $existing[$keys[$id] ?? 'n'.count($existing)] = ['label' => $variant['label'], 'text' => trim($variant['text'].' '.($added->get($id)->name ?? '')), 'name' => $variant['name'], 'value' => $variant['value']];
+        }
+
+        $missing = MissingVariants::from($reading->answer, $files, $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : ''));
+        if ($variants === []) {
+            $missing = array_map(static fn (array $row): array => [...$row, 'title' => VariantTitle::first($article->name, $row['name']), 'value' => $row['name']], $missing);
         }
 
         return [
             'pdf' => true,
             'all_read' => true,
-            'missing' => MissingVariants::from($reading->answer, $files, $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : '')),
+            'missing' => $missing,
             'unstocked' => $unstocked,
             'numbers' => PdfNumbers::from($reading->answer, $files, array_filter($reading->articles, static fn (string $id): bool => isset($variants[$id])),
                 array_intersect_key($added->map(static fn (SeriesVariant $variant): string => $variant->name)->all(), $variants)),
@@ -225,16 +231,16 @@ final class ArticleSpecReading
      * The variants under a main product by id: how the AI sees one (`target`), its name for the user and everything that names it. An
      * archived one counts too: it is not missing.
      *
-     * @return array<string, array{target: string, label: string, text: string}>
+     * @return array<string, array{target: string, label: string, text: string, name: string, value: string}> `value` is the option value a new variant gets too: of the first option
      */
     private function existingVariants(Article $article): array
     {
         $rows = array_values(Article::query()->select(['id', 'code', 'name', 'sub_values'])->where('group_id', $article->id)->orderBy('sub_sort')->orderBy('code')->get()
-            ->map(static fn (Article $variant): array => ['id' => $variant->id, 'code' => $variant->code, 'name' => $variant->name, 'label' => implode(' ', array_map('strval', array_values($variant->sub_values)))])->all());
+            ->map(static fn (Article $variant): array => ['id' => $variant->id, 'code' => $variant->code, 'name' => $variant->name, 'label' => implode(' ', array_map('strval', array_values($variant->sub_values))), 'value' => (string) (array_first($variant->sub_values) ?? '')])->all());
         $variants = [];
         foreach ($rows === [] ? [] : $this->targets($article, $rows) as $index => $target) {
             $fields = json_decode($target, true);
-            $variants[$rows[$index]['id']] = ['target' => $target, 'label' => $rows[$index]['label'] ?: $rows[$index]['name'],
+            $variants[$rows[$index]['id']] = ['target' => $target, 'label' => $rows[$index]['label'] ?: $rows[$index]['name'], 'name' => $rows[$index]['name'], 'value' => $rows[$index]['value'],
                 'text' => is_array($fields) ? implode(' ', array_filter(Arr::flatten(Arr::except($fields, ['artikelgroep', 'merk'])), 'is_string')) : ''];
         }
 
@@ -439,7 +445,7 @@ final class ArticleSpecReading
     /**
      * How the AI recognises each article in a data sheet of a series: codes, name, variant and the numbers of the suppliers.
      *
-     * @param  list<array{id: string, code: string, name: string, label: string, filled?: array<string, string>, ...}>  $rows
+     * @param  list<array{id: string, code: string, name: string, label: string, value?: string, filled?: array<string, string>, ...}>  $rows
      * @return list<string>
      */
     private function targets(Article $article, array $rows): array
@@ -453,7 +459,7 @@ final class ArticleSpecReading
         $eans = Article::query()->whereIn('id', $ids)->pluck('ean', 'id')->all();
 
         return array_map(static fn (array $row): string => json_encode(array_filter([
-            'artikelcode' => $row['code'], 'naam' => $row['name'], 'variant' => $row['label'], 'artikelgroep' => $row['id'] === $article->id ? '' : $article->name,
+            'artikelcode' => $row['code'], 'naam' => $row['name'], 'variant' => $row['label'], 'optiewaarde' => ($row['value'] ?? '') === $row['label'] ? '' : $row['value'] ?? '', 'artikelgroep' => $row['id'] === $article->id ? '' : $article->name,
             'merk' => is_string($brand) ? $brand : '', 'nummers_leverancier' => array_values(array_unique($skus[$row['id']] ?? [])), 'ean' => is_string($eans[$row['id']] ?? null) ? $eans[$row['id']] : '',
             'ingevuld' => $row['filled'] ?? [],
         ]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), $rows);

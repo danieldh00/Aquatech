@@ -19,6 +19,7 @@ import { useDragOrder } from '@/composables/useDragOrder'
 import { formatCents } from '@/utils/money'
 
 import ArticleGroupsMergeDialog from './ArticleGroupsMergeDialog.vue'
+import ArticleSeriesVariantDialog from './ArticleSeriesVariantDialog.vue'
 import ArticleSubItemCopy from './ArticleSubItemCopy.vue'
 import ArticleSubItemMessage from './ArticleSubItemMessage.vue'
 import ArticleSubItemsMoveDialog from './ArticleSubItemsMoveDialog.vue'
@@ -32,8 +33,9 @@ import { useSubItemSheet, type AddedRow } from './useSubItemSheet'
  * Omlaag in the ⋯ menu for the keyboard), checkboxes to move several rows at once (TAK-0647), the Naam and the option value of each row editable in place (TAK-0325, TAK-0157),
  * per row Kopiëren, Losmaken and Verplaatsen in the ⋯ menu (TAK-0323), "+ Bestaand artikel toevoegen" (loose articles, or another main
  * product whose sub-articles are merged in) and "+ Nieuw subartikel" (opens the new-article screen with this group as
- * Hoofdproduct, TAK-0137). The column Fabrikantnummer takes a pasted column from Excel; that and the new rows it makes are
- * saved with Opslaan (TAK-0643). Variants that a PDF has and this list does not stand below them (TAK-0639).
+ * Hoofdproduct, TAK-0137). The column Fabrikantcode takes a pasted column from Excel; that and the new rows it makes are
+ * saved with Opslaan (TAK-0643). Variants that a PDF has and this list does not stand below them (TAK-0639);
+ * "Toevoegen" first asks to check the name and option value.
  */
 
 const props = defineProps<{ group: Article }>()
@@ -269,7 +271,7 @@ const columns = computed(() => [
   { key: 'code', label: 'Code', sortable: false },
   { key: 'name', label: 'Naam', width: 'large' as const, sortable: false },
   { key: 'value', label: OPTION_VALUE_LABEL, sortable: false },
-  { key: 'number', label: 'Fabrikantnummer', sortable: false },
+  { key: 'number', label: 'Fabrikantcode', sortable: false },
   // While numbers wait for Opslaan the messages take the place of price and status, so they stay in view.
   ...(showMessages.value
     ? [{ key: 'message', label: 'Melding', sortable: false }]
@@ -357,7 +359,7 @@ watch(previewOptions, (options) => {
         {{ series.comparing.value ? 'De nummers worden vergeleken met de PDF. Dit kan een minuut duren; je kunt gewoon verder werken.' : series.compareError.value ? `De nummers zijn niet met de PDF vergeleken: ${series.compareError.value}` : series.notice.value }}
       </p>
       <UiAlert
-        v-if="series.error.value"
+        v-if="series.error.value && !series.draft.value"
         tone="error"
       >
         {{ series.error.value }}
@@ -580,7 +582,7 @@ watch(previewOptions, (options) => {
             data-number-input
             autocomplete="off"
             :model-value="row.added ? row.added.number : sheet.numberOf(row)"
-            :aria-label="row.added ? 'Fabrikantnummer van nieuwe rij' : `Fabrikantnummer van ${row.code}`"
+            :aria-label="row.added ? 'Fabrikantcode van nieuwe rij' : `Fabrikantcode van ${row.code}`"
             :invalid="sheet.checks.value[row.id]?.action === 'refuse'"
             :described-by="sheet.dirty.value ? `melding-${row.id}` : undefined"
             :disabled="sheet.saving.value"
@@ -626,7 +628,7 @@ watch(previewOptions, (options) => {
               :aria-label="`${row.missing.name} toevoegen`"
               :busy="series.busy.value && series.busyWith.value === row.missing.name"
               :disabled="series.busy.value || sheet.saving.value"
-              @click="series.add(row.missing)"
+              @click="series.start(row.missing)"
             >
               Toevoegen
             </UiButton>
@@ -747,6 +749,18 @@ watch(previewOptions, (options) => {
         @saved="emit('saved', $event)"
       />
     </div>
+    <ArticleSeriesVariantDialog
+      v-if="series.draft.value"
+      v-model:title="series.draft.value.title"
+      v-model:value="series.draft.value.value"
+      :name="series.draft.value.name"
+      :example="rows[0]"
+      :busy="series.busy.value"
+      :error="series.error.value"
+      :field-error="series.fieldError"
+      @save="series.add"
+      @close="series.cancel"
+    />
     <ArticleToGroupDialog
       v-model:open="addOpen"
       :articles="[]"

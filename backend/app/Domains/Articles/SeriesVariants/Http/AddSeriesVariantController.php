@@ -15,11 +15,11 @@ use Illuminate\Http\JsonResponse;
  */
 final class AddSeriesVariantController
 {
-    public function __invoke(SeriesVariantRequest $request, Article $article, NewSeriesVariant $variants, SpecValues $values, AuditLog $audit): JsonResponse
+    public function __invoke(AddSeriesVariantRequest $request, Article $article, NewSeriesVariant $variants, SpecValues $values, AuditLog $audit): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
-        $new = $variants->add($article, $request->name(), $actor->id);
+        $new = $variants->add($article, $request->name(), $request->title(), $request->value(), $actor->id);
         $audit->record('articles.sub_item_created', $actor->id, ['article' => $new->code, 'group' => $article->code, 'from' => 'pdf']);
 
         return new JsonResponse(['row' => array_find($values->grid($article)['rows'], static fn (array $row): bool => $row['id'] === $new->id)], 201);
