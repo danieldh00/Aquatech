@@ -4,6 +4,8 @@ import { dirname, extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 
+import type { AccountPageContent, CmsPageContent, OrderPageContent } from '../../src/shop/model'
+
 /**
  * The webshop pages for a browser test: the view models the unit tests recorded (src/shop/__tests__/golden), drawn by the
  * real SSR server (playwright.config.ts starts it) with the real styles and scripts of the shop. No backend is needed.
@@ -90,13 +92,36 @@ function contentModel(model: Json): Json {
   ] } }
 }
 
+/** The pages with one template and several kinds of content. The type check asks for a new kind here, and the test then for a page that draws it. */
+type PageKind = (AccountPageContent | CmsPageContent | OrderPageContent)['kind']
+export const PAGE_KINDS = Object.keys({
+  'content': true, 'about-own': true, 'about': true, 'knowledge-index': true, 'advice-index': true, 'article': true, 'landing': true, 'place': true, 'place-index': true,
+  'login': true, 'register': true, 'forgot': true, 'planner': true, 'reset': true, 'verify': true, 'account': true, 'profile': true, 'email-change': true,
+  'season-unsubscribe': true, 'orders': true, 'project-lists': true, 'project-list': true, 'quote-form': true, 'not-found': true, 'no-order-access': true,
+  'check-mail': true, 'quotes': true, 'quote': true, 'checkout': true, 'checkout-login': true, 'order': true, 'guest-no-access': true, 'guest-link-invalid': true,
+} satisfies Record<PageKind, true>)
+
+/** The kinds without a recorded model. */
+const ACCOUNT_KINDS: AccountPageContent[] = [
+  { kind: 'profile', notice: 'Je gegevens zijn opgeslagen.', form: 'wachtwoord', error: 'Je wachtwoord klopt niet.', name: 'Jan Tuin', phone: '06 1234', email: 'jan@example.nl', newEmail: 'nieuw@example.nl', emailVerified: false },
+  ...(['confirm', 'invalid', 'done', 'taken', 'limit'] as const).map((state) => ({ kind: 'email-change' as const, state, email: 'jan@example.nl', link: [] })),
+  ...(['confirm', 'invalid', 'done', 'limit'] as const).map((state) => ({ kind: 'season-unsubscribe' as const, state, link: [] })),
+  { kind: 'check-mail', email: 'jan@example.nl', home: '../' },
+  { kind: 'not-found', home: '../' },
+  { kind: 'no-order-access', home: '../' },
+]
+const PLACE_KINDS: CmsPageContent[] = [
+  { kind: 'place-index', title: 'Beregening per plaats', places: [{ path: 'beregening/plaats/', title: 'Plaats' }, { path: 'beregening/dorp/', title: 'Dorp' }] },
+  { kind: 'place', title: 'Beregening in Plaats', intro: 'Uitleg', place: 'Plaats', before: [], blocks: [{ type: 'text', html: '<p>Tekst</p>' }], after: [], products: [], reads: [{ path: 'kennisbank/gids/', title: 'Gids' }] },
+]
+
 /** The pages by type, each in every state the unit tests know. */
 export function shopPages(): ShopPage[] {
   const list = (name: string, component: string, all: Json[]): ShopPage[] => all.map((model) => ({ name, component: `Shop/${component}`, model }))
   const kind = (model: Json): string => (model.page as { kind?: string } | undefined)?.kind ?? ''
   const account = [...models('account-page'), ...models('planner-page')]
-  const profile: Json = { ...(models('profile-page')[0] as Json), page: { kind: 'profile', notice: 'Je gegevens zijn opgeslagen.', form: 'wachtwoord', error: 'Je wachtwoord klopt niet.', name: 'Jan Tuin', phone: '06 1234', email: 'jan@example.nl', newEmail: 'nieuw@example.nl', emailVerified: false } }
   const cms = models('cms-page')
+  const withPages = (all: Json[], contents: object[]): Json[] => contents.map((page) => ({ ...(all[0] as Json), page }))
   const filtered = models('spec-filters')
   return [
     ...list('home', 'HomePage', models('home-page').map(homeModel)),
@@ -106,8 +131,8 @@ export function shopPages(): ShopPage[] {
     ...list('cart', 'CartPage', models('cart-page')),
     ...list('checkout', 'OrderPage', models('order-page').filter((model) => kind(model).startsWith('checkout'))),
     ...list('order', 'OrderPage', models('order-page').filter((model) => !kind(model).startsWith('checkout'))),
-    ...list('account', 'AccountPage', [...account, profile]),
-    ...list('information', 'CmsPage', [...cms, ...cms.slice(0, 1).map(contentModel)]),
+    ...list('account', 'AccountPage', [...account, ...withPages(models('profile-page'), ACCOUNT_KINDS)]),
+    ...list('information', 'CmsPage', [...cms, ...cms.slice(0, 1).map(contentModel), ...withPages(cms, PLACE_KINDS)]),
     ...list('contact', 'ContactPage', models('contact-page')),
     ...list('wholesale', 'WholesalePage', models('wholesale-page')),
   ]

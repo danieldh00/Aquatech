@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { drawShopPage, serveShop, shopPages } from './support/shop-pages'
+import { drawShopPage, PAGE_KINDS, serveShop, shopPages } from './support/shop-pages'
 
 /**
  * No page of the webshop scrolls sideways on a phone, whatever people fill in (Melding: TAK-0657). Every page type is drawn in
@@ -26,6 +26,11 @@ function tooWide(page: Page): Promise<string[]> {
 }
 
 const pages = shopPages()
+
+test('webshop: every kind of page is drawn in these tests', () => {
+  const drawn = pages.map((entry) => (entry.model.page as { kind?: string } | undefined)?.kind)
+  expect(PAGE_KINDS.filter((kind) => !drawn.includes(kind))).toEqual([])
+})
 
 for (const name of new Set(pages.map((entry) => entry.name))) {
   for (const long of [false, true]) {
