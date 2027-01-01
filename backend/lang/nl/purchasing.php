@@ -61,9 +61,6 @@ return [
         'bad_address' => 'Vul geldige e-mailadressen in, gescheiden door een komma (hoogstens drie).',
         'already_sent' => 'Deze order is al verstuurd. Bevestig dat je hem opnieuw wilt sturen.',
         'no_lines' => 'Een order zonder regels is niet te versturen.',
-        'greeting' => 'Beste :name,',
-        'greeting_fallback' => 'Beste heer/mevrouw,',
-        'closing' => 'Met vriendelijke groet,',
     ],
     'price_entry' => [
         'article_not_possible' => 'Een inkoopprijs met ingangsdatum kan niet bij een gearchiveerd artikel of een artikelgroep.',

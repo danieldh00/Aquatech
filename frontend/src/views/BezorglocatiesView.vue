@@ -25,7 +25,7 @@ const columns = [
   { key: 'address', label: 'Adres', sortable: false },
   { key: 'extra_work_days', label: 'Extra werkdagen', align: 'right' as const },
   { key: 'is_default', label: 'Standaard', sortable: false },
-  { key: 'actions', label: '', align: 'right' as const },
+  { key: 'actions', label: 'Acties', align: 'right' as const },
 ]
 
 const locations = ref<DeliveryLocation[]>([])

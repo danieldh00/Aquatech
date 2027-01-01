@@ -96,98 +96,90 @@ function again(): void {
     class="track"
     lang="en"
   >
-    <header
-      v-if="order"
-      class="track__bar"
+    <p
+      v-if="loading"
+      role="status"
     >
-      {{ order.company }}
-    </header>
-    <main class="track__main">
-      <p
-        v-if="loading"
-        role="status"
-      >
-        Loading…
+      Loading…
+    </p>
+    <UiCard v-else-if="order === null">
+      <h1>Tracking</h1>
+      <UiAlert tone="error">
+        {{ loadError }}
+      </UiAlert>
+    </UiCard>
+    <UiCard v-else>
+      <p class="track__company">
+        {{ order.company }}
       </p>
-      <UiCard v-else-if="order === null">
-        <h1>Tracking</h1>
-        <UiAlert tone="error">
-          {{ loadError }}
+      <h1>Tracking for purchase order {{ order.number }}</h1>
+      <template v-if="sent">
+        <UiAlert tone="success">
+          Thank you. We received your tracking.
         </UiAlert>
-      </UiCard>
-      <UiCard v-else>
-        <h1>Tracking for purchase order {{ order.number }}</h1>
-        <template v-if="sent">
-          <UiAlert tone="success">
-            Thank you. We received your tracking.
-          </UiAlert>
-          <p>You can use the link in our email again when another parcel leaves later.</p>
-          <UiButton @click="again">
-            Add another parcel
-          </UiButton>
-        </template>
-        <form
-          v-else
-          novalidate
-          @submit.prevent="send"
+        <p>You can use the link in our email again when another parcel leaves later.</p>
+        <UiButton @click="again">
+          Add another parcel
+        </UiButton>
+      </template>
+      <form
+        v-else
+        novalidate
+        @submit.prevent="send"
+      >
+        <p>Paste one tracking link per parcel.</p>
+        <UiField
+          v-for="(parcel, index) in parcels"
+          :key="parcel.id"
+          v-slot="{ id, describedBy, invalid }"
+          :label="`Parcel ${index + 1}`"
+          :error="errors[index]"
         >
-          <p>Paste one tracking link per parcel.</p>
-          <UiField
-            v-for="(parcel, index) in parcels"
-            :key="parcel.id"
-            v-slot="{ id, describedBy, invalid }"
-            :label="`Parcel ${index + 1}`"
-            :error="errors[index]"
-          >
-            <UiInput
-              :id="id"
-              v-model="parcel.link"
-              type="url"
-              inputmode="url"
-              maxlength="500"
-              placeholder="https://"
-              autocomplete="off"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-          <UiButton
-            v-if="parcels.length < MAX"
-            @click="add"
-          >
-            + Add another parcel
-          </UiButton>
-          <UiAlert
-            v-if="error"
-            tone="error"
-          >
-            {{ error }}
-          </UiAlert>
-          <UiButton
-            type="submit"
-            variant="primary"
-            :busy="busy"
-          >
-            Send tracking
-          </UiButton>
-        </form>
-      </UiCard>
-    </main>
+          <UiInput
+            :id="id"
+            v-model="parcel.link"
+            type="url"
+            inputmode="url"
+            maxlength="500"
+            placeholder="https://"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiButton
+          v-if="parcels.length < MAX"
+          @click="add"
+        >
+          + Add another parcel
+        </UiButton>
+        <UiAlert
+          v-if="error"
+          tone="error"
+        >
+          {{ error }}
+        </UiAlert>
+        <UiButton
+          type="submit"
+          variant="primary"
+          :busy="busy"
+        >
+          Send tracking
+        </UiButton>
+      </form>
+    </UiCard>
   </div>
 </template>
 
 <style scoped>
-.track__bar {
-  padding: 16px 20px;
-  background: var(--at-navy);
-  color: #fff;
-  font-weight: 600;
-}
-
-.track__main {
+.track {
   max-width: 600px;
   margin: 0 auto;
-  padding: 24px 16px;
+}
+
+.track__company {
+  margin: 0 0 4px;
+  color: var(--color-text-muted);
 }
 
 .track h1 {
