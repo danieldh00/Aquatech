@@ -12,11 +12,10 @@ const numberKey = (text: string): string => text.replace(/\s/g, '').toUpperCase(
 /** A type name without spaces and punctuation, except the slash that is part of it. */
 const nameKey = (text: string): string => text.toLowerCase().replace(/[^a-z0-9/]/g, '')
 
-/** Whether this name holds the type: "DAB S4 4/15" holds "4/15", not "4/1". */
+/** Whether this name holds the whole type, however it is spaced: "DAB S4 4/15" holds "4/15", "DAB S4 14/15" does not. */
 function isNamed(name: string, type: string): boolean {
-  const [whole, part] = [nameKey(name), nameKey(type)]
-  const at = part === '' ? -1 : whole.lastIndexOf(part)
-  return at !== -1 && !/\d/.test(whole.charAt(at + part.length))
+  const characters = Array.from(nameKey(type))
+  return characters.length > 0 && new RegExp(`(?<!\\d)${characters.join('[^a-z0-9/]*')}(?!\\d)`).test(name.toLowerCase())
 }
 
 /**
@@ -119,7 +118,8 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     if (key === '') return ''
     const named = numbers.find((item) => numberKey(item.number) === key)
     if (named !== undefined) {
-      if ((row !== null && named.article === row.id) || isNamed(name, named.name)) return ''
+      // The name only decides when the PDF number or the row has no article.
+      if (row !== null && named.article !== null ? named.article === row.id : isNamed(name, named.name)) return ''
       return row === null && name === '' ? `Volgens PDF is dit ${named.name}.` : `Volgens PDF hoort dit bij ${named.name}.`
     }
     const own = row === null ? undefined : numbers.find((item) => item.article === row.id)

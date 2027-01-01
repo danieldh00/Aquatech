@@ -1169,6 +1169,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       />
       <UiEditArea v-if="hasId && isGroup" right="artikelen.bewerken">
         <ArticleSubItems
+          :key="article.id"
           v-model:variants="seriesVariants"
           :group="article"
           @saved="replaceFromBlock($event, 'De subartikelen zijn bijgewerkt.')"

@@ -149,6 +149,19 @@ describe('Fabrikantnummers in the Subartikelen list (TAK-0643)', () => {
     expect(wrapper.emitted('numbered')).toEqual([[[ids.article, ids.packaging]]])
   })
 
+  it('does not take 14/15 for 4/15, by article or by name', async () => {
+    const longer = { ...group(), sub_items: [sub(ids.article, 'S4.15', '4/15'), sub(ids.packaging, 'S14.15', '14/15')] }
+    server(() => answer())
+    const wrapper = await mountIt({ ...noPdf, pdf: true, numbers: [{ number: '1', name: '4/15', article: ids.article }, { number: '2', name: '4/15', article: null }] })
+    await wrapper.setProps({ group: longer })
+    for (const number of ['1', '2']) {
+      await wrapper.findAll('[data-number-input]')[1]?.setValue(number)
+      expect(wrapper.findAll('tbody tr')[1]?.text()).toContain('Volgens PDF hoort dit bij 4/15.')
+    }
+    await wrapper.findAll('[data-number-input]')[0]?.setValue('2')
+    expect(wrapper.findAll('tbody tr')[0]?.text()).not.toContain('Volgens PDF')
+  })
+
   it('shows the variants that only the PDF has in the same list, to add or not to stock (TAK-0639)', async () => {
     const requests = server((row) => answer(row.number === '888' ? { action: 'link', message: 'Bestaat al', article: { id: madeId, code: 'LOS', name: 'Losse pomp' } } : {}))
     const wrapper = await mountIt({ pdf: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }, { number: '888', name: '4/25', article: null }] })
