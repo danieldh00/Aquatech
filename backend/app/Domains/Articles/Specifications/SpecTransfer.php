@@ -7,6 +7,7 @@ use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\ArticleText;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
+use DateTimeImmutable;
 
 /**
  * Specifications in and out of Excel (Melding: TAK-0160), like the article import (TAK-0019) and the stock count import
@@ -343,10 +344,18 @@ final class SpecTransfer
         return $attribute['type'] === SpecAttribute::YES_NO ? ['ja', 'nee'] : $attribute['choices'];
     }
 
-    /** A whole number that Excel also uses for a day between 2000 and 2100: a typed 5-10 may have become one. */
+    /**
+     * A whole number that Excel also uses for a day: a typed 5-10 may have become one between 2000 and 2100, and 5-2500 the
+     * first day of May 2500 (a month and a year from 1900 to 9999).
+     */
     private static function mayBeDate(string $cell): bool
     {
-        return preg_match('/^\d{5}$/', $cell) === 1 && (int) $cell >= 36526 && (int) $cell < 73416;
+        if (preg_match('/^\d{1,7}$/', $cell) !== 1 || (int) $cell > 2_958_465) {
+            return false;
+        }
+        $day = (int) $cell;
+
+        return ($day >= 36526 && $day < 73416) || ($day > 60 && (new DateTimeImmutable('1899-12-30'))->modify("+{$day} days")->format('j') === '1');
     }
 
     /** Column letters of a zero-based index. */

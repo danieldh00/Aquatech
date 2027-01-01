@@ -465,8 +465,13 @@ final class SpecificationsTest extends TestCase
         $file = static fn (string|float|int $cell): string => (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Min - max debiet (liter per uur)'], 'rows' => [['POMP-2', $cell]]]]);
         $upload($file('5-10'))->assertJsonPath('changes.0.new', '5 - 10 liter per uur')->assertJsonPath('error_count', 0);
         $upload($file(2.5))->assertJsonPath('changes.0.new', '2,5 liter per uur');
-        // 5-10 as a date is the day number 46300 or so: never silently a flow of 46 thousand.
-        $upload($file(46300))->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 1);
+        // 5-10 as a date is the day number 46300 or so, 5-2500 is 1 May 2500 and 5-1950 is 1 May 1950: never silently a flow.
+        foreach ([46300, 219268, 18384] as $day) {
+            $upload($file($day))->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 1);
+        }
+        foreach ([60, 1800, 219269, 3000000] as $number) {
+            $upload($file($number))->assertJsonPath('change_count', 1)->assertJsonPath('error_count', 0);
+        }
         $upload($file('46300'))->assertJsonPath('change_count', 1);
     }
 
@@ -536,6 +541,25 @@ final class SpecificationsTest extends TestCase
             $articles['LOS']->id => ['1.125', '2.5'], $articles['KAAL']->id => ['700'],
         ], $values);
         $this->assertDatabaseHas('audit_log', ['event' => 'articles.spec_attributes_merged']);
+    }
+
+    public function test_a_subcategory_keeps_the_settings_of_its_parent_in_the_range(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $parent = $this->category('Pompen', 'Alle pompen');
+        $child = $this->category('Bronpompen', 'Losse bronpompen');
+        $child->forceFill(['parent_id' => $parent->id])->save();
+        $low = $this->attribute('Min debiet', SpecAttribute::NUMBER, 'l/u');
+        $high = $this->attribute('Max debiet', SpecAttribute::NUMBER, 'l/u');
+        $this->link($parent, [['spec_attribute_id' => $low->id, 'position' => 1, 'filter' => true, 'required' => true]]);
+        $this->link($child, [['spec_attribute_id' => $high->id, 'position' => 4, 'filter' => false, 'required' => false]]);
+        $body = ['low' => $low->id, 'high' => $high->id, 'name' => 'Min - max debiet'];
+
+        $fingerprint = $this->postJson('/api/articles/spec-attributes/merge-range', $body)->assertOk()->json('fingerprint');
+        $this->postJson('/api/articles/spec-attributes/merge-range', [...$body, 'fingerprint' => $fingerprint])->assertOk()->assertJsonPath('merged', true);
+
+        $link = CategorySpecAttribute::query()->where('category_id', $child->id)->sole();
+        $this->assertSame([1, true, true], [$link->position, $link->required, $link->filter]);
     }
 
     public function test_a_join_stops_when_the_preview_is_old_or_a_minimum_is_above_its_maximum(): void

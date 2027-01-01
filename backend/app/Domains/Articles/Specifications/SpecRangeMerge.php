@@ -99,6 +99,11 @@ final class SpecRangeMerge
             if ($attributes->count() !== 2 || $plan['wrong'] > 0 || ! hash_equals($plan['fingerprint'], $fingerprint)) {
                 return null;
             }
+            // The settings that count in a category now, its parents included: an own row replaces all settings of a parent.
+            $settings = [];
+            foreach ($links as $link) {
+                $settings[$link->category_id] ??= array_values(array_filter($this->schema->forCategory($link->category_id), static fn (array $row): bool => in_array($row['id'], $ids, true)));
+            }
             // The name of one of the two may be used again.
             $help = implode("\n", array_unique(array_filter([$low->customer_help, $high->customer_help], static fn (string $text): bool => $text !== '')));
             SpecAttribute::query()->whereKey($high->id)->update(['name' => 'samenvoegen '.$high->id]);
@@ -113,10 +118,13 @@ final class SpecRangeMerge
                     $defaults[$row['id']] = $row['values'];
                 }
             }
-            foreach ($links->groupBy('category_id') as $categoryId => $both) {
+            foreach ($settings as $categoryId => $both) {
+                if ($both === []) {
+                    continue;
+                }
                 CategorySpecAttribute::query()->create([
-                    'category_id' => $categoryId, 'spec_attribute_id' => $range->id, 'position' => $both->min('position'), 'required' => $both->contains('required', true),
-                    'filter' => $both->contains('filter', true), 'filter_position' => $both->min('filter_position'), 'filter_mode' => 'range', 'filter_step' => null,
+                    'category_id' => $categoryId, 'spec_attribute_id' => $range->id, 'position' => min(array_column($both, 'position')), 'required' => in_array(true, array_column($both, 'required'), true),
+                    'filter' => in_array(true, array_column($both, 'filter'), true), 'filter_position' => min(array_column($both, 'filter_position')), 'filter_mode' => 'range', 'filter_step' => null,
                     'default_values' => $defaults[$categoryId] ?? null,
                 ]);
             }
