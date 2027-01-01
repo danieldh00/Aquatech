@@ -458,6 +458,22 @@ final class ArticleMediaTest extends TestCase
         $this->assertSame(0, AuditEntry::query()->where('event', 'like', 'articles.document_%')->count());
     }
 
+    public function test_a_pdf_that_someone_removes_during_the_round_gets_no_line_as_kept_hidden(): void
+    {
+        // Melding: TAK-0644.
+        $article = $this->article();
+        $this->assertNull(app(ArticleMedia::class)->addDocument($article, $this->pdf(), 'oud.pdf'));
+        ArticleDocument::query()->update(['publish_pending' => true]);
+        DB::listen(static function (QueryExecuted $query): void {
+            if (str_starts_with($query->sql, 'update') && $query->bindings[1] === ArticleMedia::NOT_FINISHED) {
+                ArticleDocument::query()->delete();
+            }
+        });
+
+        $this->assertSame(0, app(PendingDocuments::class)->publish());
+        $this->assertSame(0, AuditEntry::query()->where('event', 'like', 'articles.document_%')->count());
+    }
+
     public function test_pdf_with_active_content_a_double_and_a_non_pdf_are_refused(): void
     {
         $this->actingAs(User::factory()->staff()->create());

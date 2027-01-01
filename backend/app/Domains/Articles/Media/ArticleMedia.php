@@ -279,9 +279,9 @@ final class ArticleMedia
             default => null,
         };
         if ($clean === null || $problem !== null) {
-            $row()->update(['publish_pending' => false, 'public_problem' => $problem]);
+            $kept = $row()->update(['publish_pending' => false, 'public_problem' => $problem]);
 
-            return $problem;
+            return $claimed && $kept === 0 ? self::CHOSEN_BY_HAND : $problem;
         }
         $stored = $row()->update([
             'public' => true,
