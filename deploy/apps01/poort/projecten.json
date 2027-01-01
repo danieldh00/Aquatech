@@ -16,5 +16,23 @@
     "dir_name": "BASE_DIR",
     "dir": "/opt/apps/avanta",
     "checks": ["Claude code review", "Claude security review"]
+  },
+  "basisproject": {
+    "repo": "danieldh00/Basisproject",
+    "branch": "master",
+    "script": "ops/servertaken.sh",
+    "no_approval_list": "ops/zonder-akkoord.txt",
+    "dir_name": "BASE_DIR",
+    "dir": "/opt/dashboard",
+    "checks": ["Claude code review", "Claude security review"]
+  },
+  "hardlooptool": {
+    "repo": "danieldh00/Hardlooptool",
+    "branch": "master",
+    "script": "ops/servertaken.sh",
+    "no_approval_list": "ops/zonder-akkoord.txt",
+    "dir_name": "BASE_DIR",
+    "dir": "/opt/hardlopen",
+    "checks": ["review", "security"]
   }
 }
