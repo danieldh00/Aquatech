@@ -25,7 +25,7 @@ final readonly class ClarityUpdate
         $day = Date::now(PageView::ZONE)->subDay()->toDateString();
         // A copy of the website on another server would use up the questions of the real one.
         if (! WebsiteAddress::isLive() || ! $this->clarity->isReady() || ClarityDay::query()->where('day', $day)->exists()
-            || ! Cache::add("clarity.asked.{$this->tenancy->id()}", true, now()->addHours(self::HOURS_BETWEEN))) {
+            || ! Cache::add($this->askedKey(), true, now()->addHours(self::HOURS_BETWEEN))) {
             return;
         }
         try {
@@ -47,6 +47,12 @@ final readonly class ClarityUpdate
         }
     }
 
+    /** For a new token: a round on the day itself would keep the hours of today as those of yesterday. */
+    public function waitForMidnight(): void
+    {
+        Cache::put($this->askedKey(), true, Date::now(PageView::ZONE)->addDay()->startOfDay());
+    }
+
     /** What was wrong in the last round, for the screen; gone when it works again. */
     public function error(): ?string
     {
@@ -58,6 +64,11 @@ final readonly class ClarityUpdate
     public function forgetError(): void
     {
         Cache::forget($this->errorKey());
+    }
+
+    private function askedKey(): string
+    {
+        return "clarity.asked.{$this->tenancy->id()}";
     }
 
     private function errorKey(): string

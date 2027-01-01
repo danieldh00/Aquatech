@@ -52,9 +52,10 @@ grep -q 'compose.uitgang-dicht.yaml.* up -d uitgang' "$CALLS" || fail "the old w
 [ -z "$(find "$HUB_ROOT/hub-test" -name '.env?*')" ] || fail "no copies of .env left behind"
 echo "ok - a failed start puts the old choice back"
 
-# Every host of the normal way out is either in the test list or left out here on purpose.
+# Every host of the normal way out is either in the test list or left out here on purpose. Search Console and Clarity
+# give figures of the live website, and Clarity answers only 10 questions a day: a test stand would use those up.
 hosts() { sed -n '/map \$ssl_preread_server_name/,/}/p' "$1" | awk '$2 ~ /:443;$/ {print $1}' | sort; }
-left_out='accounts.google.com eaccountingapi.vismaonline.com hc-ping.com hooks.slack.com identity.vismaonline.com oauth2.googleapis.com ws.api.general-overnight.com wsshipper.dpd.nl www.googleapis.com '
+left_out='accounts.google.com eaccountingapi.vismaonline.com hc-ping.com hooks.slack.com identity.vismaonline.com oauth2.googleapis.com searchconsole.googleapis.com ws.api.general-overnight.com wsshipper.dpd.nl www.clarity.ms www.googleapis.com '
 [ "$(comm -23 <(hosts "$SRC/docker/web/egress.conf") <(hosts "$SRC/docker/web/egress.test.conf") | tr '\n' ' ')" = "$left_out" ] || fail "choose for every host whether a test stand may reach it"
 [ -z "$(comm -13 <(hosts "$SRC/docker/web/egress.conf") <(hosts "$SRC/docker/web/egress.test.conf"))" ] || fail "no host that the normal way out does not have"
 grep -q '^        default  *127.0.0.1:9;$' "$SRC/docker/web/egress.test.conf" || fail "everything else goes nowhere"

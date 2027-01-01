@@ -42,6 +42,9 @@ final class WebsiteWorkAreaTest extends TestCase
     // Also places, but not here.
     #[TestWith(['beregening velden en weiden', false])]
     #[TestWith(['wat is het best voor een tuin', false])]
+    #[TestWith(['waterput laten zetten', false])]
+    #[TestWith(['pomp in houten kist', false])]
+    #[TestWith(['last van pomp van de buren', false])]
     #[TestWith(['beregening onbekendeplaats', false])]
     // The exceptions.
     #[TestWith(['beregening goes', false])]

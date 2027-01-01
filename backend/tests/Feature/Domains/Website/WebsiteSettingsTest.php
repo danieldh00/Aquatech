@@ -154,6 +154,29 @@ final class WebsiteSettingsTest extends TestCase
         $this->assertSame(array_fill(0, 8, 401), $calls());
     }
 
+    public function test_the_connections_and_the_figures_need_their_own_right(): void
+    {
+        $page = Page::query()->firstOrFail()->id;
+        [$connections, $searches, $figures] = ['http://localhost/api/website/connections', "http://localhost/api/website/searches/paginas/{$page}", 'http://localhost/api/website/figures'];
+        $calls = fn (): array => array_map(static fn (TestResponse $answer): int => $answer->getStatusCode(), [
+            $this->getJson($connections), $this->getJson($searches),
+            $this->putJson("{$connections}/google", []), $this->postJson("{$connections}/google", []), $this->putJson("{$connections}/clarity", []),
+            $this->postJson("{$searches}/suggest", ['again' => 'x']), $this->deleteJson("{$connections}/google"), $this->deleteJson("{$connections}/clarity"),
+            $this->getJson("{$figures}/google"), $this->getJson("{$figures}/clarity"), $this->postJson("{$figures}/google/index", []),
+        ]);
+        foreach ([
+            [[], array_fill(0, 11, 403)],
+            [['website.inzien'], [200, 200, ...array_fill(0, 9, 403)]],
+            [['website.bewerken'], [200, 200, ...array_fill(0, 4, 422), 200, 200, ...array_fill(0, 3, 403)]],
+            [['rapportages.inzien'], [...array_fill(0, 8, 403), 200, 200, 422]],
+        ] as [$rights, $expected]) {
+            $this->actingAs(User::factory()->withRole('installateur')->create(['right_changes' => ['added' => $rights, 'removed' => []]]));
+            $this->assertSame($expected, $calls(), implode(',', $rights));
+        }
+        $this->app->make('auth')->forgetGuards();
+        $this->assertSame(array_fill(0, 11, 401), $calls());
+    }
+
     public function test_only_a_secret_that_cloudflare_knows_is_saved(): void
     {
         Http::fake([self::verify() => Http::sequence()

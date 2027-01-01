@@ -92,6 +92,7 @@ final readonly class ConnectionsController
             throw ValidationException::withMessages(['token' => $failed->getMessage()]);
         }
         $this->settings->save([WebsiteSettings::CLARITY_TOKEN => $token]);
+        $update->waitForMidnight();
         $update->forgetError();
 
         return $this->changed($user, 'clarity', true, $sessions);

@@ -85,8 +85,25 @@ final class WebsiteClarityTest extends TestCase
     {
         Http::fake(['https://www.clarity.ms/*' => Http::response($answer)]);
         $this->putJson(self::CONNECT, ['token' => self::TOKEN])->assertOk()->assertJsonPath('clarity.sessions', 0);
+        $this->travelTo('2027-03-10 23:10:00');
         app(ClarityUpdate::class)->run();
         $this->assertSame(0, ClarityDay::query()->sole()->sessions);
+    }
+
+    public function test_the_first_figures_come_after_midnight_and_belong_to_the_right_day(): void
+    {
+        $this->clarity();
+        $this->travelTo('2027-03-10 19:00:00');
+        $this->putJson(self::CONNECT, ['token' => self::TOKEN])->assertOk();
+        foreach (['2027-03-10 19:10:00', '2027-03-10 22:55:00'] as $sameDay) {
+            $this->travelTo($sameDay);
+            app(ClarityUpdate::class)->run();
+        }
+        $this->assertSame(0, ClarityDay::query()->count());
+
+        $this->travelTo('2027-03-10 23:05:00');
+        app(ClarityUpdate::class)->run();
+        $this->assertSame(['2027-03-10'], ClarityDay::query()->distinct()->pluck('day')->all());
     }
 
     /** The pages under /hvtberegening/ went to /beregening/. */

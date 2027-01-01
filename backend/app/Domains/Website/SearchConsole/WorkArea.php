@@ -20,11 +20,11 @@ final class WorkArea
 
     /** Places that are far more often an ordinary word in a search. They only count when somebody fills them in. */
     private const array WORDS = [
-        'america', 'anderen', 'baard', 'balk', 'best', 'blije', 'boer', 'broek', 'dehoeve', 'deklomp', 'depol', 'depunt', 'dewijk', 'dewilgen', 'dewoude', 'dieren',
-        'dijken', 'dorst', 'echt', 'een', 'enter', 'est', 'gees', 'grave', 'groet', 'handel', 'heel', 'heide', 'hem', 'herten', 'hoek', 'hoeven', 'klimmen', 'leek',
-        'lies', 'linde', 'linden', 'made', 'middelaar', 'molenhoek', 'monster', 'nederland', 'neer', 'noorden', 'oranje', 'overslag', 'reek', 'rijen', 'rijs', 'schijf',
-        'sloten', 'sluis', 'spier', 'spui', 'tuk', 'veen', 'velden', 'waarde', 'warns', 'wateren', 'watergang', 'well', 'wetering', 'wier', 'wijngaarden', 'winde',
-        'winkel', 'zegge',
+        'america', 'anderen', 'baard', 'balk', 'bergen', 'best', 'blije', 'boer', 'broek', 'buren', 'dalen', 'dehoeve', 'deklomp', 'depol', 'depunt', 'dewijk',
+        'dewilgen', 'dewoude', 'dieren', 'dijken', 'dorst', 'echt', 'een', 'enter', 'est', 'gees', 'grave', 'groet', 'handel', 'heel', 'heide', 'hem', 'herten',
+        'hoek', 'hoeven', 'houten', 'klimmen', 'leek', 'lies', 'linde', 'linden', 'made', 'middelaar', 'molenhoek', 'monster', 'nederland', 'neer', 'noorden',
+        'oranje', 'overslag', 'reek', 'rijen', 'rijs', 'schijf', 'sloten', 'sluis', 'spier', 'spui', 'tuk', 'veen', 'velden', 'waarde', 'warns', 'wateren',
+        'watergang', 'well', 'wetering', 'wier', 'wijngaarden', 'winde', 'winkel', 'zegge', 'zetten',
     ];
 
     /** @var array<string, list<array{float, float}>>|null */
