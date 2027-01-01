@@ -149,18 +149,44 @@ vpstask_002_stack_aanmaken() {
     fetched_task 0001-stack-aanmaken.sh "$STACK" "$TASKS_REF"
 }
 
+# The tunnel token in a pasted text (the token alone, or the whole install command of Cloudflare around it), or nothing. A
+# token is base64 of JSON with the account (a), the tunnel (t) and the secret (s); only that form tells a wrong paste apart
+# from a right one before the tunnel runs (Melding: TAK-0662). Never in a message: the caller only says whether it was one.
+tunnel_token_in() { # <text>
+  local words word json
+  read -r -d '' -a words <<<"${1//[\"\'=]/ }" || true
+  for word in ${words[@]+"${words[@]}"}; do
+    [[ "$word" =~ ^[A-Za-z0-9+/]{50,}$ ]] || continue
+    while (( ${#word} % 4 )); do word+="="; done
+    json="$(base64 -d <<<"$word" 2>/dev/null | tr -d '\0[:space:]')" || continue
+    if [[ "$json" =~ ^\{.*\}$ && "$json" =~ [{,]\"a\":\"[^\"]+\" && "$json" =~ [{,]\"t\":\"[0-9a-fA-F-]{36}\" && "$json" =~ [{,]\"s\":\"[^\"]+\" ]]; then
+      printf '%s' "$word"; return 0
+    fi
+  done
+}
+
 vpstask_003_tunnel_token() {
-  local file="$STACK_DIR/secrets/tunnel_token" token=""
+  local file="$STACK_DIR/secrets/tunnel_token" token="" kept="" pasted="" tries
   if [ "$(env_value INGRESS)" != cloudflared ]; then log "geen eigen tunnel (INGRESS): niets te doen"; return 0; fi
-  if [ -s "$file" ]; then log "tunnel-token staat er al"; return 0; fi
+  [ ! -s "$file" ] || kept="$(tunnel_token_in "$(cat "$file")")"
+  # A tunnel that already brought visitors in has the right token. Before the first start it can still be that of another tunnel.
+  if [ -n "$kept" ] && { [ -n "$(done_at 004-stack-starten)" ] || [ "${YES:-}" = 1 ]; }; then log "tunnel-token staat er al"; return 0; fi
   if [ -n "${TUNNEL_TOKEN_FILE:-}" ]; then
-    token="$(tr -d '[:space:]' <"$TUNNEL_TOKEN_FILE")"
+    token="$(tunnel_token_in "$(cat "$TUNNEL_TOKEN_FILE")")"
   else
-    printf 'Token van de Cloudflare-tunnel (Zero Trust > Networks > Tunnels; je ziet niets tijdens het plakken): ' >&2
-    { read -rs token </dev/tty; } 2>/dev/null || die "geen terminal om het token te plakken; geef TUNNEL_TOKEN_FILE=<bestand> mee"
-    echo >&2
+    [ ! -s "$file" ] || [ -n "$kept" ] || log "het opgeslagen tunnel-token klopt niet; plak het opnieuw"
+    for tries in 1 2 3 4 5; do
+      printf 'Token van de Cloudflare-tunnel (Networking > Tunnels; het hele installatiecommando mag ook, je ziet niets tijdens het plakken)%s: ' \
+        "${kept:+. Er staat al een token, alleen Enter houdt dat}" >&2
+      { read -rs pasted </dev/tty; } 2>/dev/null || die "geen terminal om het token te plakken; geef TUNNEL_TOKEN_FILE=<bestand> mee"
+      echo >&2
+      if [ -z "$pasted" ] && [ -n "$kept" ]; then log "tunnel-token blijft zoals het was"; return 0; fi
+      token="$(tunnel_token_in "$pasted")"
+      [ -z "$token" ] || break
+      log "dat is geen tunnel-token; kopieer in Cloudflare het installatiecommando van de tunnel en plak dat (poging $tries van 5)"
+    done
   fi
-  [[ "$token" =~ ^[A-Za-z0-9+/=_-]{50,}$ ]] || die "dat is geen geldig tunnel-token; niets opgeslagen"
+  [ -n "$token" ] || die "dat is geen geldig tunnel-token; niets opgeslagen"
   # Written in place, never replaced: a tunnel container that already runs has this exact file mounted.
   printf '%s' "$token" >"$file"
   chmod 0444 "$file"
@@ -243,6 +269,10 @@ mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")
 done_at() { # <id>
   grep -oE "\"$1\":\"[0-9TZ:-]+\"" "$STATUS_DIR/$LEDGER" 2>/dev/null | head -n1 | cut -d'"' -f4 || true
 }
+# Open: never done, or the tunnel token of a stack that never started: a wrong one shows only at that start (Melding: TAK-0662).
+is_open() { # <id>
+  [ -z "$(done_at "$1")" ] || { [ "$1" = 003-tunnel-token ] && [ -z "$(done_at 004-stack-starten)" ]; }
+}
 # Records <id> as done in one go (temporary file + mv). Only ids of the list are kept.
 record_done() { # <id>
   local entries="" line id at now tmp
@@ -274,7 +304,7 @@ show_list() {
   printf 'Servertaken voor %s (commit %s)\n' "$STACK" "${TASKS_REF:0:7}"
   for line in "${TASK_LINES[@]}"; do
     at="$(done_at "${line%%|*}")"
-    if [ -n "$at" ]; then printf '  [x] %s (%s)\n' "${line#*|}" "$at"; else printf '  [ ] %s\n' "${line#*|}"; OPEN+=("$line"); fi
+    if ! is_open "${line%%|*}"; then printf '  [x] %s (%s)\n' "${line#*|}" "$at"; else printf '  [ ] %s\n' "${line#*|}"; OPEN+=("$line"); fi
   done
 }
 
@@ -302,7 +332,7 @@ case "$ACTION" in
     if [ -f "$ENV_FILE" ]; then fetched_task 0001-stack-aanmaken.sh "$STACK" "$TASKS_REF"; fi
     for line in ${OPEN[@]+"${OPEN[@]}"}; do
       id="${line%%|*}"
-      [ -z "$(done_at "$id")" ] || continue
+      is_open "$id" || continue
       log "== ${line#*|} =="
       # A subshell with its own `set -e` stops at the first error of the task; `if` or `||` would switch that off.
       set +e; ( set -e; "vpstask_${id//-/_}" ); status=$?; set -e
