@@ -13,16 +13,10 @@ beforeEach(() => {
   result = { size: 10 }
   webpSize = null
   decoded = () => Promise.resolve()
-  vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() })
-  vi.stubGlobal(
-    'Image',
-    class {
-      src = ''
-      width = width
-      height = width / 2
-      decode = decoded
-    },
-  )
+  vi.stubGlobal('createImageBitmap', async () => {
+    await decoded()
+    return { width, height: width / 2, close: vi.fn() }
+  })
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     fillRect: vi.fn(),
     drawImage: vi.fn(),

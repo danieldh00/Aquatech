@@ -76,13 +76,12 @@ const shown = computed(() => texts.map((text, number) => ({ ...text, key: `text 
 }
 
 mark {
-  padding: 0 4px;
   border-radius: 4px;
   color: inherit;
 }
 
 .site-new {
-  background: color-mix(in srgb, var(--color-success) 25%, transparent);
+  background: color-mix(in srgb, var(--at-green) 25%, transparent);
 }
 
 .site-kept {

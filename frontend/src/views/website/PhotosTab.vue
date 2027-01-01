@@ -184,7 +184,7 @@ onMounted(load)
             v-if="canBeLighter(photo)"
             :busy="busy?.path === photo.path"
             :disabled="busy !== null"
-            :aria-label="`${nameOf(photo.path)} lichter maken`"
+            :aria-label="`Lichter maken: ${nameOf(photo.path)}`"
             @click="makeLighter([photo])"
           >
             Lichter maken
@@ -192,7 +192,7 @@ onMounted(load)
           <UiButton
             v-if="photo.original_size !== null && photo.pages.length > 0"
             :disabled="busy !== null"
-            :aria-label="`Origineel van ${nameOf(photo.path)} terugzetten`"
+            :aria-label="`Origineel terugzetten: ${nameOf(photo.path)}`"
             @click="putBack(photo)"
           >
             Origineel terugzetten
@@ -295,5 +295,10 @@ onMounted(load)
   border-top: 1px solid var(--color-border);
   gap: 4px;
   justify-items: start;
+}
+
+.site-place a {
+  display: inline-block;
+  min-height: 24px;
 }
 </style>

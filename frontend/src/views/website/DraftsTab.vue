@@ -175,7 +175,7 @@ onMounted(async () => {
           :href="row.preview"
           target="_blank"
           rel="noopener noreferrer"
-          :aria-label="`Voorbeeld van ${row.name}`"
+          :aria-label="`Bekijken: ${row.name}`"
         >Bekijken</a>
       </template>
     </UiTable>

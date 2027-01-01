@@ -33,7 +33,8 @@ const tab = computed<Tab>(() => TABS.find(([key]) => key === param('part'))?.[0]
 const other = computed(() => (tab.value in OTHER ? OTHER[tab.value as keyof typeof OTHER] : null))
 const id = computed(() => param('id'))
 const label = computed(() => TABS.find(([key]) => key === tab.value)?.[1] ?? '')
-useRecordLabel(() => label.value)
+// A form names itself, so there it is not set here; back in the list this name counts again.
+useRecordLabel(() => (id.value ? null : label.value))
 </script>
 
 <template>

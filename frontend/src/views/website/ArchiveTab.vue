@@ -16,6 +16,7 @@ import { idField, textField, useListAddress } from '@/composables/useListAddress
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 
+import { shortText } from './content-form'
 import { imageUrl } from './site-images'
 
 /** What was deleted from the website: back at its old address, or gone for good. */
@@ -183,6 +184,9 @@ onMounted(load)
           alt=""
           loading="lazy"
         >
+      </template>
+      <template #cell-details="{ row }">
+        {{ shortText(row.details) }}
       </template>
       <template #cell-deleted_at="{ row }">
         {{ moment(row.deleted_at) }}

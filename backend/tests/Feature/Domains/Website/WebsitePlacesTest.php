@@ -57,7 +57,7 @@ final class WebsitePlacesTest extends TestCase
 
     public function test_the_copy_is_the_same_page_with_another_place(): void
     {
-        $this->example->update(['image3' => 'images/a.jpg', 'text5' => '<p>8072 GP Nunspeet</p>']);
+        $this->example->update(['old_id' => 57, 'image3' => 'images/a.jpg', 'text5' => '<p>8072 GP Nunspeet</p>']);
         $before = $this->all();
         $this->send('/places', "Putten\n's-Graveland\nElburg")->assertCreated()->assertJsonCount(2, 'made');
         $this->assertSame($before, array_intersect_key($this->all(), $before), 'an existing page changed');
@@ -68,7 +68,7 @@ final class WebsitePlacesTest extends TestCase
         $this->assertTrue($copy->is_draft);
         $this->assertSame('Aqua Tech Service uit Nunspeet uw totaalspecialist op het gebied van tuinberegening. Neem contact op voor meer informatie!', $copy->meta_description);
         $this->assertSame('<p>8072 GP Nunspeet</p>', $copy->text5);
-        $own = ['id', 'created_at', 'updated_at', 'is_draft', 'name', 'meta_description', 'text5'];
+        $own = ['id', 'old_id', 'created_at', 'updated_at', 'is_draft', 'name', 'meta_description', 'text5'];
         foreach (array_diff_key($this->example->refresh()->getAttributes(), array_flip($own)) as $field => $value) {
             $this->assertSame(is_string($value) ? str_replace('Nunspeet', 'Putten', $value) : $value, $copy->getAttribute($field), $field);
         }

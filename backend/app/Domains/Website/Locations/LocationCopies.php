@@ -102,7 +102,7 @@ final class LocationCopies
                 if ($copy === null) {
                     return;
                 }
-                $page = $example->replicate()->forceFill([...$copy['fields'], 'name' => $copy['name'], 'is_draft' => true]);
+                $page = $example->replicate(['old_id'])->forceFill([...$copy['fields'], 'name' => $copy['name'], 'is_draft' => true]);
                 // Nothing changes for visitors, so the page cache can stay.
                 $page->saveQuietly();
                 WebsiteImport::lock();

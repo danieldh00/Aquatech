@@ -51,7 +51,7 @@ async function save(): Promise<void> {
       type="submit"
       variant="primary"
       :busy="busy"
-      :aria-label="`Alt-tekst opslaan voor ${page.label}`"
+      :aria-label="`Opslaan: alt-tekst voor ${page.label}`"
     >
       Opslaan
     </UiButton>

@@ -88,6 +88,7 @@ onMounted(async () => {
       </UiButton>
       <RouterLink
         v-else
+        class="site-back"
         to="/website/concepten"
       >
         ‹ Concepten
@@ -181,7 +182,7 @@ onMounted(async () => {
         <UiButton
           v-if="row.state === 'new'"
           :disabled="busy"
-          :aria-label="`Voorbeeld voor ${row.place}`"
+          :aria-label="`Bekijken: ${row.place}`"
           @click="preview(row.place)"
         >
           Bekijken
@@ -208,6 +209,11 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.site-back {
+  display: inline-block;
+  padding: 8px 0;
+}
+
 .site-places {
   display: grid;
   gap: 16px;
@@ -222,7 +228,7 @@ onMounted(async () => {
 }
 
 .site-fresh {
-  color: var(--color-success);
+  color: var(--at-green);
   font-weight: 600;
 }
 

@@ -32,3 +32,9 @@ export function bodyOf(form: ContentForm, { values, photos }: ReturnType<typeof 
     ...(form.photo_texts === null ? {} : { photos: photos.map(({ id, image, text }) => ({ id, image, text })) }),
   }
 }
+
+/** A text of an old site can be long; a list shows the start. */
+export function shortText(value: string | number | null | undefined): string {
+  const text = value === null || value === undefined ? '' : String(value)
+  return text.length > 45 ? `${text.slice(0, 45)}…` : text
+}
