@@ -34,7 +34,8 @@ no secrets cross the connection or appear in the output.
 
 **Pending server tasks** go through a fixed starter on the Proxmox host, `/usr/local/sbin/aquatech-servertaken` (source
 `pve/aquatech-servertaken.sh`). It fetches `servertaken.sh` at the newest master commit, checks only the syntax and runs it
-exclusively via ssh on apps01, never on the host itself. Updating the starter is manual on purpose.
+exclusively via ssh on apps01, never on the host itself. Updating the starter is manual on purpose. `lijst` only shows what is pending.
+Claude can start pending tasks through the gate in `poort/` (ADR 0197), once the owner has installed it.
 
 Options: `--yes` (or `YES=1`) skips the confirmation; `APPS01_NAME`, `APPS01_CTID`, `APPS01_VMID`, `APPS01_SSH`, `APP_DIR`,
 `HUB_ROOT`. Without a terminal and without `--yes` it stops without changing anything.

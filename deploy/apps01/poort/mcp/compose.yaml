@@ -1,0 +1,53 @@
+# The MCP server for the server tasks and its own tunnel (ADR 0197), on apps01 in /opt/apps/servertaken-mcp. No port on the host.
+# installeren.sh writes .env and secrets/.
+name: servertaken-mcp
+
+x-safe: &safe
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '3' }
+
+services:
+  mcp:
+    <<: *safe
+    build: .
+    image: servertaken-mcp:lokaal
+    init: true
+    environment:
+      ACCESS_TEAM: '${ACCESS_TEAM:?}'
+      ACCESS_AUD: '${ACCESS_AUD:?}'
+      ACCESS_EMAILS: '${ACCESS_EMAILS:?}'
+      GATE_HOST: '${GATE_HOST:?}'
+      GATE_PORT: '${GATE_PORT:-22}'
+    secrets: [ssh_key, known_hosts]
+    mem_limit: 128m
+    pids_limit: 64
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', '-T', '3', 'http://127.0.0.1:8080/healthz']
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  tunnel:
+    <<: *safe
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: ['tunnel', '--no-autoupdate', '--metrics', '127.0.0.1:20241', 'run', '--token-file', '/run/secrets/tunnel_token']
+    secrets: [tunnel_token]
+    mem_limit: 128m
+    pids_limit: 64
+    healthcheck:
+      test: ['CMD', 'cloudflared', 'tunnel', '--metrics', '127.0.0.1:20241', 'ready']
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+secrets:
+  ssh_key: { file: ./secrets/ssh_key }
+  known_hosts: { file: ./secrets/known_hosts }
+  tunnel_token: { file: ./secrets/tunnel_token }
