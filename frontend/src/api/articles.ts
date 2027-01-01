@@ -427,7 +427,7 @@ export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api,
 }
 
 const articleIdsSchema = z.object({
-  data: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), sale_price_cents: sensitiveNullable(z.number()), is_group: z.boolean() })),
+  data: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), sale_price_cents: sensitiveNullable(z.number()), is_group: z.boolean(), group_id: z.nullable(z.string()) })),
   total: z.int().check(z.nonnegative()),
   max: z.int(),
 })
@@ -499,8 +499,8 @@ export function copySubItem(id: string, input: SubItemInput, client: ApiClient =
 }
 
 /** Loose articles that become sub-articles of an existing group, in this order; `values` has the option value per article id. */
-export function linkSubItems(groupId: string, ids: readonly string[], attributeName: string, values: Record<string, string>, client: ApiClient = api): Promise<Article> {
-  return client.request(`${articlePath(groupId)}/link-items`, { method: 'POST', body: { ids, attribute_name: attributeName, values }, schema: articleSchema })
+export function linkSubItems(groupId: string, ids: readonly string[], attributeName: string, values: Record<string, string>, move = false, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/link-items`, { method: 'POST', body: { ids, attribute_name: attributeName, values, move }, schema: articleSchema })
 }
 
 /** Changes the option value ("Optiewaarde in dropdown") of one sub-article; the answer is its group with all sub-articles (TAK-0157). */
@@ -554,8 +554,8 @@ export function saveSubItemRows(groupId: string, rows: readonly SubItemRowInput[
 }
 
 /** "Losmaken" (no target) or "Verplaatsen" (to another group with a value of one of its options) of a sub-article. */
-export function regroupSubItem(id: string, target: { group_id: string; attribute_name: string; value: string } | null, client: ApiClient = api): Promise<Article> {
-  return client.request(`${articlePath(id)}/regroup`, { method: 'POST', body: target ?? {}, schema: articleSchema })
+export function detachSubItem(id: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/regroup`, { method: 'POST', body: {}, schema: articleSchema })
 }
 
 /** Replaces the old numbers (search names) of an article. */

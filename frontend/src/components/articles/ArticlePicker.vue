@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { fetchArticles, type ArticleSummary } from '@/api/articles'
 import { ApiError } from '@/api/errors'
@@ -11,14 +11,17 @@ import UiInput from '@/components/ui/UiInput.vue'
 /**
  * Search field with a short result list to choose one article: either an article group ("main product") or a loose
  * article (not in a group, not archived, not a group), or any article that can be in stock (`any`: also a sub-article). The choice goes out as `pick`; nothing is saved here.
+ * With `multiple` every result has a checkbox and "N toevoegen" sends the ticked ones as `pickMany`; the search stays (TAK-0647).
  */
-const props = defineProps<{ kind: 'group' | 'loose' | 'any'; label: string; excludeIds?: readonly string[] }>()
+const props = defineProps<{ kind: 'group' | 'loose' | 'any'; label: string; excludeIds?: readonly string[]; multiple?: boolean }>()
 /** What the server lists per kind; it filters before the page is cut off at 25 (Melding: TAK-0391). */
 const PICKS = { group: 'groep', loose: 'los', any: 'artikel' } as const
-const emit = defineEmits<{ pick: [article: ArticleSummary] }>()
+const emit = defineEmits<{ pick: [article: ArticleSummary]; pickMany: [articles: ArticleSummary[]] }>()
 
 const search = ref('')
-const results = ref<ArticleSummary[]>([])
+const found = ref<ArticleSummary[]>([])
+const results = computed(() => found.value.filter((row) => !(props.excludeIds ?? []).includes(row.id)))
+const ticked = ref<string[]>([])
 const busy = ref(false)
 const error = ref<string | null>(null)
 const searched = ref(false)
@@ -30,7 +33,8 @@ async function find(): Promise<void> {
   error.value = null
   try {
     const page = await fetchArticles({ search: search.value.trim(), show: 'actief', pick: PICKS[props.kind], perPage: 25 })
-    results.value = page.data.filter((row) => !(props.excludeIds ?? []).includes(row.id))
+    found.value = page.data
+    ticked.value = []
     searched.value = true
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
@@ -41,9 +45,14 @@ async function find(): Promise<void> {
 
 function choose(article: ArticleSummary): void {
   emit('pick', article)
-  results.value = []
+  found.value = []
   search.value = ''
   searched.value = false
+}
+
+function addTicked(): void {
+  emit('pickMany', results.value.filter((row) => ticked.value.includes(row.id)))
+  ticked.value = []
 }
 </script>
 
@@ -83,7 +92,19 @@ function choose(article: ArticleSummary): void {
         v-for="article in results"
         :key="article.id"
       >
+        <label
+          v-if="multiple"
+          class="picker__choice picker__tick"
+        >
+          <input
+            v-model="ticked"
+            type="checkbox"
+            :value="article.id"
+          >
+          {{ article.code }} {{ article.name }}
+        </label>
         <button
+          v-else
           type="button"
           class="picker__choice"
           @click="choose(article)"
@@ -93,11 +114,18 @@ function choose(article: ArticleSummary): void {
       </li>
     </ul>
     <p
-      v-else-if="searched"
+      v-else-if="searched && found.length === 0"
       class="picker__none"
     >
       Niets gevonden.
     </p>
+    <UiButton
+      v-if="multiple && results.length > 0"
+      :disabled="ticked.length === 0"
+      @click="addTicked"
+    >
+      {{ ticked.length }} toevoegen
+    </UiButton>
   </div>
 </template>
 
@@ -105,6 +133,15 @@ function choose(article: ArticleSummary): void {
 .picker__row {
   display: flex;
   gap: 8px;
+}
+
+/* The button keeps its width in a narrow dialog; the field gives way. */
+.picker__row :deep(.ui-button) {
+  flex: none;
+}
+
+.picker__row :deep(.ui-input) {
+  min-width: 0;
 }
 
 .picker__results {
@@ -125,6 +162,22 @@ function choose(article: ArticleSummary): void {
   color: var(--color-text);
   text-align: left;
   cursor: pointer;
+}
+
+/* Together with the line height this keeps the row at least 24 px high to tick. */
+.picker__tick {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.picker__tick input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--color-accent);
 }
 
 .picker__choice:hover {

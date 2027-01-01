@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Article } from '@/api/articles'
 
 import ArticleSubItems from '../ArticleSubItems.vue'
+import ArticleSubItemsMoveDialog from '../ArticleSubItemsMoveDialog.vue'
 import { article, ids, recordFetch } from './fixtures'
 
 const subItem = (extra: Record<string, unknown> = {}) => ({
@@ -197,44 +198,31 @@ describe('ArticleSubItems', () => {
     expect(wrapper.findAll('[role="alert"], .ui-alert').length).toBeGreaterThan(0)
   })
 
-  it('refuses a move without a chosen main product and keeps the dialog', async () => {
+  it('opens "Verplaatsen" from the menu of one row and for the ticked rows, and clears the choice (TAK-0647)', async () => {
     HTMLDialogElement.prototype.showModal = vi.fn()
     HTMLDialogElement.prototype.close = vi.fn()
-    const requests = recordFetch(200, group())
+    recordFetch(200, group())
     const wrapper = await mountIt()
-    await wrapper.findAll('button').find((button) => button.text() === 'Verplaatsen')?.trigger('click')
-    await flushPromises()
-    const confirm = Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Verplaatsen' && button.closest('dialog'))
-    confirm?.click()
-    await flushPromises()
-    expect(document.body.textContent).toContain('Kies het hoofdproduct')
-    expect(requests).toEqual([])
-  })
+    const dialog = wrapper.findComponent(ArticleSubItemsMoveDialog)
+    const press = async (text: string) => { await wrapper.findAll('button').find((button) => button.text() === text)?.trigger('click') }
+    const codes = () => dialog.props('rows').map((row) => row.code)
+    expect(wrapper.find('.sub-items__chosen').exists()).toBe(false)
+    await press('Verplaatsen')
+    expect([dialog.props('open'), codes()]).toEqual([true, ['UD.KBI.20.12']])
 
-  it('moves a sub-article to the chosen main product and reads the group again', async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn()
-    HTMLDialogElement.prototype.close = vi.fn()
-    const requests = recordFetch(200, group())
-    const wrapper = await mountIt()
-    await wrapper.findAll('button').find((button) => button.text() === 'Verplaatsen')?.trigger('click')
-    await (wrapper.vm as unknown as { pickMoveGroup: (row: { id: string }) => Promise<void> }).pickMoveGroup({ id: ids.packaging })
+    await wrapper.get('input[aria-label="Alle subartikelen kiezen"]').setValue(true)
+    expect(wrapper.get('.sub-items__chosen').text()).toContain('2 gekozen')
+    await wrapper.get('.sub-items__chosen button').trigger('click')
+    expect(codes()).toEqual(['UD.KBI.20.12', 'UD.KBI.25'])
+    dialog.vm.$emit('done')
     await flushPromises()
-    const confirm = Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Verplaatsen' && button.closest('dialog'))
-    confirm?.click()
-    await flushPromises()
-    expect(requests.some((request) => request.method === 'POST' && request.path === `/api/articles/${ids.article}/regroup`)).toBe(true)
-    expect(wrapper.emitted('saved')).toBeDefined()
-  })
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+    expect(wrapper.find('.sub-items__chosen').exists()).toBe(false)
 
-  it('shows the error when the chosen main product cannot be read', async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn()
-    HTMLDialogElement.prototype.close = vi.fn()
-    recordFetch(500, { message: 'Kapot' })
-    const wrapper = await mountIt()
-    await wrapper.findAll('button').find((button) => button.text() === 'Verplaatsen')?.trigger('click')
-    await (wrapper.vm as unknown as { pickMoveGroup: (row: { id: string }) => Promise<void> }).pickMoveGroup({ id: ids.packaging })
-    await flushPromises()
-    expect(document.body.querySelector('dialog [role="alert"], dialog .ui-alert')).not.toBeNull()
+    await wrapper.get('input[aria-label="UD.KBI.25 kiezen"]').setValue(true)
+    expect(wrapper.get('.sub-items__chosen').text()).toContain('1 gekozen')
+    await press('Selectie wissen')
+    expect(wrapper.find('.sub-items__chosen').exists()).toBe(false)
   })
 
   it('opens the copy dialog from a row and posts the copy to the copy route', async () => {

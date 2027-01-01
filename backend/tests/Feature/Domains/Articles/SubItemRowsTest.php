@@ -165,9 +165,9 @@ final class SubItemRowsTest extends TestCase
     public function test_a_field_that_is_too_long_is_told_at_its_own_row(): void
     {
         $rows = [self::newRow('8001', str_repeat('A', 60), '5/1'), self::newRow('8002', 'N2', '5/2', ['diameter' => '20 mm wijd', 'thread' => str_repeat('1', 30)])];
-        $answers = $this->postJson("/api/articles/{$this->group->id}/sub-items/check", ['rows' => $rows])->assertOk()->json('rows');
         // This main product has no kind, so diameter and thread do not count.
-        $this->assertSame(['refuse', 'create'], array_column($answers, 'action'));
+        $this->postJson("/api/articles/{$this->group->id}/sub-items/check", ['rows' => $rows])->assertOk()
+            ->assertJsonPath('rows.0.action', 'refuse')->assertJsonPath('rows.1.action', 'create');
     }
 
     public function test_a_copy_of_a_sub_article_starts_without_the_number(): void

@@ -2,13 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { checkSubItemRows, fetchArticle, regroupSubItem, renameArticle, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
+import { checkSubItemRows, detachSubItem, fetchArticle, renameArticle, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import type { MissingVariant, SeriesVariants, SpecGridRow } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -20,9 +19,9 @@ import { useDragOrder } from '@/composables/useDragOrder'
 import { formatCents } from '@/utils/money'
 
 import ArticleGroupsMergeDialog from './ArticleGroupsMergeDialog.vue'
-import ArticlePicker from './ArticlePicker.vue'
 import ArticleSubItemCopy from './ArticleSubItemCopy.vue'
 import ArticleSubItemMessage from './ArticleSubItemMessage.vue'
+import ArticleSubItemsMoveDialog from './ArticleSubItemsMoveDialog.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from './optionValue'
 import { useSeriesVariants } from './useSeriesVariants'
@@ -30,7 +29,7 @@ import { useSubItemSheet, type AddedRow } from './useSubItemSheet'
 
 /**
  * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle, saved at once; Omhoog and
- * Omlaag in the ⋯ menu for the keyboard), the Naam and the option value of each row editable in place (TAK-0325, TAK-0157),
+ * Omlaag in the ⋯ menu for the keyboard), checkboxes to move several rows at once (TAK-0647), the Naam and the option value of each row editable in place (TAK-0325, TAK-0157),
  * per row Kopiëren, Losmaken and Verplaatsen in the ⋯ menu (TAK-0323), "+ Bestaand artikel toevoegen" (loose articles, or another main
  * product whose sub-articles are merged in) and "+ Nieuw subartikel" (opens the new-article screen with this group as
  * Hoofdproduct, TAK-0137). The column Fabrikantnummer takes a pasted column from Excel; that and the new rows it makes are
@@ -59,11 +58,22 @@ const copyOpen = computed({
     if (!value) copying.value = null
   },
 })
-const moving = ref<SubRow | null>(null)
-const moveGroup = ref<Article | null>(null)
-const moveValue = ref('')
-const moveAttribute = ref('')
-const moveError = ref<string | null>(null)
+/** The rows that the dialog "Verplaatsen" is open for: the ticked ones, or the one whose menu was used. */
+const moving = ref<SubRow[]>([])
+const moveOpen = ref(false)
+const ticked = ref<string[]>([])
+/** In list order, and only what is still in the list. */
+const tickedRows = computed(() => rows.value.filter((row) => ticked.value.includes(row.id)))
+
+function startMove(chosen: SubRow[]): void {
+  moving.value = chosen
+  moveOpen.value = true
+}
+
+async function moved(): Promise<void> {
+  ticked.value = []
+  await linked()
+}
 
 watch(() => props.group.sub_items, (items) => {
   rows.value = [...items]
@@ -151,53 +161,12 @@ async function detach(row: SubRow): Promise<void> {
   listError.value = null
   try {
     // The answer is the loose article, not the group: the screen would show that article under the address of the group.
-    await regroupSubItem(row.id, null)
+    await detachSubItem(row.id)
     emit('saved', await fetchArticle(props.group.id))
   } catch (caught) {
     listError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
   }
 }
-
-function startMove(row: SubRow): void {
-  moving.value = row
-  moveGroup.value = null
-  moveValue.value = Object.values(row.sub_values)[0] ?? ''
-  moveAttribute.value = ''
-  moveError.value = null
-}
-
-async function pickMoveGroup(article: ArticleSummary): Promise<void> {
-  try {
-    moveGroup.value = await fetchArticle(article.id)
-    moveAttribute.value = moveGroup.value.options?.[0]?.name ?? 'Variant'
-  } catch (caught) {
-    moveError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
-  }
-}
-
-async function confirmMove(): Promise<void> {
-  const row = moving.value
-  const target = moveGroup.value
-  if (row === null || target === null) {
-    moveError.value = 'Kies het hoofdproduct waar het artikel naartoe gaat.'
-    return
-  }
-  moveError.value = null
-  try {
-    await regroupSubItem(row.id, { group_id: target.id, attribute_name: moveAttribute.value, value: moveValue.value.trim() })
-    moving.value = null
-    emit('saved', await fetchArticle(props.group.id))
-  } catch (caught) {
-    moveError.value = caught instanceof ApiValidationError ? Object.values(caught.fieldErrors).flat().join(' ') : caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
-  }
-}
-
-const moveOpen = computed({
-  get: () => moving.value !== null,
-  set: (value: boolean) => {
-    if (!value) moving.value = null
-  },
-})
 
 /** After "+ Bestaand artikel toevoegen" or a merge: the group is read again. */
 async function linked(): Promise<void> {
@@ -296,6 +265,7 @@ onBeforeUnmount(() => {
 /** The columns of the shared app table; the order is set by dragging, so no column sorts. */
 const showMessages = computed(() => sheet.dirty.value || missingHere.value.length > 0)
 const columns = computed(() => [
+  { key: 'select', label: '', sortable: false },
   { key: 'handle', label: '', sortable: false },
   { key: 'code', label: 'Code', sortable: false },
   { key: 'name', label: 'Naam', width: 'large' as const, sortable: false },
@@ -393,6 +363,21 @@ watch(previewOptions, (options) => {
       >
         {{ series.error.value }}
       </UiAlert>
+      <div
+        v-if="tickedRows.length > 0"
+        class="sub-items__chosen"
+      >
+        <span role="status">{{ tickedRows.length }} gekozen</span>
+        <UiButton
+          variant="primary"
+          @click="startMove(tickedRows)"
+        >
+          Verplaatsen
+        </UiButton>
+        <UiButton @click="ticked = []">
+          Selectie wissen
+        </UiButton>
+      </div>
       <UiTable
         :columns="columns"
         :rows="listRows"
@@ -407,6 +392,27 @@ watch(previewOptions, (options) => {
           <UiHelp :text="OPTION_VALUE_INFO">
             {{ OPTION_VALUE_LABEL }}
           </UiHelp>
+        </template>
+        <template #head-select>
+          <input
+            v-if="rows.length > 0"
+            type="checkbox"
+            class="tick"
+            aria-label="Alle subartikelen kiezen"
+            :checked="tickedRows.length === rows.length"
+            :indeterminate="tickedRows.length > 0 && tickedRows.length < rows.length"
+            @change="ticked = tickedRows.length === rows.length ? [] : rows.map((row) => row.id)"
+          >
+        </template>
+        <template #cell-select="{ row }">
+          <input
+            v-if="!row.added && !row.missing"
+            v-model="ticked"
+            type="checkbox"
+            class="tick"
+            :value="row.id"
+            :aria-label="`${row.code} kiezen`"
+          >
         </template>
         <template #cell-handle="{ row }">
           <UiPill
@@ -662,7 +668,7 @@ watch(previewOptions, (options) => {
             </button>
             <button
               type="button"
-              @click="startMove(row)"
+              @click="startMove([row])"
             >
               Verplaatsen
             </button>
@@ -755,53 +761,12 @@ watch(previewOptions, (options) => {
       :preferred-keep-id="group.id"
       @done="merged"
     />
-    <UiDialog
+    <ArticleSubItemsMoveDialog
       v-model:open="moveOpen"
-      title="Subartikel verplaatsen"
-    >
-      <p v-if="moving">
-        {{ moving.code }} {{ moving.name }} gaat naar een ander hoofdproduct. Code, voorraad en prijzen blijven.
-      </p>
-      <p v-if="moveGroup">
-        {{ moveGroup.code }} {{ moveGroup.name }}
-      </p>
-      <ArticlePicker
-        kind="group"
-        label="Hoofdproduct zoeken"
-        :exclude-ids="[group.id]"
-        @pick="pickMoveGroup"
-      />
-      <UiField
-        v-slot="{ id, describedBy }"
-        label="Optiewaarde in dropdown"
-        :hint="OPTION_VALUE_INFO"
-      >
-        <UiInput
-          :id="id"
-          v-model="moveValue"
-          autocomplete="off"
-          :placeholder="OPTION_VALUE_PLACEHOLDER"
-          :described-by="describedBy"
-        />
-      </UiField>
-      <UiAlert
-        v-if="moveError"
-        tone="error"
-      >
-        {{ moveError }}
-      </UiAlert>
-      <template #actions>
-        <UiButton @click="moving = null">
-          Annuleren
-        </UiButton>
-        <UiButton
-          variant="primary"
-          @click="confirmMove"
-        >
-          Verplaatsen
-        </UiButton>
-      </template>
-    </UiDialog>
+      :group="group"
+      :rows="moving"
+      @done="moved"
+    />
   </UiCard>
 </template>
 
@@ -815,6 +780,20 @@ watch(previewOptions, (options) => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.sub-items__chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.tick {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 
 .sub-items__save {
