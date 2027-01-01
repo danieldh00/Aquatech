@@ -3,6 +3,7 @@
 namespace App\Domains\Purchasing;
 
 use App\Domains\Articles\PurchasePrices;
+use App\Domains\Purchasing\DeliveryLocations\DeliveryLocations;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,7 @@ final class PurchaseOrders
         private readonly SupplierDirectory $suppliers,
         private readonly StockGateway $stock,
         private readonly ReceivedPrices $prices,
+        private readonly DeliveryLocations $locations,
     ) {}
 
     /**
@@ -46,7 +48,7 @@ final class PurchaseOrders
     }
 
     /**
-     * Creates an order with its lines.
+     * Creates an order with its lines; it goes to the own location of its supplier, else the default (Melding: TAK-0651).
      *
      * @param  array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string, pack_name?: string, pack_qty?: int|null}>}  $input
      */
@@ -54,6 +56,7 @@ final class PurchaseOrders
     {
         return DB::transaction(function () use ($input, $actorId, $origin): PurchaseOrder {
             $rows = $this->prepareLines($input['supplier_id'], $input['lines']);
+            $location = $this->locations->forSupplier($input['supplier_id']);
             $order = PurchaseOrder::query()->create([
                 'number' => $this->nextNumber(),
                 'supplier_id' => $input['supplier_id'],
@@ -63,6 +66,7 @@ final class PurchaseOrders
                 'notes' => $input['notes'],
                 'supplier_reference' => $input['supplier_reference'],
                 'created_by' => $actorId,
+                ...($location === null ? [] : $this->locations->delivery($location)),
             ]);
             $this->writeLines($order, $rows);
 
@@ -84,7 +88,10 @@ final class PurchaseOrders
                 throw new PurchasingConflict('status', PurchasingText::get('only_concept_change'));
             }
             $rows = $this->prepareLines($input['supplier_id'], $input['lines'], $order->supplier_id);
+            $own = $order->supplier_id !== $input['supplier_id'] && $order->delivery_location_id !== null ? $this->locations->forSupplier($order->supplier_id) : null;
             $order->fill([
+                // Another supplier brings its own location, unless somebody chose another one by hand.
+                ...($own !== null && $own->id === $order->delivery_location_id ? $this->locations->delivery($this->locations->forSupplier($input['supplier_id'])) : []),
                 'supplier_id' => $input['supplier_id'],
                 'expected_on' => $input['expected_on'],
                 'notes' => $input['notes'],

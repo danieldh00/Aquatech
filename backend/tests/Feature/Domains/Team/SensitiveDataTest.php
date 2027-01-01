@@ -58,7 +58,7 @@ final class SensitiveDataTest extends TestCase
         // A separate login step or token, not the session of a user.
         'api/auth/user/two-factor-qr-code', 'api/auth/user/two-factor-secret-key', 'api/auth/user/two-factor-recovery-codes', 'api/oauth/authorize', 'api/ai-connector/requests/{pendingId}', 'api/backups/latest', 'api/backups/files/{name}', 'api/health', 'api/health/logs', 'api/admin/inquiry-tokens/{site}', 'api/mcp', 'api/mcp-download/{token}', 'api/admin/mail-layout/preview/{token}',
         // A link only the receiver has; what it shows is for that customer.
-        'api/public/invoices/{invoice}/pay/{signature}', 'api/public/quote', 'api/public/quote/pdf', 'api/public/quote/terms', 'api/public/appointment',
+        'api/public/invoices/{invoice}/pay/{signature}', 'api/public/quote', 'api/public/quote/pdf', 'api/public/quote/terms', 'api/public/appointment', 'api/public/tracking',
         // The portal: closed for every account (TAK-0170), so nobody has a record there.
         'api/portal/invoices/{id}/pdf', 'api/portal/locations/{key}', 'api/portal/quotes/{id}', 'api/portal/quotes/{id}/pdf', 'api/portal/quotes/{id}/terms', 'api/portal/requests/{id}', 'api/portal/requests/{id}/photos/{photo}', 'api/portal/workorders/{id}', 'api/portal/workorders/{id}/photos/{photo}',
         // Asks an outside service.

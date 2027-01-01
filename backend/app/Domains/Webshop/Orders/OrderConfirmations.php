@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Articles\PurchasePrices;
 use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Mail\MailTemplate;
@@ -111,7 +112,7 @@ final class OrderConfirmations
         if ($order === null) {
             return false;
         }
-        $lines = WebOrderLine::query()->select(['code', 'name', 'qty', 'vat_rate', 'line_excl_cents', 'line_incl_cents'])
+        $lines = WebOrderLine::query()->select(['article_id', 'code', 'name', 'qty', 'vat_rate', 'line_excl_cents', 'line_incl_cents'])
             ->where('web_order_id', $order->id)->orderBy('position')->get();
         $confirmed = $this->confirmed($order, array_values($lines->all()), $paid);
         $companyAddress = $this->company->get()['email'];
@@ -202,6 +203,7 @@ final class OrderConfirmations
             'note' => $order->note,
             'link' => $order->customer_id === null ? $this->pageLink($order) : null,
             'eta' => $order->eta,
+            'supplier_delivers' => app(PurchasePrices::class)->supplierDeliversAmong(array_values(array_filter(array_map(static fn (WebOrderLine $line): ?string => $line->article_id, $lines), is_string(...)))) !== [],
             'received' => $paid && ($order->isPrepaidSale() || $order->payment_registered_by !== null),
             // What was paid: the deposit of the quote was paid before, and what was added later gets its own invoice.
             'received_cents' => $paid ? ($order->isPrepaidSale() ? $due->cents($order) : $order->total_incl_cents) - $added : null,

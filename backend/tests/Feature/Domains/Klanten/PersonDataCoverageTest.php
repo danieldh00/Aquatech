@@ -41,6 +41,7 @@ final class PersonDataCoverageTest extends TestCase
     /** Tables with personal-data columns that do not hold data of customers, with the reason. */
     private const array EXEMPT_TABLES = [
         'suppliers' => 'business data of suppliers, not of customers',
+        'delivery_locations' => 'our own places, with our own contact person',
         'supplier_contacts' => 'contact persons of suppliers, not of customers',
     ];
 
@@ -65,13 +66,13 @@ final class PersonDataCoverageTest extends TestCase
             'invoice_lines.code', 'invoice_lines.description', 'invoice_lines.unit', 'quote_lines.code', 'quote_lines.description', 'quote_lines.unit', 'web_order_lines.base_code', 'web_order_lines.code', 'web_order_lines.name', 'web_order_lines.unit', 'work_order_extras.code', 'work_order_extras.description', 'work_order_extras.unit', 'work_order_materials.code', 'work_order_materials.description', 'work_order_materials.unit', 'web_order_changes.summary', 'work_order_costings.lines', 'shipment_transport_orders.units', 'sales_shipments.size_weight',
         ],
         'number of a document or a parcel' => [
-            'invoices.number_prefix', 'purchase_orders.number', 'purchase_orders.supplier_reference', 'purchase_orders.tracking_code', 'purchase_orders.tracking_mailed_code', 'quotes.number', 'sales_shipments.number', 'sales_shipments.tracking_url', 'service_requests.number', 'shipment_transport_orders.number', 'shipment_transport_orders.carrier_reference', 'web_order_shipments.tracking_code', 'web_orders.number', 'web_returns.number', 'work_orders.number', 'work_orders.quote_number', 'work_orders.web_order_number',
+            'invoices.number_prefix', 'purchase_orders.number', 'purchase_orders.supplier_reference', 'purchase_orders.tracking_code', 'purchase_orders.tracking_mailed_code', 'purchase_order_parcels.number', 'quotes.number', 'sales_shipments.number', 'sales_shipments.tracking_url', 'service_requests.number', 'shipment_transport_orders.number', 'shipment_transport_orders.carrier_reference', 'web_order_shipments.tracking_code', 'web_orders.number', 'web_returns.number', 'work_orders.number', 'work_orders.quote_number', 'work_orders.web_order_number',
         ],
         'kind, status or key from a fixed list in the code' => [
             'plan_recognitions.model', 'plan_recognitions.version', 'plans.submitted_via', 'purchase_orders.milestone', 'quote_instalments.moment', 'quote_instalments.moment_name', 'quotes.payment_schedule', 'quotes.source', 'sales_shipment_mails.moment', 'sales_shipment_mails.planned_key', 'season_reminders_sent.reminder_key', 'shipment_transport_orders.carrier_service', 'shipment_transport_orders.carrier_status', 'web_order_changes.actor_kind', 'web_order_payments.status', 'web_order_shipments.carrier', 'web_orders.customer_group', 'web_orders.shipping_method', 'web_returns.reason', 'users.preferences', 'users.right_changes',
         ],
         'random key or hash' => [
-            'plan_recognitions.image_hash', 'web_orders.idempotency_key_hash', 'web_orders.idempotency_request_hash', 'work_order_extras.client_id', 'work_order_hours.client_id', 'work_order_hours.step_id', 'work_order_materials.client_id',
+            'plan_recognitions.image_hash', 'purchase_orders.supplier_link_hash', 'purchase_orders.supplier_link_sealed', 'web_orders.idempotency_key_hash', 'web_orders.idempotency_request_hash', 'work_order_extras.client_id', 'work_order_hours.client_id', 'work_order_hours.step_id', 'work_order_materials.client_id',
         ],
         'amounts, dates and references to other records' => [
             'invoices.deposit', 'invoices.vat_breakdown', 'quote_instalments.events', 'quotes.vat_breakdown', 'web_orders.deposit_deduction', 'web_orders.eta',
@@ -80,7 +81,7 @@ final class PersonDataCoverageTest extends TestCase
             'web_order_payments.checkout_url', 'web_order_payments.provider_id', 'web_order_refunds.error', 'web_order_refunds.provider_payment_id', 'web_order_refunds.provider_refund_id',
         ],
         'about the supplier or carrier and our own warehouse' => [
-            'purchase_orders.freight_note', 'purchase_orders.mail_error', 'purchase_orders.mail_sent_to', 'sales_shipments.pickup_address', 'shipment_transport_orders.mail_error', 'shipment_transport_orders.mail_sent_to', 'shipment_transport_orders.pickup_location', 'shipment_transport_orders.pickup_times', 'shipment_transport_orders.service',
+            'purchase_order_parcels.carrier', 'purchase_order_parcels.detail', 'purchase_order_parcels.error', 'purchase_orders.freight_note', 'purchase_orders.mail_error', 'purchase_orders.mail_sent_to', 'sales_shipments.pickup_address', 'shipment_transport_orders.mail_error', 'shipment_transport_orders.mail_sent_to', 'shipment_transport_orders.pickup_location', 'shipment_transport_orders.pickup_times', 'shipment_transport_orders.service',
         ],
         'fixed sentence of the app, without an address' => [
             'web_orders.mail_error', 'work_orders.mail_error',
@@ -439,8 +440,10 @@ final class PersonDataCoverageTest extends TestCase
         DB::table('web_order_changes')->insert($row(['web_order_id' => $order['id'], 'actor_kind' => 'klant', 'actor_name' => self::NAME, 'summary' => '[]', 'total_before_cents' => 1210, 'total_after_cents' => 1210]));
         $supplier = $row(['name' => 'Leverancier']);
         DB::table('suppliers')->insert($supplier);
-        DB::table('purchase_orders')->insert($row(['number' => 'IO-PRIVE-1', 'supplier_id' => $supplier['id'], 'web_order_id' => $order['id'], 'delivery_kind' => 'klant',
-            'delivery_to' => json_encode(['name' => self::NAME, 'street' => self::STREET.' 7', 'postcode' => '8071 AA', 'city' => 'Nunspeet', 'country' => 'NL']), 'notes' => 'Bel '.self::PHONE]));
+        $purchase = $row(['number' => 'IO-PRIVE-1', 'supplier_id' => $supplier['id'], 'web_order_id' => $order['id'], 'delivery_kind' => 'klant',
+            'delivery_to' => json_encode(['name' => self::NAME, 'street' => self::STREET.' 7', 'postcode' => '8071 AA', 'city' => 'Nunspeet', 'country' => 'NL']), 'notes' => 'Bel '.self::PHONE]);
+        DB::table('purchase_orders')->insert($purchase);
+        DB::table('purchase_order_parcels')->insert($row(['order_id' => $purchase['id'], 'url' => 'https://www.dhl.com/volgen?nummer=JD0146&naam='.self::NAME, 'number' => 'JD0146']));
         DB::table('web_order_slips')->insert($row(['web_order_id' => $order['id'], 'name' => 'pakbon.pdf', 'pages' => 1, 'size' => 1, 'content_hash' => str_repeat('a', 64), 'data' => 'x']));
         DB::table('web_order_shipments')->insert($row(['web_order_id' => $order['id'], 'number' => 1, 'carrier' => 'dpd', 'label_pdf' => 'label '.self::STREET]));
         DB::table('web_returns')->insert($row(['web_order_id' => $order['id'], 'number' => 'RET-PRIVE-1', 'status' => 'afgerond', 'reason' => 'kapot', 'note' => 'Bel '.self::PHONE, 'decision_note' => 'RETB-PRIVE-1 '.self::NAME]));

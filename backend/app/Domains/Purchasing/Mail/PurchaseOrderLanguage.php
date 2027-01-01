@@ -25,7 +25,7 @@ final class PurchaseOrderLanguage
             'page' => 'Pagina :page van :pages',
             'subject' => 'Inkooporder :number van :company:reference', 'greeting' => 'Beste :name,', 'greeting_fallback' => 'Beste heer/mevrouw,',
             'body' => 'Bijgaand ontvangt u onze inkooporder :number:reference. Wilt u de order bevestigen en de verwachte levertijd doorgeven?',
-            'reference' => ' (uw referentie :reference)', 'delivery' => 'Graag afleveren op dit adres:', 'closing' => 'Met vriendelijke groet,',
+            'reference' => ' (uw referentie :reference)', 'delivery' => 'Graag afleveren op dit adres:', 'tracking' => 'Is de bestelling onderweg? Vul dan hier de track & trace-link van elk pakket in:', 'closing' => 'Met vriendelijke groet,',
         ],
         'en' => [
             'purchase_order' => 'Purchase order', 'to' => 'To', 'attn' => 'Attn:', 'order_number' => 'Order number', 'date' => 'Date',
@@ -36,7 +36,7 @@ final class PurchaseOrderLanguage
             'page' => 'Page :page of :pages',
             'subject' => 'Purchase order :number from :company:reference', 'greeting' => 'Dear :name,', 'greeting_fallback' => 'Dear Sir or Madam,',
             'body' => 'Please find attached our purchase order :number:reference. Could you please confirm the order and let us know the expected delivery time?',
-            'reference' => ' (your reference :reference)', 'delivery' => 'Please deliver to this address:', 'closing' => 'Kind regards,',
+            'reference' => ' (your reference :reference)', 'delivery' => 'Please deliver to this address:', 'tracking' => 'Once the order has been shipped, please enter the tracking link of each parcel here:', 'closing' => 'Kind regards,',
         ],
         'de' => [
             'purchase_order' => 'Bestellung', 'to' => 'An', 'attn' => 'z. Hd.', 'order_number' => 'Bestellnummer', 'date' => 'Datum',
@@ -47,7 +47,7 @@ final class PurchaseOrderLanguage
             'page' => 'Seite :page von :pages',
             'subject' => 'Bestellung :number von :company:reference', 'greeting' => 'Guten Tag :name,', 'greeting_fallback' => 'Sehr geehrte Damen und Herren,',
             'body' => 'anbei erhalten Sie unsere Bestellung :number:reference. Bitte bestätigen Sie die Bestellung und nennen Sie uns die voraussichtliche Lieferzeit.',
-            'reference' => ' (Ihre Referenz :reference)', 'delivery' => 'Bitte liefern Sie an diese Adresse:', 'closing' => 'Mit freundlichen Grüßen',
+            'reference' => ' (Ihre Referenz :reference)', 'delivery' => 'Bitte liefern Sie an diese Adresse:', 'tracking' => 'Sobald die Ware unterwegs ist, tragen Sie bitte hier den Tracking-Link jedes Pakets ein:', 'closing' => 'Mit freundlichen Grüßen',
         ],
     ];
 

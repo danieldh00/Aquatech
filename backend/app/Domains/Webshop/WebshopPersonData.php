@@ -8,6 +8,7 @@ use App\Domains\Klanten\PersonData\PersonDataSource;
 use App\Domains\Klanten\PersonData\PersonScrub;
 use App\Domains\Klanten\PersonData\PersonSheet;
 use App\Domains\Orderpick\Shipment;
+use App\Domains\Purchasing\Parcels\Parcel;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Quotes\Quote;
@@ -38,7 +39,7 @@ final class WebshopPersonData implements PersonDataSource
 
     public function tables(): array
     {
-        return ['web_orders', 'web_order_slips', 'web_order_shipments', 'web_returns', 'web_order_changes', 'web_order_refunds', 'purchase_orders', 'shipment_transport_orders', 'sales_shipments', 'sales_shipment_mails', 'shop_project_lists', 'order_drafts', 'shop_stock_alerts'];
+        return ['web_orders', 'web_order_slips', 'web_order_shipments', 'web_returns', 'web_order_changes', 'web_order_refunds', 'purchase_orders', 'purchase_order_parcels', 'shipment_transport_orders', 'sales_shipments', 'sales_shipment_mails', 'shop_project_lists', 'order_drafts', 'shop_stock_alerts'];
     }
 
     public function sheets(Customer $customer): array
@@ -148,6 +149,8 @@ final class WebshopPersonData implements PersonDataSource
             // Delivered straight to the customer: the purchase order holds the address. Our own warehouse stays.
             'purchase_orders' => PurchaseOrder::query()->whereIn('web_order_id', $orderIds)->whereNotNull('delivery_to')->where('delivery_kind', '!=', PurchaseOrder::TO_WAREHOUSE)
                 ->update(['delivery_to' => null, 'notes' => '', 'updated_at' => now()]),
+            // A link of a carrier can hold the postcode of the customer.
+            'purchase_order_parcels' => Parcel::query()->whereIn('order_id', PurchaseOrder::query()->select('id')->whereIn('web_order_id', $orderIds))->where('url', '!=', '')->update(['url' => '', 'updated_at' => now()]),
             'shipment_transport_orders' => TransportOrder::query()->whereIn('sales_shipment_id', $shipments()->select('id'))
                 ->update(['delivery_to' => '', 'delivery_times' => '', 'notes' => '', 'carrier_label' => null, 'carrier_status_text' => '', 'updated_at' => now()]),
             'sales_shipment_mails' => SalesShipmentMailLog::query()->whereIn('sales_shipment_id', $shipments()->select('id'))->update(['sent_to' => '']),

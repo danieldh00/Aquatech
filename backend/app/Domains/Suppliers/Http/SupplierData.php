@@ -39,6 +39,7 @@ final class SupplierData
         foreach (Supplier::FIELDS as $field) {
             $fields[$field] = $supplier->getAttribute($field);
         }
+        $fields['delivery_location_id'] = $supplier->delivery_location_id;
         $fields['price_factor'] = $supplier->price_factor;
         $fields['vat_status'] = $supplier->vat_status;
         $fields['vat_checked_at'] = $supplier->vat_checked_at?->toIso8601ZuluString();

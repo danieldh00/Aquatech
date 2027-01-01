@@ -6,6 +6,7 @@ use App\Domains\Suppliers\Supplier;
 use App\Domains\Suppliers\SupplierCodes;
 use App\Domains\Suppliers\SupplierContact;
 use App\Domains\Suppliers\SupplierText;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -62,6 +63,7 @@ final class SupplierRequest extends FormRequest
             'incoterm' => ['nullable', 'string', Rule::in(Supplier::INCOTERMS)],
             'discount_note' => $text(500),
             'notes' => $text(2000),
+            'delivery_location_id' => ['sometimes', 'nullable', 'uuid', Rule::exists('delivery_locations', 'id')->where('tenant_id', app(Tenancy::class)->id())->whereNull('archived_at')],
             'contacts' => ['nullable', 'array', 'max:20'],
             'contacts.*' => ['array:name,role,email,phone,mobile'],
             'contacts.*.name' => ['required', 'string', 'max:120'],
@@ -126,6 +128,9 @@ final class SupplierRequest extends FormRequest
             }
         }
         $values['name'] = $this->name();
+        if ($this->has('delivery_location_id')) {
+            $values['delivery_location_id'] = $this->filled('delivery_location_id') ? $this->string('delivery_location_id')->toString() : null;
+        }
         if (($values['language'] ?? '') === '') {
             $values['language'] = null;
         }

@@ -4,16 +4,13 @@ namespace Tests\Feature\Domains\Purchasing;
 
 use App\Domains\Purchasing\Listeners\PrepareSupplierOrders;
 use App\Domains\Purchasing\Mail\PurchaseOrderMail;
-use App\Domains\Purchasing\Mail\SupplierTrackingMail;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Settings\Settings;
 use App\Domains\Suppliers\Supplier;
-use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPlaced;
 use App\Models\User;
-use App\Support\Tenancy\Tenancy;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -23,53 +20,17 @@ use Tests\TestCase;
 
 /**
  * A customer order with articles the supplier delivers (ADR 0128, Melding: TAK-0022): a concept per supplier, sent to
- * the supplier only after a click (with PDF and a copy to the own mailbox), and the tracking code of the supplier to the
- * customer once.
+ * the supplier only after a click (with PDF and a copy to the own mailbox).
  */
 final class CustomerOrderSupplyTest extends TestCase
 {
-    use PurchasingTestHelpers, RefreshDatabase;
-
-    private int $orders = 0;
+    use CustomerOrderHelpers, PurchasingTestHelpers, RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
         Mail::fake();
         app(Settings::class)->set('quoteProfile', ['companyName' => 'AquaTech Service', 'address' => "Industrieweg 5\n8071 AB Nunspeet", 'email' => 'info@aquatech.test']);
-    }
-
-    /**
-     * A web order with these lines (article id, ordered quantity, packaging factor).
-     *
-     * @param  list<array{0: string, 1: int, 2?: int}>  $lines
-     */
-    private function webOrder(array $lines, string $shipping = 'dpd'): string
-    {
-        $this->orders++;
-        $order = new WebOrder;
-        $order->forceFill([
-            'number' => 'WEB-2026-'.str_pad((string) $this->orders, 4, '0', STR_PAD_LEFT), 'customer_group' => 'particulier', 'payment_method' => 'rekening',
-            'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'shipping_method' => $shipping, 'prices_excl' => false,
-            'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'excl_cents' => 1000, 'vat_cents' => 210, 'total_incl_cents' => 1210, 'status' => WebOrder::NEW,
-        ])->save();
-        foreach ($lines as $index => [$articleId, $qty]) {
-            DB::table('web_order_lines')->insert([
-                'id' => (string) Str::uuid(), 'tenant_id' => app(Tenancy::class)->id(), 'web_order_id' => $order->id, 'position' => $index + 1,
-                'article_id' => $articleId, 'code' => 'C'.$index, 'base_code' => 'C'.$index, 'name' => 'Regel '.$index, 'unit' => 'st', 'qty' => $qty,
-                'stock_per' => $lines[$index][2] ?? 1, 'vat_rate' => 21, 'unit_excl_cents' => 100, 'unit_incl_cents' => 121, 'line_excl_cents' => 100 * $qty,
-                'line_incl_cents' => 121 * $qty, 'created_at' => now(), 'updated_at' => now(),
-            ]);
-        }
-
-        return $order->id;
-    }
-
-    /** Ticks "Laten leveren door leverancier" on an article (the article API itself has its own test below). */
-    private function supplierDelivers(string $articleId): void
-    {
-        DB::table('articles')->where('id', $articleId)->update(['supplier_delivers' => true]);
     }
 
     public function test_the_article_form_saves_the_flag_and_keeps_it_when_left_out(): void
@@ -118,7 +79,9 @@ final class CustomerOrderSupplyTest extends TestCase
         $routes = [
             ['GET', '/api/purchasing/customer-orders'], ['POST', '/api/purchasing/customer-orders/generate'], ['GET', "/api/purchasing/orders/{$id}/pdf"],
             ['GET', "/api/purchasing/orders/{$id}/mail"], ['POST', "/api/purchasing/orders/{$id}/send"], ['PUT', "/api/purchasing/orders/{$id}/delivery"],
-            ['POST', "/api/purchasing/orders/{$id}/tracking"],
+            ['POST', "/api/purchasing/orders/{$id}/parcels"], ['PUT', "/api/purchasing/orders/{$id}/parcels/{$id}"], ['DELETE', "/api/purchasing/orders/{$id}/parcels/{$id}"],
+            ['POST', "/api/purchasing/orders/{$id}/supplier-link"], ['DELETE', "/api/purchasing/orders/{$id}/supplier-link"], ['GET', '/api/purchasing/delivery-locations'],
+            ['GET', '/api/admin/delivery-locations'], ['POST', '/api/admin/delivery-locations'], ['GET', '/api/admin/seventeen-track'], ['PUT', '/api/admin/seventeen-track'],
         ];
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertUnauthorized();
@@ -207,7 +170,7 @@ final class CustomerOrderSupplyTest extends TestCase
         $this->postJson("/api/purchasing/orders/{$order->id}/place")->assertOk();
         $this->putJson($url, ['kind' => 'magazijn'])->assertConflict();
         $plain = $this->text($this->order($bosta, [['article_id' => $article, 'quantity' => '1']]), 'id');
-        $this->putJson("/api/purchasing/orders/{$plain}/delivery", ['kind' => 'magazijn'])->assertConflict()->assertJsonPath('code', 'not_customer_order');
+        $this->putJson("/api/purchasing/orders/{$plain}/delivery", ['kind' => 'klant'])->assertConflict()->assertJsonPath('code', 'not_customer_order');
     }
 
     public function test_approve_and_send_orders_mails_the_pdf_with_a_copy_and_never_twice_by_accident(): void
@@ -288,37 +251,6 @@ final class CustomerOrderSupplyTest extends TestCase
         $this->putJson("/api/suppliers/{$bosta->id}", ['name' => 'Bosta', 'language' => 'en'])->assertOk()->assertJsonPath('language', 'en');
     }
 
-    public function test_tracking_code_goes_to_the_customer_once_and_only_for_delivery_at_the_customer(): void
-    {
-        $this->stockUser();
-        $bosta = $this->supplier('Bosta');
-        $article = $this->article('A-1');
-        $this->link($article, [[$bosta, 250]]);
-        $this->supplierDelivers($article);
-        $webOrderId = $this->webOrder([[$article, 2]]);
-        app(PrepareSupplierOrders::class)->handle(new WebOrderPlaced($webOrderId));
-        $order = PurchaseOrder::query()->sole();
-        $url = "/api/purchasing/orders/{$order->id}/tracking";
-
-        $this->postJson($url, ['code' => '<script>'])->assertUnprocessable();
-        $this->postJson($url, ['code' => '3SABC123'])->assertOk()->assertJsonPath('tracking_mailed', true)->assertJsonPath('tracking_code', '3SABC123');
-        Mail::assertQueued(SupplierTrackingMail::class, fn (SupplierTrackingMail $mail): bool => $mail->hasTo('jan@example.nl') && str_contains($mail->text, '3SABC123') && str_contains($mail->text, 'WEB-2026-0001'));
-        $this->postJson($url, ['code' => '3SABC123'])->assertOk()->assertJsonPath('tracking_mailed', false);
-        $this->postJson($url, ['code' => '3SXYZ999'])->assertOk()->assertJsonPath('tracking_mailed', true);
-        // Cleared and typed again: the customer already has this code. The mailed moment shows only for the code that stands.
-        $this->postJson($url, ['code' => ''])->assertOk()->assertJsonPath('tracking_mailed', false)->assertJsonPath('tracking_mailed_at', null);
-        $this->postJson($url, ['code' => '3SXYZ999'])->assertOk()->assertJsonPath('tracking_mailed', false);
-        $this->assertNotNull($this->getJson("/api/purchasing/orders/{$order->id}")->json('tracking_mailed_at'));
-        Mail::assertQueuedCount(2);
-
-        $this->putJson("/api/purchasing/orders/{$order->id}/delivery", ['kind' => 'magazijn'])->assertOk();
-        $this->postJson($url, ['code' => 'NIEUW1'])->assertOk()->assertJsonPath('tracking_mailed', false);
-        Mail::assertQueuedCount(2);
-
-        $plain = $this->text($this->order($bosta, [['article_id' => $article, 'quantity' => '1']]), 'id');
-        $this->postJson("/api/purchasing/orders/{$plain}/tracking", ['code' => 'X1'])->assertConflict();
-    }
-
     public function test_orders_and_customer_orders_of_another_organisation_are_not_found(): void
     {
         $this->stockUser();
@@ -339,7 +271,8 @@ final class CustomerOrderSupplyTest extends TestCase
         $this->getJson("/api/purchasing/orders/{$order->id}/mail")->assertNotFound();
         $this->postJson("/api/purchasing/orders/{$order->id}/send")->assertNotFound();
         $this->putJson("/api/purchasing/orders/{$order->id}/delivery", ['kind' => 'magazijn'])->assertNotFound();
-        $this->postJson("/api/purchasing/orders/{$order->id}/tracking", ['code' => 'X1'])->assertNotFound();
+        $this->postJson("/api/purchasing/orders/{$order->id}/parcels", ['link' => '', 'number' => 'X12345', 'carrier' => '', 'status' => null, 'expected_on' => null])->assertNotFound();
+        $this->postJson("/api/purchasing/orders/{$order->id}/supplier-link")->assertNotFound();
         $this->postJson('/api/purchasing/customer-orders/generate', ['web_order_id' => $webOrderId])->assertConflict()->assertJsonPath('code', 'not_found');
         $this->getJson('/api/purchasing/customer-orders')->assertOk()->assertJsonCount(0, 'items');
         Mail::assertNothingQueued();

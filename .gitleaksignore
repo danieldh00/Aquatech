@@ -18,3 +18,5 @@ aaec2cd0f843a45aa51c1913e06c66375967d675:frontend/src/views/klantdossiers/__test
 b8a594ea514ff44cadb5342986c68b1eac6e22ed:scripts/omzetting/flowrun/part6/p6pl-sec.mjs:generic-api-key:66
 b8a594ea514ff44cadb5342986c68b1eac6e22ed:scripts/omzetting/flowrun/part6/p6pl-sec2.mjs:generic-api-key:38
 b8a594ea514ff44cadb5342986c68b1eac6e22ed:scripts/omzetting/flowrun/part6/p6web-config.mjs:generic-api-key:6
+# Supplier page test (PR 1420): the alphabet as a made-up token.
+46acc1fc82dcb584efcf60f221ff38fca348a007:frontend/src/views/inkoop/__tests__/LeverancierTrackView.spec.ts:generic-api-key:10

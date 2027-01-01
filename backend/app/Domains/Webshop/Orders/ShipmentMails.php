@@ -101,7 +101,7 @@ final class ShipmentMails
                 $backorder[] = ['qty' => $left, 'name' => $line->name, 'code' => $line->code, 'article_id' => $line->article_id];
             }
         }
-        $expected = $backorder === [] ? [] : $this->incoming->expectedOn(array_values(array_filter(array_column($backorder, 'article_id'), 'is_string')));
+        $expected = $backorder === [] ? [] : $this->incoming->expectedOn(array_values(array_filter(array_column($backorder, 'article_id'), 'is_string')), true);
         $leads = $backorder === [] ? [] : $this->terms->leadSentences(array_values(array_filter(array_column($backorder, 'article_id'), 'is_string')));
         $pickup = $shipment['carrier'] === 'ophalen';
         $tracking = $pickup ? null : $shipment['tracking_code'];

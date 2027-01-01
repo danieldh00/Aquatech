@@ -38,7 +38,7 @@ final class MailTemplateCoverageTest extends TestCase
         'ServiceRequestMail' => 'notice to the company',
         'SetPasswordMail' => 'text built in code (employee invitation)',
         'ShipmentProofMail' => 'text built in code (proof of delivery)',
-        'SupplierTrackingMail' => 'text built in code',
+        'SupplierTrackingNoticeMail' => 'notice to the company',
         'TestMail' => 'test mail of the mail connection',
         'TransportOrderMail' => 'text built in code (supplier order)',
         'WrongCodesMail' => 'security notice, fixed text',

@@ -48,6 +48,7 @@ export const screens = {
   quotes: { load: () => import('../views/offertes/OffertesView.vue'), warm: warmWith(() => import('@/api/quotes'), (module) => module.quotesPreload) },
   quote: { load: () => import('../views/offertes/OfferteView.vue') },
   'quote-settings': { load: () => import('../views/offertes/OfferteInstellingenView.vue') },
+  track: { load: () => import('../views/inkoop/LeverancierTrackView.vue') },
   publicQuote: { load: () => import('../views/offertes/OpenbareOfferteView.vue') },
   invoices: { load: () => import('../views/facturen/FacturenView.vue'), warm: warmWith(() => import('@/api/invoices'), (module) => module.invoicesPreload) },
   invoice: { load: () => import('../views/facturen/FactuurView.vue') },

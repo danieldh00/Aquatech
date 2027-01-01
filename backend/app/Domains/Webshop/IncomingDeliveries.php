@@ -15,7 +15,8 @@ interface IncomingDeliveries
 {
     /**
      * @param  list<string>  $articleIds
+     * @param  bool  $atCustomer  for goods a customer already ordered: with the extra working days of the location they arrive at (Melding: TAK-0651)
      * @return array<string, string> the expected date (YYYY-MM-DD) per article id; an article without one is missing
      */
-    public function expectedOn(array $articleIds): array;
+    public function expectedOn(array $articleIds, bool $atCustomer = false): array;
 }

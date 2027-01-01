@@ -53,14 +53,14 @@ final class RouteRightsTest extends TestCase
 
     /** @var list<string> DELETE routes for a part of a record, or for something of one's own. */
     private const array EDITOR_DELETES = [
-        'api/admin/mail-templates/{key}', // back to the standard text
+        'api/admin/delivery-locations/{location}', 'api/admin/mail-templates/{key}', // back to the standard text
         'api/admin/system-update/request', // withdraws the own request
         'api/articles/{article}/documents/{document}',
         'api/articles/{article}/images/{image}',
         'api/articles/{article}/unstocked-variants/{variant}', // takes back "Niet voeren"; the article itself stays
         'api/inquiries/{inquiry}/lesson', // the lesson itself stays
         'api/plans/{plan}', // own plans; another's plan needs Volledig (PlanStore)
-        'api/purchasing/shipment-documents/{document}',
+        'api/purchasing/orders/{order}/parcels/{parcel}', 'api/purchasing/orders/{order}/supplier-link', 'api/purchasing/shipment-documents/{document}',
         'api/quotes/installation-templates/{template}', 'api/quotes/templates/{template}',
         'api/sprinkler-library', // back to the standard list; needs instellingen too
         'api/webshop/order-drafts/{draft}',

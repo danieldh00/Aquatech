@@ -50,6 +50,24 @@ describe('Order page in Vue equals the old page', () => {
   })
 })
 
+describe('Block Levering (Melding: TAK-0649)', () => {
+  it('shows the heading, the steps, the lines and the address, and no promise to write', async () => {
+    const model = structuredClone(orderModelOf(Object.values(orderPages).find((scenario) => {
+      const page = orderModelOf(scenario).page
+      return page.kind === 'order' && !page.delivery.pickup
+    }) as OrderScenario))
+    if (model.page.kind !== 'order' || model.page.delivery.pickup) throw new Error('not an order')
+    model.page.delivery.address = ['Jan Tuin', 'Dorpsstraat 1']
+    model.page.deliveries = [{ heading: 'Verwachte levering: do 7 januari', steps: [{ label: 'Besteld', done: true }, { label: 'Onderweg', done: true }, { label: 'Bezorgd', done: false }], reached: 2, pickup: false, lines: [{ name: 'Pomp', qty: '2 st' }] }]
+    const html = await newDocument(model)
+    expect(html).toContain('<h3>Verwachte levering: do 7 januari</h3>')
+    expect(html).toMatch(/<li class="done" aria-current="step">Onderweg<\/li><li[^>]*>Bezorgd<\/li>/)
+    expect(html).toContain('2 st Pomp')
+    expect(html).toContain('Bezorgadres: Jan Tuin, Dorpsstraat 1')
+    expect(html).not.toContain('laten je weten wanneer')
+  })
+})
+
 describe('Checkout and order page behaviour', () => {
   it('is never indexed and loads the address and checkout scripts on the form', async () => {
     const model = checkoutModelOf(checkouts['analytics, clarity and captcha'] as CheckoutScenario)

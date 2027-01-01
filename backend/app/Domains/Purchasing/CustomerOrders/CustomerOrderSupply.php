@@ -3,12 +3,12 @@
 namespace App\Domains\Purchasing\CustomerOrders;
 
 use App\Domains\Articles\PurchasePrices;
+use App\Domains\Purchasing\DeliveryLocations\DeliveryLocations;
 use App\Domains\Purchasing\Ids;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Purchasing\PurchasingConflict;
 use App\Domains\Purchasing\PurchasingText;
-use App\Domains\Settings\CompanyProfile;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -27,7 +27,7 @@ final class CustomerOrderSupply
         private readonly CustomerOrderSource $source,
         private readonly PurchasePrices $articles,
         private readonly PurchaseOrders $orders,
-        private readonly CompanyProfile $profile,
+        private readonly DeliveryLocations $locations,
         private readonly Tenancy $tenancy,
     ) {}
 
@@ -70,12 +70,10 @@ final class CustomerOrderSupply
         if ($bySupplier === []) {
             return $result;
         }
-        $kind = $order['pickup'] ? PurchaseOrder::TO_WAREHOUSE : PurchaseOrder::TO_CUSTOMER;
-        $address = $order['pickup'] ? DeliveryAddress::warehouse($this->profile->get()) : $order['address'];
 
         foreach ($bySupplier as $supplierId => $units) {
             try {
-                [$number, $created] = DB::transaction(function () use ($order, $supplierId, $units, $kind, $address, $actorId): array {
+                [$number, $created] = DB::transaction(function () use ($order, $supplierId, $units, $actorId): array {
                     // One at a time per customer order: the placed-event and a click on "Klaarzetten" never make two.
                     DB::select('select pg_advisory_xact_lock(hashtext(?))', ['purchase-orders:web-order:'.$this->tenancy->id().':'.$order['id']]);
                     $existing = PurchaseOrder::query()->where('web_order_id', $order['id'])->where('supplier_id', $supplierId)
@@ -91,7 +89,9 @@ final class CustomerOrderSupply
                         'supplier_id' => $supplierId, 'expected_on' => null, 'supplier_reference' => '',
                         'notes' => PurchasingText::get('customer_order.notes', ['number' => $order['number']]), 'lines' => $lines,
                     ], $actorId, PurchaseOrder::CUSTOMER_ORDER);
-                    $purchaseOrder->forceFill(['web_order_id' => $order['id'], 'delivery_kind' => $kind, 'delivery_to' => $address])->save();
+                    $delivery = $order['pickup'] ? $this->locations->delivery($this->locations->forSupplier($supplierId))
+                        : ['delivery_kind' => PurchaseOrder::TO_CUSTOMER, 'delivery_location_id' => null, 'delivery_to' => $order['address']];
+                    $purchaseOrder->forceFill(['web_order_id' => $order['id'], ...$delivery])->save();
 
                     return [$purchaseOrder->number, true];
                 });
@@ -109,27 +109,38 @@ final class CustomerOrderSupply
     }
 
     /**
-     * Changes where a concept for a customer order is delivered. The warehouse address comes from the company profile;
-     * a customer who picks the order up can only be served via the warehouse.
+     * Changes where a concept is delivered: one of our own locations, another address, or (only for a customer order) the
+     * customer. Once ordered it can still go to another own location: that keeps the stock the same and moves the date the
+     * customer sees.
      *
      * @param  array<string, mixed>  $address
      */
-    public function setDelivery(PurchaseOrder $order, string $kind, array $address): PurchaseOrder
+    public function setDelivery(PurchaseOrder $order, string $kind, array $address, ?string $locationId = null): PurchaseOrder
     {
-        if ($order->web_order_id === null) {
-            throw new PurchasingConflict('not_customer_order', PurchasingText::get('customer_order.not_customer_order'));
-        }
         if (! DeliveryAddress::validKind($kind)) {
             throw ValidationException::withMessages(['delivery.kind' => [PurchasingText::get('customer_order.delivery_kind')]]);
         }
-        $to = $kind === PurchaseOrder::TO_WAREHOUSE ? DeliveryAddress::warehouse($this->profile->get()) : DeliveryAddress::clean($address);
-
-        return DB::transaction(function () use ($order, $kind, $to): PurchaseOrder {
-            $locked = PurchaseOrder::query()->lockForUpdate()->findOrFail($order->id);
-            if ($locked->status !== PurchaseOrder::CONCEPT) {
-                throw new PurchasingConflict('status', PurchasingText::get('only_concept_change'));
+        if ($kind === PurchaseOrder::TO_CUSTOMER && $order->web_order_id === null) {
+            throw new PurchasingConflict('not_customer_order', PurchasingText::get('customer_order.not_customer_order'));
+        }
+        if ($kind === PurchaseOrder::TO_WAREHOUSE) {
+            $location = $locationId === null ? $this->locations->forSupplier($order->supplier_id) : $this->locations->find($locationId);
+            if ($locationId !== null && $location === null) {
+                throw ValidationException::withMessages(['location_id' => [PurchasingText::get('delivery_location.missing')]]);
             }
-            $locked->forceFill(['delivery_kind' => $kind, 'delivery_to' => $to])->save();
+            $delivery = $this->locations->delivery($location);
+        } else {
+            $delivery = ['delivery_kind' => $kind, 'delivery_location_id' => null, 'delivery_to' => DeliveryAddress::clean($address)];
+        }
+
+        return DB::transaction(function () use ($order, $kind, $delivery): PurchaseOrder {
+            $locked = PurchaseOrder::query()->lockForUpdate()->findOrFail($order->id);
+            $moves = $kind === PurchaseOrder::TO_WAREHOUSE && in_array($locked->delivery_kind, ['', PurchaseOrder::TO_WAREHOUSE], true)
+                && in_array($locked->status, [PurchaseOrder::ORDERED, PurchaseOrder::PARTLY_RECEIVED], true);
+            if ($locked->status !== PurchaseOrder::CONCEPT && ! $moves) {
+                throw new PurchasingConflict('status', PurchasingText::get('delivery_location.only_concept'));
+            }
+            $locked->forceFill($delivery)->save();
 
             return $locked;
         });

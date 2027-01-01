@@ -46,6 +46,20 @@ final class SupplierDirectory
         ));
     }
 
+    /** The own delivery location this supplier delivers to (Melding: TAK-0651), or null for the general default. */
+    public function deliveryLocation(string $id): ?string
+    {
+        $location = Supplier::query()->whereKey($id)->value('delivery_location_id');
+
+        return is_string($location) ? $location : null;
+    }
+
+    /** A location went out of use: its suppliers follow the general default again. */
+    public function forgetDeliveryLocation(string $locationId): void
+    {
+        Supplier::query()->where('delivery_location_id', $locationId)->update(['delivery_location_id' => null]);
+    }
+
     /**
      * Supplier id to name, for the given ids.
      *
