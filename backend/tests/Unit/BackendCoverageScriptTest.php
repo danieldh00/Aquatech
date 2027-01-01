@@ -56,7 +56,12 @@ final class BackendCoverageScriptTest extends TestCase
     {
         $test = "Part{$name}::test";
         $data = new ProcessedCodeCoverageData;
-        $data->setLineCoverage(['Team/Rights.php' => array_map(fn (int $line): array => in_array($line, $executed, true) ? [$test] : [], array_combine(range(1, 10), range(1, 10)))]);
+        $lines = [];
+        for ($line = 1; $line <= 10; $line++) {
+            $lines[$line] = in_array($line, $executed, true) ? [1 => 1] : []; // test 1 ran it once
+        }
+        $data->setTestIds([1 => $test]);
+        $data->setLineCoverage(['Team/Rights.php' => $lines]);
         (new Serializer)->write("{$this->folder}/{$name}.cov", [
             'buildInformation' => [
                 'timestamp' => 'now',
