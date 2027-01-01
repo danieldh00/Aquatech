@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import { fetchArticle, regroupSubItem, renameArticle, reorderSubItems, setSubValue, type Article, type ArticleSummary } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
+import type { MissingVariant, SeriesVariants, SpecGridRow } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -24,6 +25,7 @@ import ArticleSubItemCopy from './ArticleSubItemCopy.vue'
 import ArticleSubItemMessage from './ArticleSubItemMessage.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from './optionValue'
+import { useSeriesVariants } from './useSeriesVariants'
 import { useSubItemSheet, type AddedRow } from './useSubItemSheet'
 
 /**
@@ -32,11 +34,19 @@ import { useSubItemSheet, type AddedRow } from './useSubItemSheet'
  * per row Kopiëren, Losmaken and Verplaatsen in the ⋯ menu (TAK-0323), "+ Bestaand artikel toevoegen" (loose articles, or another main
  * product whose sub-articles are merged in) and "+ Nieuw subartikel" (opens the new-article screen with this group as
  * Hoofdproduct, TAK-0137). The column Fabrikantnummer takes a pasted column from Excel; that and the new rows it makes are
- * saved with Opslaan (TAK-0643).
+ * saved with Opslaan (TAK-0643). Variants that a PDF has and this list does not stand below them (TAK-0639).
  */
 
 const props = defineProps<{ group: Article }>()
-const emit = defineEmits<{ saved: [article: Article] }>()
+/** What the PDFs say about the variants; null until they are read, here or by "Specificaties". */
+const variants = defineModel<SeriesVariants | null>('variants', { default: null })
+const emit = defineEmits<{
+  saved: [article: Article]
+  /** A variant from the PDF was made; its row in the grid of "Specificaties". */
+  added: [row: SpecGridRow]
+  /** These sub-articles got a manufacturer number and there is a PDF to read their specifications from. */
+  numbered: [articleIds: string[]]
+}>()
 
 type SubRow = Article['sub_items'][number]
 const rows = ref<SubRow[]>([...props.group.sub_items])
@@ -60,14 +70,41 @@ watch(() => props.group.sub_items, (items) => {
 })
 
 const sheet = useSubItemSheet(() => props.group, rows, (article) => {
+  const before = new Map(props.group.sub_items.map((row) => [row.id, row.manufacturer_code]))
+  const numbered = article.sub_items.filter((row) => row.manufacturer_code !== '' && before.get(row.id) !== row.manufacturer_code).map((row) => row.id)
   emit('saved', article)
+  void afterNumbers(article.id, numbered)
 })
-/** The sub-articles and below them the new rows that are not saved yet. */
-type ListRow = SubRow & { added?: AddedRow }
+const series = useSeriesVariants(() => props.group.id, variants, (row, number) => {
+  emit('added', row)
+  // Its number from the PDF is a proposal too: it waits for Opslaan.
+  if (number !== '') sheet.setNumber(row.id, number)
+})
+watch(() => props.group.id, series.reset)
+
+/** After saving, "Specificaties" gets a proposal from the PDF, once it is known that there is one. */
+async function afterNumbers(groupId: string, articleIds: string[]): Promise<void> {
+  if (series.comparing.value) await series.compare()
+  if (articleIds.length > 0 && groupId === props.group.id && variants.value?.pdf === true) emit('numbered', articleIds)
+}
+
+function paste(row: ListRow, event: ClipboardEvent): void {
+  if (sheet.paste(listRows.value.indexOf(row), event)) void series.compare()
+}
+
+/** The sub-articles, below them the new rows that are not saved yet, and then the variants that only the PDF has. */
+type ListRow = SubRow & { added?: AddedRow; missing?: MissingVariant }
+const emptyRow = { code: '', name: '', manufacturer_code: '', sub_values: {}, sale_price_cents: null, archived: false }
 const listRows = computed<ListRow[]>(() => [
   ...rows.value,
-  ...sheet.added.value.map((added): ListRow => ({ id: added.key, code: '', name: '', manufacturer_code: added.number, sub_values: {}, sale_price_cents: null, archived: false, added })),
+  ...sheet.added.value.map((added): ListRow => ({ ...emptyRow, id: added.key, added })),
+  ...series.missing.value.map((missing): ListRow => ({ ...emptyRow, id: `pdf-${missing.name}`, missing })),
 ])
+function remarkOf(row: ListRow): string {
+  if (row.missing !== undefined) return row.missing.doubt !== '' ? `Controleer: ${row.missing.doubt}` : row.missing.source === '' ? '' : `Staat in PDF ${row.missing.source}.`
+  const { added } = row
+  return added === undefined ? series.remark(sheet.numberOf(row), row, `${row.name} ${valuesText(row.sub_values)}`) : series.remark(added.number, null, `${added.name} ${added.value}`.trim())
+}
 /** The existing article a new row is linked to, so its code and name need no input. */
 function linkedArticle(row: ListRow): { code: string; name: string } | null {
   const check = sheet.checks.value[row.id]
@@ -244,6 +281,7 @@ onBeforeUnmount(() => {
 })
 
 /** The columns of the shared app table; the order is set by dragging, so no column sorts. */
+const showMessages = computed(() => sheet.dirty.value || series.missing.value.length > 0)
 const columns = computed(() => [
   { key: 'handle', label: '', sortable: false },
   { key: 'code', label: 'Code', sortable: false },
@@ -251,7 +289,7 @@ const columns = computed(() => [
   { key: 'value', label: OPTION_VALUE_LABEL, sortable: false },
   { key: 'number', label: 'Fabrikantnummer', sortable: false },
   // While numbers wait for Opslaan the messages take the place of price and status, so they stay in view.
-  ...(sheet.dirty.value
+  ...(showMessages.value
     ? [{ key: 'message', label: 'Melding', sortable: false }]
     : [
         { key: 'price', label: 'Verkoopprijs', right: 'gegevens.artikelprijzen', align: 'right' as const, sortable: false },
@@ -264,6 +302,8 @@ const indexOf = (row: SubRow): number => rows.value.findIndex((item) => item.id 
 
 /** Each row is a drop target while a row is dragged; the placeholder line shows where it lands. */
 function dragAttrs(row: ListRow, index: number): Record<string, unknown> {
+  // "Specificaties" links to the first variant that is missing.
+  if (row.missing !== undefined) return row.missing === series.missing.value[0] ? { id: 'ontbrekende-varianten' } : {}
   if (row.added !== undefined) return {}
   return {
     class: order.markOf(index),
@@ -327,6 +367,19 @@ watch(previewOptions, (options) => {
       >
         Klik in het eerste vak en plak (Ctrl+V) een kolom uit Excel.
       </p>
+      <p
+        v-if="series.comparing.value || series.compareError.value || series.notice.value"
+        class="hint"
+        role="status"
+      >
+        {{ series.comparing.value ? 'De nummers worden vergeleken met de PDF. Dit kan een minuut duren; je kunt gewoon verder werken.' : series.compareError.value ? `De nummers zijn niet met de PDF vergeleken: ${series.compareError.value}` : series.notice.value }}
+      </p>
+      <UiAlert
+        v-if="series.error.value"
+        tone="error"
+      >
+        {{ series.error.value }}
+      </UiAlert>
       <UiTable
         :columns="columns"
         :rows="listRows"
@@ -348,6 +401,12 @@ watch(previewOptions, (options) => {
             :tone="exists(row) ? 'neutral' : 'info'"
           >
             {{ exists(row) ? 'Bestaat al' : 'Nieuw' }}
+          </UiPill>
+          <UiPill
+            v-else-if="row.missing"
+            tone="warning"
+          >
+            Ontbreekt
           </UiPill>
           <span
             v-else
@@ -394,7 +453,7 @@ watch(previewOptions, (options) => {
             />
           </div>
           <RouterLink
-            v-else
+            v-else-if="!row.missing"
             class="code"
             :to="{ name: 'article', params: { id: row.id } }"
           >
@@ -404,6 +463,9 @@ watch(previewOptions, (options) => {
         <template #cell-name="{ row }">
           <template v-if="linkedArticle(row)">
             {{ linkedArticle(row)?.name }}
+          </template>
+          <template v-else-if="row.missing">
+            {{ row.missing.name }}
           </template>
           <UiInput
             v-else-if="row.added"
@@ -469,7 +531,7 @@ watch(previewOptions, (options) => {
             @blur="commitEdit(row, 'value')"
           />
           <button
-            v-else
+            v-else-if="!row.missing"
             type="button"
             class="value-edit"
             :title="`${OPTION_VALUE_LABEL} van ${row.code} wijzigen`"
@@ -490,15 +552,16 @@ watch(previewOptions, (options) => {
         </template>
         <template #cell-number="{ row }">
           <UiInput
+            v-if="!row.missing"
             class="number"
             data-number-input
             autocomplete="off"
             :model-value="row.added ? row.added.number : sheet.numberOf(row)"
             :aria-label="row.added ? 'Fabrikantnummer van nieuwe rij' : `Fabrikantnummer van ${row.code}`"
             :invalid="sheet.checks.value[row.id]?.action === 'refuse'"
-            :described-by="sheet.checks.value[row.id] ? `melding-${row.id}` : undefined"
-            @paste="sheet.paste(listRows.indexOf(row), $event)"
-            @update:model-value="row.added ? sheet.change(row.added, { number: $event }) : sheet.setNumber(row, $event)"
+            :described-by="sheet.dirty.value ? `melding-${row.id}` : undefined"
+            @paste="paste(row, $event)"
+            @update:model-value="row.added ? sheet.change(row.added, { number: $event }) : sheet.setNumber(row.id, $event)"
           />
         </template>
         <template #cell-message="{ row }">
@@ -506,6 +569,7 @@ watch(previewOptions, (options) => {
             :id="`melding-${row.id}`"
             :check="sheet.checks.value[row.id]"
             :linked="Boolean(row.added?.linkId)"
+            :remark="remarkOf(row)"
             @link="row.added && sheet.change(row.added, { linkId: $event })"
             @unlink="row.added && sheet.change(row.added, { linkId: null })"
             @confirm="row.added && sheet.change(row.added, { confirmed: true })"
@@ -529,6 +593,27 @@ watch(previewOptions, (options) => {
           >
             Verwijderen
           </UiButton>
+          <span
+            v-else-if="row.missing"
+            class="missing-actions"
+          >
+            <UiButton
+              :aria-label="`${row.missing.name} toevoegen`"
+              :busy="series.busy.value && series.busyWith.value === row.missing.name"
+              :disabled="series.busy.value"
+              @click="series.add(row.missing)"
+            >
+              Toevoegen
+            </UiButton>
+            <UiButton
+              variant="ghost"
+              :aria-label="`${row.missing.name} niet voeren`"
+              :disabled="series.busy.value"
+              @click="series.skip(row.missing)"
+            >
+              Niet voeren
+            </UiButton>
+          </span>
           <UiRowMenu
             v-else
             :label="`Acties voor ${row.code}`"
@@ -570,6 +655,25 @@ watch(previewOptions, (options) => {
           </UiRowMenu>
         </template>
       </UiTable>
+      <details v-if="series.unstocked.value.length > 0">
+        <summary>{{ series.unstocked.value.length === 1 ? '1 variant wordt' : `${String(series.unstocked.value.length)} varianten worden` }} niet gevoerd</summary>
+        <ul class="unstocked">
+          <li
+            v-for="variant in series.unstocked.value"
+            :key="variant.id"
+          >
+            {{ variant.name }}
+            <UiButton
+              variant="ghost"
+              :aria-label="`${variant.name} toch voeren`"
+              :disabled="series.busy.value"
+              @click="series.restore(variant)"
+            >
+              Toch voeren
+            </UiButton>
+          </li>
+        </ul>
+      </details>
       <UiAlert
         v-if="sheet.error.value"
         tone="error"
@@ -696,6 +800,21 @@ watch(previewOptions, (options) => {
 .sub-items__save {
   display: flex;
   gap: 8px;
+}
+
+.sub-items :deep(#ontbrekende-varianten) {
+  scroll-margin-top: 120px;
+}
+
+.missing-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.unstocked {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .new-code {

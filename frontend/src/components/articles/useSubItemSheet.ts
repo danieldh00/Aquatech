@@ -94,8 +94,8 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     clearTimeout(timer)
   })
 
-  function setNumber(row: SubRow, number: string): void {
-    drafts.value = { ...drafts.value, [row.id]: number }
+  function setNumber(id: string, number: string): void {
+    drafts.value = { ...drafts.value, [id]: number }
   }
 
   /** Changes a new row; an earlier choice for it no longer holds. */
@@ -129,12 +129,13 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     added.value = nextAdded
   }
 
-  /** A pasted column fills the list from this row down; one plain number just goes into the field. */
-  function paste(from: number, event: ClipboardEvent): void {
+  /** A pasted column fills the list from this row down; one plain number just goes into the field. Returns whether it was a column. */
+  function paste(from: number, event: ClipboardEvent): boolean {
     const text = event.clipboardData?.getData('text/plain') ?? ''
-    if (!/[\n\r\t]/.test(text)) return
+    if (!/[\n\r\t]/.test(text)) return false
     event.preventDefault()
     fill(from, pastedColumn(text))
+    return true
   }
 
   async function save(): Promise<void> {

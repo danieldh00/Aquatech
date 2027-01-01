@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -23,7 +23,7 @@ import ArticleSpecSource from './ArticleSpecSource.vue'
  * horsepower cell is filled from kW × 1,36. "Informatie ophalen uit PDF of foto" and "Kenmerken opzoeken" (on the internet)
  * put what the AI finds in the empty cells, with the source and a doubt mark (Melding: TAK-0631); nothing is stored until "Opslaan".
  * After the files of a main product it also finds which variants of the PDF are missing; those are shown at the
- * sub-articles (ArticleMissingVariants, Melding: TAK-0639).
+ * sub-articles (ArticleSubItems, Melding: TAK-0639).
  */
 
 const props = defineProps<{ articleId: string }>()
@@ -260,16 +260,19 @@ async function findVariants(): Promise<void> {
   progress.value = ''
 }
 
-/** Scrolls to the list at the sub-articles. */
-function showVariants(): void {
-  document.getElementById('ontbrekende-varianten')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+/** Goes to the missing variants in the list of sub-articles; its card may still be closed. */
+async function showVariants(): Promise<void> {
+  const row = document.getElementById('ontbrekende-varianten')
+  row?.closest('.ui-card')?.querySelector<HTMLElement>('.ui-card__toggle[aria-expanded="false"]')?.click()
+  await nextTick()
+  row?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-/** Variants that were added and whose values still have to be read. */
+/** Variants whose values still have to be read: just added, or with a new manufacturer number. */
 let added: string[] = []
 
-/** Puts a new variant in the grid, next to what is typed already, and reads its values from the files. */
-async function addRow(row: SpecGridRow): Promise<void> {
+/** Puts a new variant in the grid, next to what is typed already. */
+function putRow(row: SpecGridRow): void {
   const clean = !dirty.value
   grid.value?.rows.push(row)
   for (const attribute of attributes.value) {
@@ -277,6 +280,11 @@ async function addRow(row: SpecGridRow): Promise<void> {
     original.value[key(row.id, attribute.id)] = cellText(attribute, row.values[attribute.id])
   }
   if (clean) block.markClean()
+}
+
+/** The same, and reads its values from the files. */
+async function addRow(row: SpecGridRow): Promise<void> {
+  putRow(row)
   added.push(row.id)
   // A reading that is busy takes them along when it is done.
   if (!reading.busy.value) await readAdded()
@@ -290,7 +298,27 @@ async function readAdded(): Promise<void> {
   }
 }
 
-defineExpose({ addRow })
+/**
+ * After manufacturer numbers were saved (Melding: TAK-0643): reads the empty cells of those sub-articles from the files, also of
+ * ones that are new in the list. What is typed here stays, and nothing is stored.
+ */
+async function readFor(articleIds: string[]): Promise<void> {
+  const known = new Set((grid.value?.rows ?? []).map(({ id }) => id))
+  if (articleIds.some((id) => !known.has(id))) {
+    try {
+      for (const row of (await fetchArticleSpecs(props.articleId)).rows) {
+        if (!known.has(row.id)) putRow(row)
+      }
+    } catch (error) {
+      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+      return
+    }
+  }
+  added.push(...articleIds)
+  if (!reading.busy.value) await readAdded()
+}
+
+defineExpose({ addRow, readFor })
 
 /** The button of a source: reads it, then the variants that were added meanwhile. */
 async function startReading(from: 'files' | 'web'): Promise<void> {
