@@ -105,10 +105,11 @@ final class SpecRangeMerge
                 $settings[$link->category_id] ??= array_values(array_filter($this->schema->forCategory($link->category_id), static fn (array $row): bool => in_array($row['id'], $ids, true)));
             }
             // The name of one of the two may be used again.
-            $help = implode("\n", array_unique(array_filter([$low->customer_help, $high->customer_help], static fn (string $text): bool => $text !== '')));
+            $both = static fn (string ...$texts): string => implode("\n", array_unique(array_filter($texts, static fn (string $text): bool => $text !== '')));
             SpecAttribute::query()->whereKey($high->id)->update(['name' => 'samenvoegen '.$high->id]);
             SpecAttribute::query()->whereKey($low->id)->update(['name' => 'samenvoegen '.$low->id]);
-            $range = SpecAttribute::query()->create(['name' => $name, 'type' => SpecAttribute::RANGE, 'unit' => $low->unit, 'choices' => [], 'multiple' => false, 'customer_help' => $help]);
+            $range = SpecAttribute::query()->create(['name' => $name, 'type' => SpecAttribute::RANGE, 'unit' => $low->unit, 'choices' => [], 'multiple' => false,
+                'customer_help' => $both($low->customer_help, $high->customer_help), 'search_hints' => $both($low->search_hints, $high->search_hints)]);
             $cells = [];
             $defaults = [];
             foreach ($plan['rows'] as $row) {
@@ -118,13 +119,13 @@ final class SpecRangeMerge
                     $defaults[$row['id']] = $row['values'];
                 }
             }
-            foreach ($settings as $categoryId => $both) {
-                if ($both === []) {
+            foreach ($settings as $categoryId => $set) {
+                if ($set === []) {
                     continue;
                 }
                 CategorySpecAttribute::query()->create([
-                    'category_id' => $categoryId, 'spec_attribute_id' => $range->id, 'position' => min(array_column($both, 'position')), 'required' => in_array(true, array_column($both, 'required'), true),
-                    'filter' => in_array(true, array_column($both, 'filter'), true), 'filter_position' => min(array_column($both, 'filter_position')), 'filter_mode' => 'range', 'filter_step' => null,
+                    'category_id' => $categoryId, 'spec_attribute_id' => $range->id, 'position' => min(array_column($set, 'position')), 'required' => in_array(true, array_column($set, 'required'), true),
+                    'filter' => in_array(true, array_column($set, 'filter'), true), 'filter_position' => min(array_column($set, 'filter_position')), 'filter_mode' => 'range', 'filter_step' => null,
                     'default_values' => $defaults[$categoryId] ?? null,
                 ]);
             }

@@ -10,6 +10,7 @@ import UiPill from '@/components/ui/UiPill.vue'
  */
 
 const props = defineProps<{ proposal: SpecProposal | undefined; compact?: boolean }>()
+const emit = defineEmits<{ choose: [label: string] }>()
 
 const source = computed(() => {
   if (props.proposal === undefined) return ''
@@ -30,6 +31,7 @@ const remark = computed(() => {
   if (proposal === undefined) return ''
   if (proposal.status === 'no_choice') return `"${proposal.text}" staat niet in de keuzelijst. Leeg gelaten.`
   if (proposal.status === 'row_unknown') return 'Niet duidelijk welke rij of kolom bij dit artikel hoort. Leeg gelaten.'
+  if (proposal.status === 'choose') return 'De bron heeft meer rijen voor dit artikel. Kies er één:'
   if (proposal.doubt !== '') return proposal.doubt
   return proposal.converted ? `Omgerekend uit ${proposal.text}.` : ''
 })
@@ -49,7 +51,7 @@ const title = computed(() => (props.proposal === undefined || props.proposal.quo
       v-if="needsLook"
       tone="warning"
     >
-      Controleer
+      {{ proposal.status === 'choose' ? 'Kies' : 'Controleer' }}
     </UiPill>
     <span v-if="page !== null">Van <a
       :href="page.address"
@@ -58,6 +60,16 @@ const title = computed(() => (props.proposal === undefined || props.proposal.quo
     >{{ page.site }}</a></span>
     <span v-if="source !== ''">{{ source }}</span>
     <span v-if="remark !== ''">{{ remark }}</span>
+    <button
+      v-for="option in proposal.options"
+      :key="option.label"
+      type="button"
+      class="spec-source__option"
+      :title="option.quote"
+      @click="emit('choose', option.label)"
+    >
+      {{ option.label }}: {{ option.text }}
+    </button>
   </small>
 </template>
 
@@ -69,6 +81,18 @@ const title = computed(() => (props.proposal === undefined || props.proposal.quo
   gap: 4px 8px;
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
+}
+
+.spec-source__option {
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .spec-source--compact {

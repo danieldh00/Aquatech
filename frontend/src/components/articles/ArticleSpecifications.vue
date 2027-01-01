@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { cellText, fetchArticleSpecs, horsepowerFromKw, isHorsepower, lookUpArticleSpecs, readArticleSpecs, saveArticleSpecs, type CategorySpecRow, type KnownSpelling, type SpecGrid, type SpecGridRow, type SpecProposal } from '@/api/specifications'
+import { cellText, fetchArticleSpecs, horsepowerFromKw, isHorsepower, lookUpArticleSpecs, readArticleSpecs, readMissingVariants, saveArticleSpecs, type CategorySpecRow, type FilledValues, type KnownSpelling, type SeriesVariants, type SpecGrid, type SpecGridRow, type SpecProposal } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
@@ -20,9 +22,13 @@ import ArticleSpecSource from './ArticleSpecSource.vue'
  * grid, a block pasted from Excel fills the cells from the cursor on, an empty required cell is marked and an empty
  * horsepower cell is filled from kW × 1,36. "Informatie ophalen uit PDF of foto" and "Kenmerken opzoeken" (on the internet)
  * put what the AI finds in the empty cells, with the source and a doubt mark (Melding: TAK-0631); nothing is stored until "Opslaan".
+ * After the files of a main product it also finds which variants of the PDF are missing; those are shown at the
+ * sub-articles (ArticleMissingVariants, Melding: TAK-0639).
  */
 
 const props = defineProps<{ articleId: string }>()
+/** The variants in the PDFs that the main product does not have, shown elsewhere on the screen. */
+const variants = defineModel<SeriesVariants | null>('variants', { default: null })
 
 const grid = ref<SpecGrid | null>(null)
 const loadError = ref<string | null>(null)
@@ -35,7 +41,7 @@ const reading = useSubmit()
 /** What the readings found per "articleId.attributeId"; gone after saving. */
 const proposals = ref<Record<string, SpecProposal>>({})
 /** How the last reading went; null before the first one. */
-const readResult = ref<{ filled: number; asked: string[]; seen: string[] } | null>(null)
+const readResult = ref<{ filled: number; asked: string[]; seen: string[]; rows: string[] } | null>(null)
 const progress = ref('')
 /** The user left the article: a reading in parts stops, every part takes one AI request of the day. */
 let left = false
@@ -187,17 +193,31 @@ function spellings(attributeIds: string[]): KnownSpelling[] {
   return [...known.values()].slice(0, 300)
 }
 
-/** Searches the PDFs and photos, or the internet, for the empty cells, a few variants (or attributes of one) at a time; what is filled in stays. */
-async function readSources(from: 'files' | 'web'): Promise<void> {
+/** What counts for these variants now, also when it is not saved yet: "Type koeling motor" tells which row of a table to take (Melding: TAK-0641). */
+function filledIn(articleIds: string[]): FilledValues {
+  const filled: FilledValues = {}
+  for (const row of gridRows.value.filter(({ id }) => articleIds.includes(id))) {
+    const values = attributes.value.map((attribute) => [attribute.id, ((texts.value[key(row.id, attribute.id)] ?? '').trim() || inherited(row, attribute)).slice(0, 200)] as const)
+    filled[row.id] = Object.fromEntries(values.filter(([, value]) => value !== ''))
+  }
+  return filled
+}
+
+/** Searches the PDFs and photos, or the internet, for the empty cells, a few variants (or attributes of one) at a time; what is filled in stays. With `only` just for those variants. */
+async function readSources(from: 'files' | 'web', only?: string[]): Promise<void> {
   notice.value = null
-  readResult.value = null
+  // Reading only an added variant leaves the choices and remarks at the other variants alone.
+  const before = only === undefined ? null : readResult.value
+  readResult.value = before
   readingFrom.value = from
-  // A value of an earlier reading that is still in its field keeps its source; a remark at an empty field goes.
-  proposals.value = Object.fromEntries(Object.entries(proposals.value).filter(([cell, { status }]) => status === 'found' && (texts.value[cell] ?? '').trim() !== ''))
-  const rows = (grid.value?.rows ?? []).filter((row) => emptyAttributes(row).length > 0)
+  // A value of an earlier reading that is still in its field keeps its source; a remark at an empty field that is read again goes.
+  proposals.value = Object.fromEntries(Object.entries(proposals.value).filter(([cell, { status }]) =>
+    (only !== undefined && !only.includes(cell.split('.')[0] ?? '')) || (status === 'found' && (texts.value[cell] ?? '').trim() !== '')))
+  const rows = (grid.value?.rows ?? []).filter((row) => (only === undefined || only.includes(row.id)) && emptyAttributes(row).length > 0)
   const wanted = attributes.value.filter((attribute) => rows.some((row) => emptyAttributes(row).includes(attribute)))
   if (rows.length === 0) {
     notice.value = 'Alle velden zijn al ingevuld.'
+    if (from === 'files' && only === undefined) await findVariants()
     return
   }
   const size = Math.min(25, Math.max(1, Math.floor(CELLS_PER_READ / wanted.length)))
@@ -207,14 +227,14 @@ async function readSources(from: 'files' | 'web'): Promise<void> {
       parts.push({ articles: rows.slice(row, row + size).map(({ id }) => id), attributes: wanted.slice(column, column + CELLS_PER_READ).map(({ id }) => id) })
     }
   }
-  const result = { filled: 0, asked: [] as string[], seen: [] as string[] }
+  const result = { filled: before?.filled ?? 0, asked: [...before?.asked ?? []], seen: [...before?.seen ?? []], rows: [...before?.rows ?? [], ...rows.map(({ id }) => id)] }
   const [ask, busy] = from === 'files' ? [readArticleSpecs, 'Bezig met lezen'] : [lookUpArticleSpecs, 'Bezig met zoeken op internet']
   const ofSeries: SpecProposal[] = []
   await reading.run(async () => {
     for (const [index, part] of parts.entries()) {
       if (left) return
       progress.value = parts.length > 1 ? `${busy}: deel ${String(index + 1)} van ${String(parts.length)}.` : `${busy}. Dit kan een minuut duren.`
-      const found = await ask(props.articleId, part.articles, part.attributes, spellings(part.attributes))
+      const found = await ask(props.articleId, part.articles, part.attributes, spellings(part.attributes), filledIn(part.articles))
       result.filled += propose(found)
       ofSeries.push(...found.filter(({ series }) => series))
       result.seen.push(...found.map((proposal) => proposal.attribute))
@@ -226,6 +246,56 @@ async function readSources(from: 'files' | 'web'): Promise<void> {
   for (const row of rows) result.filled += propose(ofSeries.map((proposal) => ({ ...proposal, article: row.id })))
   // Also after an error halfway: what was read stays in the fields.
   if (result.asked.length > 0) readResult.value = result
+  if (from === 'files' && only === undefined && reading.error.value === null) await findVariants()
+}
+
+/** Which variants of the PDF the main product does not have yet: a question of its own, because it looks at the whole series. */
+async function findVariants(): Promise<void> {
+  const group = groupRow.value
+  if (left || group === null) return
+  progress.value = 'Bezig met varianten vergelijken. Dit kan een minuut duren.'
+  await reading.run(async () => {
+    variants.value = await readMissingVariants(group.id)
+  })
+  progress.value = ''
+}
+
+/** Scrolls to the list at the sub-articles. */
+function showVariants(): void {
+  document.getElementById('ontbrekende-varianten')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+/** Variants that were added and whose values still have to be read. */
+let added: string[] = []
+
+/** Puts a new variant in the grid, next to what is typed already, and reads its values from the files. */
+async function addRow(row: SpecGridRow): Promise<void> {
+  const clean = !dirty.value
+  grid.value?.rows.push(row)
+  for (const attribute of attributes.value) {
+    texts.value[key(row.id, attribute.id)] = cellText(attribute, row.values[attribute.id])
+    original.value[key(row.id, attribute.id)] = cellText(attribute, row.values[attribute.id])
+  }
+  if (clean) block.markClean()
+  added.push(row.id)
+  // A reading that is busy takes them along when it is done.
+  if (!reading.busy.value) await readAdded()
+}
+
+async function readAdded(): Promise<void> {
+  while (added.length > 0 && !left) {
+    const rows = added
+    added = []
+    await readSources('files', rows)
+  }
+}
+
+defineExpose({ addRow })
+
+/** The button of a source: reads it, then the variants that were added meanwhile. */
+async function startReading(from: 'files' | 'web'): Promise<void> {
+  await readSources(from)
+  await readAdded()
 }
 
 /** Puts the values in the cells that are still empty; returns how many. */
@@ -253,6 +323,30 @@ function proposalOf(row: SpecGridRow | undefined, attribute: CategorySpecRow): S
   return text === (proposal.status === 'found' ? cellText(attribute, proposal.values) : '') ? proposal : undefined
 }
 
+/** The fields that wait for a choice between the rows of the source. */
+const choices = computed(() => gridRows.value.flatMap((row) => attributes.value.map((attribute) => proposalOf(row, attribute)).filter((proposal) => proposal?.status === 'choose')))
+/** The names of those rows, for one click that fills all fields; only when there is more than one field. */
+const choiceLabels = computed(() => (choices.value.length < 2 ? [] : [...new Set(choices.value.flatMap((proposal) => proposal?.options.map(({ label }) => label) ?? []))]))
+
+/** Fills one field, or every field that has this row, with the value of the chosen row. */
+function choose(label: string, only?: SpecProposal): void {
+  let filled = 0
+  for (const proposal of only === undefined ? choices.value : [only]) {
+    const option = proposal?.options.find((candidate) => candidate.label === label)
+    if (proposal === undefined || option === undefined) continue
+    const { values, text, quote, converted, doubt } = option
+    filled += propose([{ ...proposal, status: 'found', values, text, quote, converted, doubt, row: label, options: [] }])
+  }
+  if (readResult.value !== null) readResult.value.filled += filled
+}
+
+/** Says why a field stayed empty when the source did have this attribute for another variant. */
+function notFoundHere(row: SpecGridRow, attribute: CategorySpecRow): boolean {
+  const result = readResult.value
+  return result !== null && result.rows.includes(row.id) && result.asked.includes(attribute.id) && result.seen.includes(attribute.id)
+    && emptyAttributes(row).includes(attribute) && proposalOf(row, attribute) === undefined
+}
+
 /** Names of the attributes that are still empty somewhere and for which the last reading gave nothing at all. */
 const notFound = computed(() => {
   const result = readResult.value
@@ -264,6 +358,8 @@ const notFound = computed(() => {
 const readSummary = computed(() => {
   const result = readResult.value
   if (result === null) return ''
+  const waiting = choices.value.length
+  if (result.filled === 0 && waiting > 0) return `Kies bij ${String(waiting)} ${waiting === 1 ? 'veld' : 'velden'} welke rij van de bron klopt.`
   if (result.filled === 0) return 'Geen waarden gevonden om in te vullen.'
   return `${String(result.filled)} ${result.filled === 1 ? 'veld' : 'velden'} ingevuld. Controleer ze en klik op "Opslaan"; er is nog niets opgeslagen.`
 })
@@ -336,14 +432,14 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
             <UiButton
               :busy="reading.busy.value && readingFrom === 'files'"
               :disabled="saving.busy.value || reading.busy.value"
-              @click="readSources('files')"
+              @click="startReading('files')"
             >
               Informatie ophalen uit PDF of foto
             </UiButton>
             <UiButton
               :busy="reading.busy.value && readingFrom === 'web'"
               :disabled="saving.busy.value || reading.busy.value"
-              @click="readSources('web')"
+              @click="startReading('web')"
             >
               Kenmerken opzoeken
             </UiButton>
@@ -361,6 +457,32 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
             Niet gevonden: {{ notFound.join(', ') }}.
           </p>
         </div>
+        <div
+          v-if="choiceLabels.length > 0"
+          class="spec-read__actions spec-read__choices"
+        >
+          <span>De bron heeft meer rijen per variant. Kies welke je gebruikt voor alle {{ choices.length }} velden:</span>
+          <UiButton
+            v-for="label in choiceLabels"
+            :key="label"
+            :disabled="reading.busy.value || saving.busy.value"
+            @click="choose(label)"
+          >
+            {{ label }}
+          </UiButton>
+        </div>
+        <p
+          v-if="variants !== null && variants.missing.length > 0"
+          class="spec-read__variants"
+        >
+          {{ variants.missing.length === 1 ? '1 variant uit de PDF staat' : `${String(variants.missing.length)} varianten uit de PDF staan` }} nog niet in het systeem. <button
+            type="button"
+            class="spec-read__link"
+            @click="showVariants"
+          >
+            Bekijk ze bij Subartikelen
+          </button>
+        </p>
         <datalist
           v-for="attribute in attributes.filter((candidate) => choicesId(candidate) !== undefined)"
           :id="choicesId(attribute)"
@@ -409,6 +531,20 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
                   </template>
                   <template v-else>
                     {{ row.label || row.name }} <span class="muted">{{ row.code }}</span>
+                    <template v-if="row.new">
+                      <UiPill
+                        class="spec-grid__pill"
+                        tone="info"
+                      >
+                        Nieuw
+                      </UiPill>
+                      <RouterLink
+                        class="spec-grid__new"
+                        :to="{ name: 'article', params: { id: row.id } }"
+                      >
+                        Niet in de webshop: vul code en prijs in
+                      </RouterLink>
+                    </template>
                   </template>
                 </th>
                 <td
@@ -437,7 +573,12 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
                   <ArticleSpecSource
                     :proposal="proposalOf(row, attribute)"
                     compact
+                    @choose="choose($event, proposalOf(row, attribute))"
                   />
+                  <small
+                    v-if="notFoundHere(row, attribute)"
+                    class="muted spec-grid__note"
+                  >Niet met zekerheid gevonden.</small>
                 </td>
               </tr>
             </tbody>
@@ -478,7 +619,10 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
                 v-if="gridRows[0] !== undefined && cellError(gridRows[0], attribute)"
                 class="spec-grid__message"
               >{{ cellError(gridRows[0], attribute) }}</small>
-              <ArticleSpecSource :proposal="proposalOf(gridRows[0], attribute)" />
+              <ArticleSpecSource
+                :proposal="proposalOf(gridRows[0], attribute)"
+                @choose="choose($event, proposalOf(gridRows[0], attribute))"
+              />
             </dd>
           </template>
         </dl>
@@ -570,6 +714,22 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
   color: var(--color-danger);
 }
 
+.spec-grid__pill {
+  margin-left: 6px;
+}
+
+.spec-grid__new {
+  display: block;
+  max-width: 220px;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.spec-grid__note {
+  display: block;
+  margin-top: 4px;
+}
+
 .spec-grid__message {
   color: var(--color-danger);
   display: block;
@@ -588,6 +748,25 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.spec-read__choices {
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.spec-read__variants {
+  margin: 0 0 16px;
+}
+
+.spec-read__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .spec-read__status {

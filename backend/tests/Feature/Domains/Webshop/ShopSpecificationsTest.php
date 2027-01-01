@@ -169,7 +169,7 @@ final class ShopSpecificationsTest extends TestCase
         $pk = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'pk');
         $head = $this->attribute('Opvoerhoogte', SpecAttribute::NUMBER, 'm');
         $flow = $this->attribute('Capaciteit', SpecAttribute::NUMBER, 'l/u');
-        $pk->update(['customer_help' => 'Hoe sterk de motor is.']);
+        $pk->update(['customer_help' => 'Hoe sterk de motor is.', 'search_hints' => 'P2, rated power']);
         $head->update(['customer_help' => "Hoe hoog de pomp perst.\n10 meter is <1 bar>."]);
         foreach ([$kw, $pk, $head, $flow] as $position => $attribute) {
             CategorySpecAttribute::query()->create(['category_id' => $category->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'filter' => true, 'filter_position' => $position, 'filter_mode' => 'range']);
@@ -196,6 +196,8 @@ final class ShopSpecificationsTest extends TestCase
         // Two attributes are called Vermogen: a free row with that name gets no explanation, it could be the wrong one.
         $this->assertSame([['name' => 'opvoerhoogte', 'value' => '40 m', 'help' => $text], ['name' => 'Vermogen', 'value' => '1 kW']], ShopProductFeed::explained($details['FREE']['specifications'], $help));
         $this->assertSame(1, substr_count((string) json_encode($feed), 'Hoe hoog de pomp perst.'));
+        // The search terms of the admin never reach the shop (Melding: TAK-0642).
+        $this->assertStringNotContainsString('rated power', (string) json_encode($feed));
     }
 
     public function test_a_filter_gets_the_explanation_of_its_attribute_only_when_there_is_one(): void

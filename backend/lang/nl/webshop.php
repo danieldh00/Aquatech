@@ -17,6 +17,7 @@ return [
     'article_not_found' => 'Dit artikel bestaat niet.',
     'category_unknown' => 'Deze categorie bestaat niet.',
     'promo_out_of_range' => 'Een verlaging is hoogstens 99,99% of 1000 euro, een verhoging hoogstens 500% of 1000 euro.',
+    'temporary_code' => 'Dit artikel komt uit een PDF en heeft nog een voorlopige artikelcode. Vul eerst de artikelcode in, daarna kan het in de webshop.',
     'minimum_too_high' => 'De minimale afname, afgerond op de verpakkingseenheid, is hoogstens :max.',
     'minimum' => 'Minimaal :minimum stuks',
     'minimum_per_pack' => 'Minimaal :minimum stuks, en alleen per :pack',

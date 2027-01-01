@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Specifications;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\SeriesVariants\SeriesVariant;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  *
  * @phpstan-import-type SchemaRow from SpecSchema
  *
- * @phpstan-type GridRow array{id: string, code: string, name: string, label: string, values: array<string, list<string>>}
+ * @phpstan-type GridRow array{id: string, code: string, name: string, label: string, new: bool, values: array<string, list<string>>}
  * @phpstan-type Grid array{category_id: string|null, attributes: list<SchemaRow>, group: GridRow|null, rows: list<GridRow>}
  */
 final class SpecValues
@@ -35,11 +36,13 @@ final class SpecValues
         $ids = array_map(static fn (Article $member): string => $member->id, $members);
         $values = $this->stored($owner->is_group ? [$owner->id, ...$ids] : $ids);
 
+        $new = SeriesVariant::withTemporaryCode(array_column(array_map(static fn (Article $member): array => ['id' => $member->id, 'code' => $member->code], $members), 'code', 'id'));
+
         return [
             'category_id' => $owner->category_id,
             'attributes' => $attributes,
             'group' => $owner->is_group ? self::row($owner, $values[$owner->id] ?? []) : null,
-            'rows' => array_values(array_map(static fn (Article $member): array => self::row($member, $values[$member->id] ?? []), $members)),
+            'rows' => array_values(array_map(static fn (Article $member): array => self::row($member, $values[$member->id] ?? [], isset($new[$member->id])), $members)),
         ];
     }
 
@@ -170,11 +173,13 @@ final class SpecValues
      * @param  array<string, list<string>>  $values
      * @return GridRow
      */
-    private static function row(Article $article, array $values): array
+    private static function row(Article $article, array $values, bool $new = false): array
     {
         return [
             'id' => $article->id, 'code' => $article->code, 'name' => $article->name,
-            'label' => implode(' ', array_map('strval', array_values($article->sub_values ?? []))), 'values' => $values,
+            'label' => implode(' ', array_map('strval', array_values($article->sub_values ?? []))),
+            // Added from a PDF and still with its temporary code (Melding: TAK-0639).
+            'new' => $new, 'values' => $values,
         ];
     }
 
