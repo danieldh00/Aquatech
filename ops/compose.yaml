@@ -234,7 +234,8 @@ services:
           - stream.aisstream.io
           - ws.api.general-overnight.com
           - ws-tst.api.general-overnight.com
-          - api.17track.net
+          - api-gw.dhlparcel.nl
+          - api-eu.dhl.com
           - api.pwnedpasswords.com
           - searchconsole.googleapis.com
           - www.clarity.ms

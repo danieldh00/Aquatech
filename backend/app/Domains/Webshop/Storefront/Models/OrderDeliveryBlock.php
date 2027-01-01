@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
  * The texts of the block "Levering" on the order page (Melding: TAK-0649): a heading with what the customer wants to know,
  * the steps and the lines. Picks every field by name, so nothing else of the answer reaches the page.
  *
- * @phpstan-type Delivery array{steps: list<string>, reached: int, expected_on: string|null, window: string, today: bool, sent: bool, pickup: bool, lines: list<array{code: string, name: string, unit: string, qty: int}>}
+ * @phpstan-type Delivery array{steps: list<string>, reached: int, expected_on: string|null, window: string, today: bool, sent: bool, pickup: bool, credit: string, lines: list<array{code: string, name: string, unit: string, qty: int}>}
  */
 final class OrderDeliveryBlock
 {
@@ -18,7 +18,7 @@ final class OrderDeliveryBlock
 
     /**
      * @param  list<Delivery>  $deliveries
-     * @return list<array{heading: string, steps: list<array{label: string, done: bool}>, reached: int, pickup: bool, lines: list<array{name: string, qty: string}>}>
+     * @return list<array{heading: string, steps: list<array{label: string, done: bool}>, reached: int, pickup: bool, credit: string, lines: list<array{name: string, qty: string}>}>
      */
     public static function of(array $deliveries): array
     {
@@ -27,6 +27,7 @@ final class OrderDeliveryBlock
             'steps' => array_map(static fn (string $label, int $index): array => ['label' => $label, 'done' => $index < $delivery['reached']], $delivery['steps'], array_keys($delivery['steps'])),
             'reached' => $delivery['reached'],
             'pickup' => $delivery['pickup'],
+            'credit' => $delivery['credit'],
             'lines' => array_map(static fn (array $line): array => ['name' => $line['name'], 'qty' => trim($line['qty'].' '.$line['unit'])], $delivery['lines']),
         ], $deliveries);
     }

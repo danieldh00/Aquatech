@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * What the customer may know about the supplier deliveries of an order (Melding: TAK-0649): how far it is, which articles
- * and when. This is the filter: carrier, number, link, places, supplier, our own location and the reason of a problem stop here.
+ * and when. This is the filter: number, link, places, supplier, our own location and the reason of a problem stop here, and so does the carrier, except the line DHL asks for (`credit`).
  *
  * The address of the purchase order decides the steps:
  * - the delivery address of the customer order: Besteld, Onderweg, Bezorgd;
@@ -18,7 +18,8 @@ use Carbon\CarbonImmutable;
  * - any other address: Besteld, Onderweg, Bezorgd, where only staff can say that it reached the customer.
  *
  * @phpstan-type Own array{ordered: list<string>, sent: list<string>, delivered_at: CarbonImmutable|null}
- * @phpstan-type CustomerDelivery array{steps: list<string>, reached: int, expected_on: string|null, window: string, today: bool, sent: bool, pickup: bool, articles: list<string>}
+ * @phpstan-type Steps array{steps: list<string>, reached: int, expected_on: string|null, window: string, today: bool, sent: bool, pickup: bool, articles: list<string>}
+ * @phpstan-type CustomerDelivery array{steps: list<string>, reached: int, expected_on: string|null, window: string, today: bool, sent: bool, pickup: bool, credit: string, articles: list<string>}
  */
 final class CustomerDeliveries
 {
@@ -42,11 +43,12 @@ final class CustomerDeliveries
         }
         $deliveries = [];
         foreach ($purchases as $purchase) {
+            $credit = ['credit' => self::credit($purchase)];
             $direct = ! $order['pickup'] && $purchase->delivery_to !== null && self::sameAddress($purchase->delivery_to, $order['address']);
             $deliveries[] = match (true) {
-                $direct => self::direct($purchase),
-                $purchase->toWarehouse() => self::viaUs($purchase, $extraDays[$purchase->delivery_location_id ?? ''] ?? 0, $order['pickup'], $own),
-                default => self::elsewhere($purchase, $order['pickup']),
+                $direct => self::direct($purchase) + $credit,
+                $purchase->toWarehouse() => self::viaUs($purchase, $extraDays[$purchase->delivery_location_id ?? ''] ?? 0, $order['pickup'], $own) + $credit,
+                default => self::elsewhere($purchase, $order['pickup']) + $credit,
             };
         }
 
@@ -54,7 +56,7 @@ final class CustomerDeliveries
     }
 
     /**
-     * @return CustomerDelivery
+     * @return Steps
      */
     private static function direct(PurchaseOrder $purchase): array
     {
@@ -77,7 +79,7 @@ final class CustomerDeliveries
 
     /**
      * @param  Own  $own
-     * @return CustomerDelivery
+     * @return Steps
      */
     private static function viaUs(PurchaseOrder $purchase, int $extraDays, bool $pickup, array $own): array
     {
@@ -103,7 +105,7 @@ final class CustomerDeliveries
     }
 
     /**
-     * @return CustomerDelivery
+     * @return Steps
      */
     private static function elsewhere(PurchaseOrder $purchase, bool $pickup): array
     {
@@ -118,6 +120,15 @@ final class CustomerDeliveries
             'expected_on' => $done || ! $byHand ? null : self::ahead(self::arrival($purchase)),
             'window' => '', 'today' => false, 'sent' => false, 'pickup' => $pickup, 'articles' => self::articles($purchase),
         ];
+    }
+
+    /**
+     * The line DHL asks for wherever its tracking data is shown to a customer. Only for data of the service with the key; what
+     * staff set by hand, and the other carriers, need none.
+     */
+    private static function credit(PurchaseOrder $purchase): string
+    {
+        return $purchase->parcels->contains(static fn (Parcel $parcel): bool => $parcel->status !== '' && $parcel->manual_status === null && Carriers::api($parcel->carrier) === Carriers::DHL_UNIFIED) ? DhlUnifiedClient::CREDIT : '';
     }
 
     /** Every parcel arrived. After a partial receipt more is still to come, so then the parcels so far do not tell. */

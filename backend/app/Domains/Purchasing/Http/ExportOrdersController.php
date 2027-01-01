@@ -33,7 +33,7 @@ final class ExportOrdersController
             return new JsonResponse(['message' => 'Meer dan '.self::MAX_ROWS.' inkooporders: beperk het filter en probeer opnieuw.'], 422);
         }
         /** @var list<PurchaseOrder> $orders */
-        $orders = array_values($query->select(['id', 'number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'created_at', 'ordered_at', 'closed_at'])->get()->all());
+        $orders = array_values($query->with('parcels')->select(['id', 'number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'created_at', 'ordered_at', 'closed_at'])->get()->all());
         $linesByOrder = [];
         foreach (array_chunk(array_map(fn (PurchaseOrder $order): string => $order->id, $orders), 500) as $ids) {
             foreach (PurchaseOrderLine::query()->select(['order_id', 'quantity', 'received_quantity', 'unit_cost_cents'])->whereIn('order_id', $ids)->get() as $line) {

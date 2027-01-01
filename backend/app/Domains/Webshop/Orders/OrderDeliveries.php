@@ -15,7 +15,7 @@ final class OrderDeliveries
     public function __construct(private readonly CustomerDeliveries $deliveries) {}
 
     /**
-     * @return list<array{steps: list<string>, reached: int, expected_on: string|null, window: string, today: bool, sent: bool, pickup: bool, lines: list<array{code: string, name: string, unit: string, qty: int}>}>
+     * @return list<array{steps: list<string>, reached: int, expected_on: string|null, window: string, today: bool, sent: bool, pickup: bool, credit: string, lines: list<array{code: string, name: string, unit: string, qty: int}>}>
      */
     public function of(WebOrder $order): array
     {

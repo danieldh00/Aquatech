@@ -110,7 +110,7 @@ final class CustomerOrderSupply
 
     /**
      * Changes where a concept is delivered: one of our own locations, another address, or (only for a customer order) the
-     * customer. Once ordered it can still go to another own location: that keeps the stock the same and moves the date the
+     * customer, whose address comes from the customer order when none is given (Melding: TAK-0661). Once ordered it can still go to another own location: that keeps the stock the same and moves the date the
      * customer sees.
      *
      * @param  array<string, mixed>  $address
@@ -130,7 +130,10 @@ final class CustomerOrderSupply
             }
             $delivery = $this->locations->delivery($location);
         } else {
-            $delivery = ['delivery_kind' => $kind, 'delivery_location_id' => null, 'delivery_to' => DeliveryAddress::clean($address)];
+            if ($kind === PurchaseOrder::TO_CUSTOMER && $address === []) {
+                $address = $this->source->delivery((string) $order->web_order_id)['address'] ?? [];
+            }
+            $delivery = ['delivery_kind' => $kind, 'delivery_location_id' => null, 'delivery_to' => DeliveryAddress::clean($address, $order->web_order_id !== null)];
         }
 
         return DB::transaction(function () use ($order, $kind, $delivery): PurchaseOrder {
@@ -144,6 +147,35 @@ final class CustomerOrderSupply
 
             return $locked;
         });
+    }
+
+    /**
+     * The customer order got another delivery address: the concepts that still had the old one follow (Melding: TAK-0661).
+     * An address somebody typed on the purchase order stays, and so does everything that was ordered.
+     *
+     * @param  Address  $from
+     * @param  Address  $to
+     */
+    public function followAddress(string $webOrderId, array $from, array $to): void
+    {
+        $concepts = PurchaseOrder::query()->where('web_order_id', $webOrderId)->where('status', PurchaseOrder::CONCEPT)->where('delivery_kind', PurchaseOrder::TO_CUSTOMER)->orderBy('id')->lockForUpdate()->get();
+        foreach ($concepts as $concept) {
+            if (DeliveryAddress::same($concept->delivery_to, $from)) {
+                $concept->forceFill(['delivery_to' => $to])->save();
+            }
+        }
+    }
+
+    /**
+     * The delivery address of the customer order of a concept, with what is missing in it (Melding: TAK-0661).
+     *
+     * @return array{number: string, address: Address, missing: list<string>}|null
+     */
+    public function customerDelivery(PurchaseOrder $order): ?array
+    {
+        $delivery = $order->web_order_id === null || $order->status !== PurchaseOrder::CONCEPT ? null : $this->source->delivery($order->web_order_id);
+
+        return $delivery === null ? null : [...$delivery, 'missing' => DeliveryAddress::missing($delivery['address'])];
     }
 
     /**

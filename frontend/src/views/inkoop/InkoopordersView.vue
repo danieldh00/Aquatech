@@ -18,6 +18,7 @@ import {
   type OrderFilter,
   type OrderSummary,
 } from '@/api/purchasing'
+import { trackingStatus } from '@/api/parcels'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -73,6 +74,7 @@ const columns = [
   { key: 'origin', label: 'Herkomst' },
   { key: 'created', label: 'Aangemaakt' },
   { key: 'expected', label: 'Verwacht', sortKey: 'expected_on' },
+  { key: 'tracking', label: 'Track & trace' },
   { key: 'lines', label: 'Regels', align: 'right' as const },
   { key: 'total', label: 'Totaal', right: 'gegevens.inkoopprijzen', align: 'right' as const },
   { key: 'open', label: 'Nog open', align: 'right' as const },
@@ -305,6 +307,17 @@ function onDocumentPicked(event: Event): void {
           <template #cell-expected="{ row }">
             {{ formatDate(row.expected_on) }}
           </template>
+          <template #cell-tracking="{ row }">
+            <template v-if="row.tracking">
+              {{ trackingStatus(row.tracking.status) }}<span
+                v-if="row.tracking.expected_on"
+                class="expected"
+              >verwacht {{ formatDate(row.tracking.expected_on) }}</span>
+            </template>
+            <template v-else>
+              –
+            </template>
+          </template>
           <template #cell-lines="{ row }">
             {{ row.line_count }}
           </template>
@@ -328,6 +341,12 @@ function onDocumentPicked(event: Event): void {
 .stack {
   display: grid;
   gap: 16px;
+}
+
+.expected {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
 }
 
 .list {

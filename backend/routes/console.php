@@ -209,8 +209,8 @@ Schedule::command('inkoop:schepen-volgen')
 Schedule::job(new PollGoStatusJob)
     ->hourly()->name('transport-go-status')->withoutOverlapping(30);
 
-// Track & trace of supplier deliveries (Melding: TAK-0649): every hour the parcels on their way are looked up at 17TRACK.
-// Nothing without a key in Beheer > Koppelingen.
+// Track & trace of supplier deliveries (Melding: TAK-0649): every hour the parcels on their way are looked up at the
+// carrier itself. DHL outside the Netherlands needs the key in Beheer > Koppelingen.
 Schedule::job(new FollowParcelsJob)
     ->hourlyAt(20)->name('inkoop-pakketten-volgen')->withoutOverlapping(30);
 

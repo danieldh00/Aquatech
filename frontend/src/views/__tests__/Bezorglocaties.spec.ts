@@ -50,18 +50,18 @@ describe('Bezorglocaties', () => {
 describe('Track & trace', () => {
   it('stores the key, tests it and never shows it', async () => {
     const calls = stubFetch({
-      'GET /api/admin/seventeen-track': [200, { key_set: false }],
-      'PUT /api/admin/seventeen-track': [200, { key_set: true }],
-      'POST /api/admin/seventeen-track/test': [200, { total: 100, left: 97 }],
+      'GET /api/admin/dhl-tracking': [200, { key_set: false }],
+      'PUT /api/admin/dhl-tracking': [200, { key_set: true }],
+      'POST /api/admin/dhl-tracking/test': [200, { ok: true }],
     })
     const wrapper = mount(TrackTraceView)
     await flushPromises()
-    expect(wrapper.text()).toContain('Security key')
+    expect(wrapper.text()).toContain('API Key')
     await wrapper.get('input').setValue(' SLEUTEL ')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(calls.sent('PUT /api/admin/seventeen-track')).toEqual({ key: 'SLEUTEL' })
-    expect(wrapper.text()).toContain('97 van de 100')
+    expect(calls.sent('PUT /api/admin/dhl-tracking')).toEqual({ key: 'SLEUTEL' })
+    expect(wrapper.text()).toContain('De sleutel werkt.')
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('')
   })
 })

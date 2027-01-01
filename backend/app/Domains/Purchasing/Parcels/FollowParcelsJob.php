@@ -10,7 +10,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 
 /**
- * One round along 17TRACK (Melding: TAK-0649): every hour and right after a parcel was entered. Carries nothing, so no
+ * One round along the carriers (Melding: TAK-0649): every hour and right after a parcel was entered. Carries nothing, so no
  * data of an order is on the queue.
  */
 final class FollowParcelsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue

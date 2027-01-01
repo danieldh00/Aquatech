@@ -746,6 +746,8 @@ export interface OrderDelivery {
   /** How many steps are done; the last one of them is where the delivery is now. */
   reached: number
   pickup: boolean
+  /** The line that the carrier asks for next to its data; mostly empty. */
+  credit: string
   lines: { name: string; qty: string }[]
 }
 

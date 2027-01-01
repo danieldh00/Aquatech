@@ -26,7 +26,7 @@ use Illuminate\Validation\ValidationException;
  *   step ("Goedkeuren en versturen").
  * - A second mail of the same order needs `resend`, so a double click or a second screen never mails twice.
  * - An order for a customer order gets a copy (bcc) to the company address, so it can be found in the own mailbox.
- * - Such an order also carries a personal link where the supplier enters track & trace (Melding: TAK-0650). The draft shows
+ * - Every order carries a personal link where the supplier enters track & trace (Melding: TAK-0650, TAK-0659). The draft shows
  *   LINK_MARK in its place; the link itself is made when the mail goes out. Without the mark there is no link.
  */
 final class PurchaseOrderMailer
@@ -65,12 +65,12 @@ final class PurchaseOrderMailer
             'nummer' => $order->number,
             'referentie' => $reference,
             'afleveradres' => $delivery !== [] ? PurchaseOrderLanguage::text($language, 'delivery')."\n".implode("\n", $delivery) : '',
-            'invullink' => $order->web_order_id === null ? '' : PurchaseOrderLanguage::text($language, 'tracking')."\n".self::LINK_MARK,
+            'invullink' => PurchaseOrderLanguage::text($language, 'tracking')."\n".self::LINK_MARK,
             'bedrijf' => $company,
         ];
         $text = MailTexts::resolve('purchase_order_'.$language, self::builtIn($language));
         $paragraphs = MailTemplate::paragraphs($text['body'], $values);
-        if ($values['invullink'] !== '' && ! str_contains(implode('', $paragraphs), self::LINK_MARK)) {
+        if (! str_contains(implode('', $paragraphs), self::LINK_MARK)) {
             // An own text from before this field existed: the link goes above the closing.
             array_splice($paragraphs, max(0, count($paragraphs) - 1), 0, [$values['invullink']]);
         }
@@ -133,7 +133,7 @@ final class PurchaseOrderMailer
             $mailText = mb_substr(trim($text ?? ''), 0, self::MAX_TEXT);
             $mailText = $mailText !== '' ? $mailText : $draft['text'];
             if (str_contains($mailText, self::LINK_MARK)) {
-                $mailText = str_replace(self::LINK_MARK, $locked->web_order_id === null ? '' : $this->links->forMail($locked), $mailText);
+                $mailText = str_replace(self::LINK_MARK, $this->links->forMail($locked), $mailText);
             }
             $mail = Mail::to($recipients);
             $copy = $this->profile->get()['email'];

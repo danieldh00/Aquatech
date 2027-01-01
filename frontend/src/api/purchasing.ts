@@ -52,6 +52,8 @@ export const orderSummarySchema = z.object({
   line_count: z.int().check(z.nonnegative()),
   total_cents: sensitiveNullable(z.int()),
   open_quantity: quantitySchema,
+  /** The parcels in one line (Melding: TAK-0659); null without parcels. */
+  tracking: z.optional(z.nullable(z.object({ parcels: z.int(), status: z.string(), expected_on: z.nullable(z.string()) }))),
 })
 export type OrderSummary = z.infer<typeof orderSummarySchema>
 
@@ -128,6 +130,8 @@ export const orderSchema = z.extend(orderSummarySchema, {
   /** The customer order this order was prepared for (Melding: TAK-0022), with where the supplier delivers. */
   web_order_id: z.optional(z.nullable(z.guid())),
   delivery: z.optional(z.nullable(z.object({ kind: z.enum(DELIVERY_KINDS), location_id: z.optional(z.nullable(z.guid())), address: z.nullable(deliveryAddressSchema), lines: z.array(z.string()) }))),
+  /** The address of the customer order, for a concept, with the names of what is not filled in there (Melding: TAK-0661). */
+  customer_delivery: z.optional(z.nullable(z.object({ number: z.string(), address: deliveryAddressSchema, missing: z.array(z.string()) }))),
   parcels: z.optional(z.array(parcelSchema)),
   /** The link where the supplier enters track & trace (Melding: TAK-0650); null without one that works. */
   supplier_link: z.optional(z.nullable(z.object({ url: z.string(), expires_at: z.string() }))),

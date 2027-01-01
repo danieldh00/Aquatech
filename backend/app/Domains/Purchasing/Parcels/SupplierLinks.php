@@ -36,7 +36,7 @@ final class SupplierLinks
         }
 
         return PurchaseOrder::query()->where('supplier_link_hash', hash('sha256', $token))->where('supplier_link_expires_at', '>', now())
-            ->whereNotNull('web_order_id')->whereIn('status', self::OPEN)->first();
+            ->whereIn('status', self::OPEN)->first();
     }
 
     /** The link for the order mail: the one that works already, now valid for 90 days again, or a new one. */
@@ -85,9 +85,6 @@ final class SupplierLinks
     {
         return DB::transaction(function () use ($order, $actorId, $event, $change): PurchaseOrder {
             $locked = PurchaseOrder::query()->lockForUpdate()->findOrFail($order->id);
-            if ($locked->web_order_id === null) {
-                throw new PurchasingConflict('not_customer_order', PurchasingText::get('customer_order.not_customer_order'));
-            }
             if (! in_array($locked->status, self::OPEN, true)) {
                 throw new PurchasingConflict('status', PurchasingText::get('parcel.link_only_ordered'));
             }

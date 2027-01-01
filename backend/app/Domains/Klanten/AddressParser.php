@@ -16,6 +16,10 @@ final class AddressParser
     public static function parse(string $text, string $name, ?string $company): array
     {
         $lines = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $text) ?: []), static fn (string $line): bool => $line !== ''));
+        // Typed on one line: "Dorpsstraat 1, 8071 AA Nunspeet" (Melding: TAK-0661).
+        if (count($lines) === 1 && preg_match('/^(.+?)[\s,]+(\d{4}\s?[A-Za-z]{2})[\s,]+(\D+)$/u', $lines[0], $match) === 1) {
+            $lines = [rtrim($match[1], ', '), $match[2].' '.$match[3]];
+        }
         $street = $lines[0] ?? '';
         $number = '';
         if (preg_match('/^(.*?\D)[\s,]+(\d+\s?[A-Za-z0-9\-\/]{0,6})$/u', $street, $match) === 1) {

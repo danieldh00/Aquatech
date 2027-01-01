@@ -2,7 +2,7 @@
 import { nextTick, onMounted, ref } from 'vue'
 
 import { ApiError, ApiValidationError } from '@/api/errors'
-import { fetchTrackedOrder, sendTracking, trackingToken, type TrackedOrder } from '@/api/supplierTracking'
+import { fetchTrackedOrder, sendTracking, trackingToken, type TrackedOrder, type TrackedParcel } from '@/api/supplierTracking'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -11,7 +11,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 
 /**
  * The page a supplier opens from the purchase order mail to enter tracking links (Melding: TAK-0650). English, without
- * sign-in. It shows only our name and our order number, and never what was sent before.
+ * sign-in. The tracking number is only asked for when the link does not hold it (TAK-0649). It shows only our name and our order number, and never what was sent before.
  */
 
 const MAX = 10
@@ -21,9 +21,15 @@ const order = ref<TrackedOrder | null>(null)
 const loading = ref(true)
 const loadError = ref('')
 let rows = 0
-const row = (): { id: number; link: string } => ({ id: ++rows, link: '' })
+interface Row extends TrackedParcel {
+  id: number
+  /** The server found no number in the link. */
+  ask: boolean
+}
+const row = (): Row => ({ id: ++rows, link: '', number: '', ask: false })
 const parcels = ref([row()])
 const errors = ref<Record<number, string>>({})
+const numberErrors = ref<Record<number, string>>({})
 const error = ref('')
 const busy = ref(false)
 const sent = ref(false)
@@ -59,7 +65,8 @@ async function send(): Promise<void> {
   if (busy.value || token === null) return
   error.value = ''
   errors.value = {}
-  const filled = parcels.value.map((parcel, index) => ({ link: parcel.link.trim(), index })).filter((parcel) => parcel.link !== '')
+  numberErrors.value = {}
+  const filled = parcels.value.map((parcel, index) => ({ link: parcel.link.trim(), number: parcel.ask ? parcel.number.trim() : '', index })).filter((parcel) => parcel.link !== '')
   if (filled.length === 0) {
     errors.value = { 0: 'Paste a tracking link.' }
     return
@@ -68,15 +75,20 @@ async function send(): Promise<void> {
   if (Object.keys(errors.value).length > 0) return
   busy.value = true
   try {
-    await sendTracking(token, filled.map((parcel) => parcel.link))
+    await sendTracking(token, filled.map(({ link, number }) => ({ link, number })))
     sent.value = true
   } catch (problem) {
     if (problem instanceof ApiValidationError) {
       filled.forEach((parcel, position) => {
-        const message = problem.fieldErrors[`links.${String(position)}`]?.[0]
+        const message = problem.fieldErrors[`parcels.${String(position)}.link`]?.[0]
         if (message !== undefined) errors.value[parcel.index] = message
+        const wrong = problem.fieldErrors[`parcels.${String(position)}.number`]?.[0]
+        const typed = parcels.value[parcel.index]
+        if (wrong === undefined || typed === undefined) return
+        numberErrors.value[parcel.index] = wrong
+        typed.ask = true
       })
-      if (Object.keys(errors.value).length === 0) error.value = 'Please check the links and try again.'
+      if (Object.keys(errors.value).length + Object.keys(numberErrors.value).length === 0) error.value = 'Please check the links and try again.'
     } else {
       error.value = textOf(problem)
     }
@@ -127,10 +139,12 @@ function again(): void {
         novalidate
         @submit.prevent="send"
       >
-        <p>Paste one tracking link per parcel.</p>
-        <UiField
+        <p>Paste one tracking link per parcel. We use the tracking number to follow the delivery at the carrier.</p>
+        <template
           v-for="(parcel, index) in parcels"
           :key="parcel.id"
+        >
+        <UiField
           v-slot="{ id, describedBy, invalid }"
           :label="`Parcel ${index + 1}`"
           :error="errors[index]"
@@ -147,6 +161,23 @@ function again(): void {
             :invalid="invalid"
           />
         </UiField>
+        <UiField
+          v-if="parcel.ask"
+          v-slot="{ id, describedBy, invalid }"
+          :label="`Tracking number of parcel ${index + 1}`"
+          status="It is on the page of the carrier and on the label. Examples: JVGL0612345600000001, JJD000390000000000000, 3SABC123456789."
+          :error="numberErrors[index]"
+        >
+          <UiInput
+            :id="id"
+            v-model="parcel.number"
+            maxlength="60"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        </template>
         <UiButton
           v-if="parcels.length < MAX"
           @click="add"

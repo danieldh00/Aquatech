@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The parcels of a purchase order for a customer order (Melding: TAK-0649, TAK-0650): entered by staff or by the supplier
+ * The parcels of a purchase order (Melding: TAK-0649, TAK-0650, TAK-0659): entered by staff or by the supplier
  * with its personal link. Nothing here mails the customer.
  */
 final class Parcels
@@ -38,7 +38,7 @@ final class Parcels
                 throw ValidationException::withMessages(['link' => [PurchasingText::get('parcel.twice')]]);
             }
             $followsOther = $current->number !== $values['number'] || $current->carrier !== $values['carrier'];
-            $current->fill([...$values, 'error' => '']);
+            $current->fill([...$values, 'error' => $values['number'] === '' ? '' : Parcel::obstacle($values['number'], $values['carrier'])]);
             if ($followsOther) {
                 // Another parcel: what was known belongs to the old number.
                 $current->forceFill(['registered_at' => null, 'status' => '', 'detail' => '', 'status_at' => null, 'underway_at' => null, 'expected_on' => null, 'expected_from' => '', 'expected_to' => '', 'checked_at' => null]);
@@ -65,40 +65,40 @@ final class Parcels
     }
 
     /**
-     * Adds the links of the supplier. A link that is there already is skipped, so sending twice does nothing. The answer
+     * Adds the parcels of the supplier. The number decides: one that is there already is skipped, so sending twice does nothing,
+     * and two parcels can share one general link. The answer
      * never tells what was there.
      *
-     * @param  list<string>  $links  checked with TrackingLink::clean
+     * @param  list<array{url: string, number: string, carrier: string}>  $parcels  checked by SupplierTrackingRequest
      * @return int how many were new; -1 when the order cannot hold them
      */
-    public function addFromSupplier(PurchaseOrder $order, array $links): int
+    public function addFromSupplier(PurchaseOrder $order, array $parcels): int
     {
-        return DB::transaction(function () use ($order, $links): int {
+        return DB::transaction(function () use ($order, $parcels): int {
             $locked = $this->locked($order);
             $existing = Parcel::query()->where('order_id', $locked->id)->get(['id', 'url', 'number']);
             $urls = [];
             $numbers = [];
-            foreach ($existing as $parcel) {
-                $urls[$parcel->url] = true;
-                $numbers[$parcel->number] = true;
+            foreach ($existing as $known) {
+                if ($known->number === '') {
+                    $urls[$known->url] = true;
+                } else {
+                    $numbers[$known->number] = true;
+                }
             }
             $new = [];
-            foreach ($links as $link) {
-                $read = TrackingLink::read($link);
-                if (isset($urls[$link]) || ($read['number'] !== '' && isset($numbers[$read['number']]))) {
+            foreach ($parcels as $parcel) {
+                if (isset($urls[$parcel['url']]) || isset($numbers[$parcel['number']])) {
                     continue;
                 }
-                $urls[$link] = true;
-                if ($read['number'] !== '') {
-                    $numbers[$read['number']] = true;
-                }
-                $new[] = ['url' => $link, ...$read];
+                $numbers[$parcel['number']] = true;
+                $new[] = $parcel;
             }
             if ($existing->count() + count($new) > Parcel::MAX_PER_ORDER) {
                 return -1;
             }
             foreach ($new as $parcel) {
-                Parcel::query()->create([...$parcel, 'order_id' => $locked->id, 'source' => Parcel::SUPPLIER, 'error' => $parcel['number'] === '' ? Parcel::NO_NUMBER : '']);
+                Parcel::query()->create([...$parcel, 'order_id' => $locked->id, 'source' => Parcel::SUPPLIER, 'error' => Parcel::obstacle($parcel['number'], $parcel['carrier'])]);
             }
             if ($new !== []) {
                 $this->audit->record('purchasing.parcels_by_supplier', null, ['number' => $locked->number, 'parcels' => count($new)]);
@@ -118,14 +118,14 @@ final class Parcels
         $link = trim($input['link']);
         $number = TrackingLink::number($input['number']);
         if (trim($input['number']) !== '' && $number === '') {
-            throw ValidationException::withMessages(['number' => [PurchasingText::get('parcel.bad_number')]]);
+            throw ValidationException::withMessages(['number' => [PurchasingText::get(TrackingLink::mailCode($input['number']) ? 'parcel.mail_code' : 'parcel.bad_number')]]);
         }
         $url = '';
         $carrier = $input['carrier'];
         if ($link !== '') {
             $clean = TrackingLink::clean((string) preg_replace('~^http://~i', 'https://', $link));
             if ($clean !== null) {
-                $read = TrackingLink::read($clean);
+                $read = TrackingLink::read($clean, $number);
                 $url = $clean;
                 $carrier = $carrier !== '' ? $carrier : $read['carrier'];
                 $number = $number !== '' ? $number : $read['number'];
@@ -143,15 +143,14 @@ final class Parcels
             throw ValidationException::withMessages(['link' => [PurchasingText::get('parcel.empty')]]);
         }
 
+        $carrier = $carrier !== '' ? $carrier : Carriers::ofNumber($number);
+
         return ['url' => $url, 'number' => $number, 'carrier' => $carrier, 'manual_status' => $input['status'], 'manual_expected_on' => $input['expected_on']];
     }
 
     private function locked(PurchaseOrder $order): PurchaseOrder
     {
         $locked = PurchaseOrder::query()->lockForUpdate()->findOrFail($order->id);
-        if ($locked->web_order_id === null) {
-            throw new PurchasingConflict('not_customer_order', PurchasingText::get('customer_order.not_customer_order'));
-        }
         if (in_array($locked->status, [PurchaseOrder::CONCEPT, PurchaseOrder::CANCELLED], true)) {
             throw new PurchasingConflict('status', PurchasingText::get('parcel.only_ordered'));
         }

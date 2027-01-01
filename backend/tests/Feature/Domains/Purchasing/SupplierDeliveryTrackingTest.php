@@ -6,11 +6,14 @@ use App\Domains\Dashboard\OpenTasks;
 use App\Domains\Purchasing\DeliveryLocations\DeliveryLocation;
 use App\Domains\Purchasing\Listeners\PrepareSupplierOrders;
 use App\Domains\Purchasing\Mail\PurchaseOrderMail;
+use App\Domains\Purchasing\Parcels\CarrierError;
+use App\Domains\Purchasing\Parcels\CarrierNews;
+use App\Domains\Purchasing\Parcels\DhlEcommerceClient;
+use App\Domains\Purchasing\Parcels\DhlSettings;
+use App\Domains\Purchasing\Parcels\DhlUnifiedClient;
 use App\Domains\Purchasing\Parcels\FollowParcelsJob;
 use App\Domains\Purchasing\Parcels\Parcel;
 use App\Domains\Purchasing\Parcels\ParcelTracking;
-use App\Domains\Purchasing\Parcels\SeventeenTrackClient;
-use App\Domains\Purchasing\Parcels\SeventeenTrackSettings;
 use App\Domains\Purchasing\Parcels\SupplierTrackingNoticeMail;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Settings\Settings;
@@ -25,7 +28,6 @@ use App\Domains\Webshop\Storefront\Models\OrderDeliveryBlock;
 use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -33,6 +35,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
@@ -112,14 +115,13 @@ final class SupplierDeliveryTrackingTest extends TestCase
         return ['link' => '', 'number' => '', 'carrier' => '', 'status' => null, 'expected_on' => null, ...$fields];
     }
 
-    /** What the carrier says, as 17TRACK gives it. */
+    /** What the carrier says. */
     private function news(Parcel $parcel, string $status, ?string $from = null, ?string $to = null): void
     {
-        app(ParcelTracking::class)->apply($parcel, ['latest_status' => ['status' => $status, 'sub_status' => $status.'_Other'], 'milestone' => [],
-            'time_metrics' => ['estimated_delivery_date' => ['source' => $from === null ? null : 'Official', 'from' => $from, 'to' => $to ?? $from]]]);
+        app(ParcelTracking::class)->apply($parcel, new CarrierNews($status, 'NIEUWSCODE', ! in_array($status, ['aangemeld', 'probleem'], true), ...CarrierNews::window($from, $to)));
     }
 
-    /** @return array{heading: string, steps: list<array{label: string, done: bool}>, reached: int, pickup: bool, lines: list<array{name: string, qty: string}>} the one block the customer sees */
+    /** @return array{heading: string, steps: list<array{label: string, done: bool}>, reached: int, pickup: bool, credit: string, lines: list<array{name: string, qty: string}>} the one block the customer sees */
     private function customerSees(PurchaseOrder $order): array
     {
         $blocks = OrderDeliveryBlock::of(app(OrderDeliveries::class)->of(WebOrder::query()->findOrFail($order->web_order_id)));
@@ -160,7 +162,7 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $mail = $this->text($this->getJson("/api/purchasing/orders/{$id}/mail")->assertOk(), 'text');
         $this->assertStringContainsString('Opslagstraat 1', $mail);
         $this->assertStringContainsString('Kees, 0341 000000', $mail);
-        $this->assertStringNotContainsString('{invullink}', $mail, 'only for a customer order');
+        $this->assertStringContainsString('{invullink}', $mail, 'every order has the link of the supplier (TAK-0659)');
 
         $url = "/api/purchasing/orders/{$id}/delivery";
         $this->putJson($url, ['kind' => 'klant'])->assertConflict();
@@ -186,13 +188,13 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $this->assertSees($order, 'Levertijd volgt', 1);
         $parcel = $this->parcel($order, ['link' => self::DHL]);
         $this->assertSame(['JD014600006281230704', 'dhl'], [$parcel->number, $parcel->carrier]);
-        $this->news($parcel, 'InfoReceived', '2027-01-07');
+        $this->news($parcel, 'aangemeld', '2027-01-07');
         $this->assertSees($order, 'Verwachte levering: do 7 januari', 1);
-        $this->news($parcel, 'InTransit', '2027-01-07T10:00:00+01:00', '2027-01-07T12:00:00+01:00');
+        $this->news($parcel, 'onderweg', '2027-01-07T10:00:00+01:00', '2027-01-07T12:00:00+01:00');
         $this->assertSees($order, 'Verwachte levering: do 7 januari, tussen 10:00 en 12:00', 2);
-        $this->news($parcel, 'OutForDelivery', '2027-01-04');
+        $this->news($parcel, 'bezorging', '2027-01-04');
         $this->assertSees($order, 'Wordt vandaag bezorgd', 2);
-        $this->news($parcel, 'Delivered');
+        $this->news($parcel, 'bezorgd');
         $this->assertSees($order, 'Bezorgd', 3);
         $this->assertSame(['Besteld', 'Onderweg', 'Bezorgd'], array_column($this->customerSees($order)['steps'], 'label'));
         $this->assertSame([['name' => 'Regel 0', 'qty' => '2 st']], $this->customerSees($order)['lines']);
@@ -204,13 +206,13 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $order = $this->ordered();
         $first = $this->parcel($order, ['link' => self::DHL]);
         $second = $this->parcel($order, ['number' => '05212345678901', 'carrier' => 'dpd-de']);
-        $this->news($first, 'InTransit', '2027-01-06');
+        $this->news($first, 'onderweg', '2027-01-06');
         $this->assertSees($order, 'Levertijd volgt', 2);
-        $this->news($second, 'InTransit', '2027-01-08');
+        $this->news($second, 'onderweg', '2027-01-08');
         $this->assertSees($order, 'Verwachte levering: vr 8 januari', 2);
-        $this->news($first, 'Delivered');
+        $this->news($first, 'bezorgd');
         $this->assertSees($order, 'Verwachte levering: vr 8 januari', 2);
-        $this->news($second, 'Exception', '2027-01-08');
+        $this->news($second, 'probleem', '2027-01-08');
         $this->assertSees($order, 'Levertijd volgt', 2);
         $this->putJson("/api/purchasing/orders/{$order->id}/parcels/{$second->id}", $this->input(['number' => '05212345678901', 'carrier' => 'dpd-de', 'status' => 'onderweg', 'expected_on' => '2027-01-11']))->assertOk();
         $this->assertSees($order, 'Verwachte levering: ma 11 januari', 2);
@@ -226,9 +228,9 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $this->postJson("/api/purchasing/orders/{$order->id}/place")->assertOk();
         $parcel = $this->parcel($order, ['link' => self::DHL]);
         // Thursday plus two working days skips the weekend.
-        $this->news($parcel, 'InTransit', '2027-01-07');
+        $this->news($parcel, 'onderweg', '2027-01-07');
         $this->assertSees($order, 'Verwachte levering: ma 11 januari', 2);
-        $this->news($parcel, 'Delivered');
+        $this->news($parcel, 'bezorgd');
         $this->assertSees($order, 'Verwachte levering: wo 6 januari', 3);
         $this->assertSame(['Besteld', 'Onderweg', 'Binnen bij Aquatech', 'Bezorgd'], array_column($this->customerSees($order)['steps'], 'label'));
 
@@ -258,7 +260,7 @@ final class SupplierDeliveryTrackingTest extends TestCase
     public function test_after_a_partial_receipt_the_parcels_so_far_do_not_finish_the_delivery(): void
     {
         $order = $this->ordered();
-        $this->news($this->parcel($order, ['link' => self::DHL]), 'Delivered');
+        $this->news($this->parcel($order, ['link' => self::DHL]), 'bezorgd');
         $this->assertSees($order, 'Bezorgd', 3);
         $order->forceFill(['status' => PurchaseOrder::PARTLY_RECEIVED])->save();
         $this->assertSees($order, 'Levertijd volgt', 2);
@@ -268,7 +270,7 @@ final class SupplierDeliveryTrackingTest extends TestCase
     {
         $this->location('Werkplaats', 1);
         $order = $this->ordered('ophalen');
-        $this->news($this->parcel($order, ['link' => self::DHL]), 'InTransit', '2027-01-07');
+        $this->news($this->parcel($order, ['link' => self::DHL]), 'onderweg', '2027-01-07');
         $this->assertSees($order, 'Verwacht klaar: vr 8 januari', 2);
     }
 
@@ -278,9 +280,9 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $this->putJson("/api/purchasing/orders/{$order->id}/delivery", ['kind' => 'anders', 'address' => ['name' => 'Expediteur', 'street' => 'Haven 2', 'postcode' => '6711AB', 'city' => 'Ede', 'country' => 'NL']])->assertOk();
         $this->postJson("/api/purchasing/orders/{$order->id}/place")->assertOk();
         $parcel = $this->parcel($order, ['link' => self::DHL]);
-        $this->news($parcel, 'InTransit', '2027-01-07');
+        $this->news($parcel, 'onderweg', '2027-01-07');
         $this->assertSees($order, 'Levertijd volgt', 2);
-        $this->news($parcel, 'Delivered');
+        $this->news($parcel, 'bezorgd');
         $this->assertSees($order, 'Levertijd volgt', 2);
         $this->putJson("/api/purchasing/orders/{$order->id}/parcels/{$parcel->id}", $this->input(['link' => self::DHL, 'status' => 'bezorgd']))->assertOk();
         $this->assertSees($order, 'Bezorgd', 3);
@@ -291,7 +293,7 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $order = $this->concept();
         $this->putJson("/api/purchasing/orders/{$order->id}/delivery", ['kind' => 'anders', 'address' => ['name' => 'J. Tuin', 'street' => 'dorpsstraat 1', 'postcode' => '8071 aa', 'city' => 'NUNSPEET', 'country' => 'NL']])->assertOk();
         $this->postJson("/api/purchasing/orders/{$order->id}/place")->assertOk();
-        $this->news($this->parcel($order, ['link' => self::DHL]), 'Delivered');
+        $this->news($this->parcel($order, ['link' => self::DHL]), 'bezorgd');
         $this->assertSees($order, 'Bezorgd', 3);
     }
 
@@ -301,14 +303,17 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $order = $this->concept();
         $this->putJson("/api/purchasing/orders/{$order->id}/delivery", ['kind' => 'magazijn'])->assertOk();
         $this->postJson("/api/purchasing/orders/{$order->id}/place")->assertOk();
-        $this->news($this->parcel($order, ['link' => self::DHL]), 'InTransit', '2027-01-07');
+        $this->news($this->parcel($order, ['link' => self::DHL]), 'onderweg', '2027-01-07');
         WebOrder::query()->whereKey($order->web_order_id)->update(['guest_token_hash' => hash('sha256', 'gast-token')]);
         $web = WebOrder::query()->findOrFail($order->web_order_id);
-        $text = json_encode(app(OrderDeliveries::class)->of($web), JSON_THROW_ON_ERROR);
-        foreach (['dhl', 'JD0146', 'http', 'Geheimeloods', 'Pompe', $order->number, $order->id, 'InTransit', 'Italia'] as $secret) {
+        // The line that DHL asks for next to its data is the only place where its name may stand.
+        $shown = app(OrderDeliveries::class)->of($web);
+        $this->assertSame(DhlUnifiedClient::CREDIT, $shown[0]['credit']);
+        $text = json_encode([[...$shown[0], 'credit' => '']], JSON_THROW_ON_ERROR);
+        foreach (['dhl', 'JD0146', 'http', 'Geheimeloods', 'Pompe', $order->number, $order->id, 'NIEUWSCODE', 'Italia'] as $secret) {
             $this->assertStringNotContainsStringIgnoringCase($secret, $text);
         }
-        $this->assertSame(['steps', 'reached', 'expected_on', 'window', 'today', 'sent', 'pickup', 'lines'], array_keys(app(OrderDeliveries::class)->of($web)[0]));
+        $this->assertSame(['steps', 'reached', 'expected_on', 'window', 'today', 'sent', 'pickup', 'credit', 'lines'], array_keys($shown[0]));
     }
 
     public function test_a_concept_a_cancelled_order_and_a_cancelled_customer_order_show_nothing(): void
@@ -338,7 +343,7 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $this->postJson($url, $this->input(['link' => self::DHL]))->assertCreated()->assertJsonPath('parcels.0.carrier_name', 'DHL')->assertJsonPath('parcels.0.source', 'intern');
         $this->postJson($url, $this->input(['number' => 'jd01 4600 0062 8123 0704']))->assertUnprocessable()->assertJsonValidationErrors('link');
         $parcel = Parcel::query()->sole();
-        $this->news($parcel, 'InTransit', '2027-01-07');
+        $this->news($parcel, 'onderweg', '2027-01-07');
         // Another number starts again; the same number keeps what is known.
         $this->putJson("{$url}/{$parcel->id}", $this->input(['link' => self::DHL, 'expected_on' => '2027-01-09']))->assertOk()->assertJsonPath('parcels.0.status', 'onderweg');
         $this->putJson("{$url}/{$parcel->id}", $this->input(['number' => '1234567890', 'carrier' => 'dhl-express']))->assertOk()->assertJsonPath('parcels.0.status', '')->assertJsonPath('parcels.0.expected_on', null);
@@ -347,68 +352,175 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $this->deleteJson("{$url}/{$parcel->id}")->assertOk()->assertJsonCount(0, 'parcels');
     }
 
-    // 17TRACK.
+    // At the carrier itself.
 
-    public function test_a_round_registers_once_and_sends_only_number_and_carrier(): void
+    private const string JVGL = 'https://my.dhlecommerce.nl/home/tracktrace/JVGL0612345600000001';
+
+    public function test_dhl_in_the_netherlands_is_asked_without_a_key_and_only_about_the_number(): void
+    {
+        Queue::fake();
+        $parcel = $this->parcel($this->ordered(), ['link' => self::JVGL]);
+        $this->assertSame(['JVGL0612345600000001', 'dhl-nl', ''], [$parcel->number, $parcel->carrier, $parcel->error]);
+        Http::fake([DhlEcommerceClient::URL.'*' => Http::sequence()
+            ->push('No parcel found', 404)
+            ->push([['events' => [['category' => 'UNDERWAY', 'status' => 'DELIVERY_PLANNED_IN_ROUTE', 'timestamp' => '2027-01-04T10:00:00.000Z', 'plannedDeliveryTimeframe' => '2027-01-05T14:00:00.000+01:00/2027-01-05T18:00:00.000+01:00']]]])
+            ->push([['events' => [], 'deliveredAt' => '2027-01-05T15:00:00.000+01:00']])]);
+        $round = fn () => app(ParcelTracking::class)->round();
+        $round();
+        $this->assertSame(['', ''], [$parcel->refresh()->status, $parcel->error], 'Right after sending, unknown is normal.');
+        $round();
+        Http::assertSentCount(1);
+        $this->travel(1)->hours();
+        $round();
+        $this->assertSame(['onderweg', '2027-01-05', '14:00', '18:00'], [$parcel->refresh()->status, $parcel->expected_on?->toDateString(), $parcel->expected_from, $parcel->expected_to]);
+        $this->travel(1)->hours();
+        $round();
+        $this->travel(1)->hours();
+        $round();
+        $this->assertSame('bezorgd', $parcel->refresh()->status);
+        Http::assertSentCount(3);
+        Http::assertSent(fn (Request $request): bool => $request->url() === DhlEcommerceClient::URL.'?key=JVGL0612345600000001' && $request->body() === '');
+    }
+
+    public function test_other_dhl_parcels_need_the_key_of_dhl(): void
     {
         Queue::fake();
         $order = $this->ordered();
         $parcel = $this->parcel($order, ['link' => 'https://mydhl.express.dhl/nl/nl/tracking.html#/results?id=1234567890']);
         app(ParcelTracking::class)->round();
-        Http::assertNothingSent();
-        $this->putJson('/api/admin/seventeen-track', ['key' => 'SLEUTEL-17'])->assertOk()->assertExactJson(['key_set' => true]);
-        $this->assertStringNotContainsString('SLEUTEL-17', json_encode(DB::table('settings')->get(), JSON_THROW_ON_ERROR));
-        $accepted = ['number' => '1234567890', 'track_info' => ['latest_status' => ['status' => 'InTransit', 'sub_status' => 'InTransit_PickedUp'], 'time_metrics' => ['estimated_delivery_date' => ['source' => 'Official', 'from' => '2027-01-07', 'to' => '2027-01-07']]]];
-        Http::fake([SeventeenTrackClient::BASE.'/*' => Http::response(['code' => 0, 'data' => ['accepted' => [$accepted], 'rejected' => []]])]);
+        $this->assertSame('sleutel', $parcel->refresh()->error);
+        $this->putJson('/api/admin/dhl-tracking', ['key' => 'SLEUTEL-DHL'])->assertOk()->assertExactJson(['key_set' => true]);
+        $this->assertStringNotContainsString('SLEUTEL-DHL', json_encode(DB::table('settings')->get(), JSON_THROW_ON_ERROR));
+        Http::fake([DhlUnifiedClient::URL.'*' => Http::sequence()->push([], 404)->push(['title' => 'Unauthorized'], 401)
+            ->push(['shipments' => [['status' => ['statusCode' => 'transit', 'description' => 'Signed by J. Jansen'], 'estimatedTimeOfDelivery' => '2027-01-07T00:00:00+01:00']]])->push(['x' => 1], 429)]);
+        $this->postJson('/api/admin/dhl-tracking/test')->assertOk();
+        $this->postJson('/api/admin/dhl-tracking/test')->assertUnprocessable()->assertJsonPath('code', 'sleutel');
+        $this->assertSame('', $this->customerSees($order)['credit']);
         app(ParcelTracking::class)->round();
+        $this->assertSame(['onderweg', '2027-01-07', '', 'transit'], [$parcel->refresh()->status, $parcel->expected_on?->toDateString(), $parcel->error, $parcel->detail]);
+        $this->assertSame('Delivered by Deutsche Post DHL Group', $this->customerSees($order)['credit'], 'DHL asks for this line next to its data.');
+        Http::assertSent(fn (Request $request): bool => $request->hasHeader('DHL-API-Key', 'SLEUTEL-DHL') && $request->url() === DhlUnifiedClient::URL.'?trackingNumber=1234567890');
+        $this->travel(2)->hours();
         app(ParcelTracking::class)->round();
-        Http::assertSentCount(3);
-        Http::assertSent(fn (Request $request): bool => $request->hasHeader('17token', 'SLEUTEL-17') && $request->data() === [['number' => '1234567890', 'carrier' => 100001]]);
-        $this->assertSame(['onderweg', '2027-01-07'], [$parcel->refresh()->status, $parcel->expected_on?->toDateString()]);
-        $this->news($parcel, 'Delivered');
+        $this->assertSame(['onderweg', ''], [$parcel->refresh()->status, $parcel->error], 'A full day limit says nothing about a parcel we know.');
+
+        // DHL wants its data gone 30 days after the delivery; that it arrived stays.
+        $this->news($parcel, 'bezorgd');
+        $this->travel(31)->days();
         app(ParcelTracking::class)->round();
-        Http::assertSentCount(3);
+        $this->assertSame(['', '', 'bezorgd'], [$parcel->refresh()->number, $parcel->url, $parcel->status]);
     }
 
-    public function test_an_unknown_carrier_or_a_refused_key_is_shown_to_staff(): void
+    public function test_the_daily_limit_of_dhl_is_never_passed(): void
     {
-        app(SeventeenTrackSettings::class)->save('SLEUTEL-17');
-        $order = $this->ordered();
+        app(DhlSettings::class)->save('SLEUTEL-DHL');
+        Http::fake([DhlUnifiedClient::URL.'*' => Http::response([], 404)]);
+        $client = app(DhlUnifiedClient::class);
+        for ($question = 0; $question < DhlUnifiedClient::PER_DAY; $question++) {
+            $client->news('1234567890');
+        }
+        $this->expectExceptionObject(new CarrierError(CarrierError::LIMIT, 'Het aantal vragen aan DHL voor vandaag is op.'));
+        $client->news('1234567890');
+    }
+
+    public function test_a_parcel_that_cannot_be_followed_is_a_task_for_staff(): void
+    {
         Queue::fake();
-        $parcel = $this->parcel($order, ['number' => 'AB12345678']);
+        $tasks = fn (): int => array_column(app(OpenTasks::class)->for($this->stockUser()), 'count', 'key')['levering-controleren'] ?? 0;
+        $order = $this->ordered();
+        $dpd = $this->parcel($order, ['link' => 'https://tracking.dpd.de/parcel/05212345678901']);
+        $unknown = $this->parcel($order, ['number' => 'AB12345678']);
         Queue::assertPushed(FollowParcelsJob::class);
-        Http::fakeSequence(SeventeenTrackClient::BASE.'/*')
-            ->push(['code' => 0, 'data' => ['accepted' => [], 'rejected' => [['number' => 'AB12345678', 'error' => ['code' => SeventeenTrackClient::CARRIER_UNKNOWN, 'message' => 'x']]]]])
-            ->push(['code' => 0, 'data' => ['errors' => [['code' => -18010002, 'message' => 'Invalid key']]]], 401);
+        $this->assertSame(['handmatig', 'vervoerder'], [$dpd->error, $unknown->error]);
+        $this->assertSame(1, $tasks());
+        $url = "/api/purchasing/orders/{$order->id}/parcels/";
+        $this->putJson($url.$dpd->id, $this->input(['link' => $dpd->url, 'status' => 'onderweg']))->assertOk();
+        $this->deleteJson($url.$unknown->id)->assertOk();
+        $this->assertSame(0, $tasks());
+        $this->postJson("/api/purchasing/orders/{$order->id}/parcels", $this->input(['number' => 'CID1234567']))->assertUnprocessable()->assertJsonPath('errors.number.0', 'Dit is een code uit een e-mail, geen volgnummer. Open de link: het volgnummer staat op die pagina.');
+
+        $late = $this->parcel($order, ['link' => self::JVGL]);
+        Http::fake([DhlEcommerceClient::URL.'*' => Http::response('', 404)]);
+        $this->travel(25)->hours();
         app(ParcelTracking::class)->round();
-        $this->assertSame('vervoerder', $parcel->refresh()->error);
-        $this->postJson('/api/admin/seventeen-track/test')->assertUnprocessable()->assertJsonPath('code', 'sleutel');
-        $keys = array_column(app(OpenTasks::class)->for($this->stockUser()), 'count', 'key');
-        $this->assertSame(1, $keys['levering-controleren'] ?? null);
+        $this->assertSame('onbekend', $late->refresh()->error);
     }
 
-    public function test_news_about_a_number_that_staff_just_changed_is_dropped_and_a_failed_round_keeps_refusals(): void
+    public function test_news_about_a_number_that_staff_just_changed_is_dropped(): void
     {
-        app(SeventeenTrackSettings::class)->save('SLEUTEL-17');
         Queue::fake();
-        $order = $this->ordered();
-        $parcel = $this->parcel($order, ['number' => 'AB12345678']);
-        $refused = $this->parcel($order, ['number' => 'CD12345678']);
-        $refused->forceFill(['error' => 'geweigerd'])->save();
-        $parcel->forceFill(['registered_at' => now()])->save();
-        Http::fake([SeventeenTrackClient::BASE.'/*' => function () use ($parcel) {
+        $parcel = $this->parcel($this->ordered(), ['link' => self::JVGL]);
+        Http::fake([DhlEcommerceClient::URL.'*' => function () use ($parcel) {
             // Staff saves another number while the question is out.
-            Parcel::query()->whereKey($parcel->id)->update(['number' => 'EF12345678', 'registered_at' => null]);
+            Parcel::query()->whereKey($parcel->id)->update(['number' => 'JVGL0612345600000002']);
 
-            return Http::response(['code' => 0, 'data' => ['accepted' => [['number' => 'AB12345678', 'track_info' => ['latest_status' => ['status' => 'Delivered']]]], 'rejected' => []]]);
+            return Http::response([['events' => [], 'deliveredAt' => '2027-01-04T09:00:00+01:00']]);
         }]);
         app(ParcelTracking::class)->round();
-        $this->assertSame(['EF12345678', '', null], [$parcel->refresh()->number, $parcel->status, $parcel->registered_at]);
+        $this->assertSame(['JVGL0612345600000002', '', null], [$parcel->refresh()->number, $parcel->status, $parcel->registered_at]);
+    }
 
-        Http::swap(new HttpFactory);
-        Http::fake([SeventeenTrackClient::BASE.'/*' => Http::response(['code' => 0, 'data' => ['errors' => [['code' => -18010002, 'message' => 'Invalid key']]]], 401)]);
+    public function test_dhl_that_is_down_stops_the_round_and_is_shown(): void
+    {
+        Queue::fake();
+        $order = $this->ordered();
+        $this->parcel($order, ['link' => self::JVGL]);
+        $this->parcel($order, ['number' => 'JVGL0612345600000002']);
+        Http::fake([DhlEcommerceClient::URL.'*' => Http::response('', 503)]);
         app(ParcelTracking::class)->round();
-        $this->assertSame(['sleutel', 'geweigerd'], [$parcel->refresh()->error, $refused->refresh()->error]);
+        Http::assertSentCount(1);
+        $this->assertSame(['storing', 'storing'], Parcel::query()->pluck('error')->all());
+    }
+
+    public function test_a_number_that_always_gives_an_error_does_not_hold_up_the_others(): void
+    {
+        Queue::fake();
+        $order = $this->ordered();
+        $this->parcel($order, ['link' => self::JVGL]);
+        $healthy = $this->parcel($order, ['number' => 'JVGL0612345600000002']);
+        Http::fake([DhlEcommerceClient::URL.'?key=JVGL0612345600000001' => Http::response('', 500), DhlEcommerceClient::URL.'*' => Http::response([['events' => [], 'deliveredAt' => '2027-01-04T09:00:00+01:00']])]);
+        app(ParcelTracking::class)->round();
+        app(ParcelTracking::class)->round();
+        $this->assertSame('bezorgd', $healthy->refresh()->status);
+    }
+
+    public function test_dhl_data_also_goes_when_staff_closed_the_delivery_before_dhl_did(): void
+    {
+        Queue::fake();
+        $order = $this->ordered();
+        $byHand = $this->parcel($order, ['link' => self::DHL, 'status' => 'bezorgd']);
+        $closed = $this->parcel($received = $this->ordered(), ['number' => 'JD014600006281230705', 'carrier' => 'dhl']);
+        $netherlands = $this->parcel($received, ['link' => self::JVGL]);
+        $received->forceFill(['status' => PurchaseOrder::RECEIVED, 'closed_at' => now()])->save();
+        $this->travel(29)->days();
+        app(ParcelTracking::class)->round();
+        $this->assertNotSame('', $byHand->refresh()->number);
+        $this->travel(2)->days();
+        app(ParcelTracking::class)->round();
+        $this->assertSame(['', '', 'JVGL0612345600000001'], [$byHand->refresh()->number, $closed->refresh()->number, $netherlands->refresh()->number]);
+    }
+
+    // Every purchase order (TAK-0659).
+
+    public function test_an_order_for_our_own_stock_has_parcels_and_the_link_of_the_supplier(): void
+    {
+        $this->location('Werkplaats');
+        $id = $this->text($this->order($this->supplier, [['article_id' => $this->articleId, 'quantity' => '3']]), 'id');
+        $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
+        $order = PurchaseOrder::query()->findOrFail($id);
+        $token = $this->mailed($order);
+        app('auth')->forgetGuards();
+        $this->getJson(self::PAGE, ['X-Tracking-Token' => $token])->assertOk()->assertJsonPath('number', $order->number);
+        $this->postJson(self::PAGE, ['parcels' => [['link' => self::JVGL]]], ['X-Tracking-Token' => $token])->assertOk();
+        $this->stockUser();
+        $this->getJson("/api/purchasing/orders/{$id}")->assertOk()->assertJsonPath('parcels.0.source', 'leverancier')->assertJsonPath('tracking', ['parcels' => 1, 'status' => '', 'expected_on' => null]);
+        $this->news(Parcel::query()->sole(), 'onderweg', '2027-01-07');
+        $this->getJson('/api/purchasing/orders')->assertOk()->assertJsonPath('data.0.tracking', ['parcels' => 1, 'status' => 'onderweg', 'expected_on' => '2027-01-07']);
+        $this->news(Parcel::query()->sole(), 'bezorgd');
+        // What the carrier delivered is not received yet: only booking the receipt changes the stock.
+        $this->getJson("/api/purchasing/orders/{$id}")->assertJsonPath('status', 'besteld')->assertJsonPath('lines.0.received_quantity', '0');
+        $this->assertSame(0, DB::table('stock_movements')->where('article_id', $this->articleId)->count());
+        $this->deleteJson("/api/purchasing/orders/{$id}/supplier-link")->assertOk()->assertJsonPath('supplier_link', null);
     }
 
     // The page of the supplier (TAK-0650).
@@ -437,10 +549,10 @@ final class SupplierDeliveryTrackingTest extends TestCase
         app('auth')->forgetGuards();
         $shown = $this->getJson(self::PAGE, ['X-Tracking-Token' => $token])->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')->assertExactJson(['number' => $order->number, 'company' => 'AquaTech Service']);
         $this->assertStringContainsString('no-store', (string) $shown->headers->get('Cache-Control'));
-        $this->postJson(self::PAGE, ['links' => [self::DHL, 'https://tracking.dpd.de/parcel/05212345678901']], ['X-Tracking-Token' => $token])->assertOk()->assertExactJson(['ok' => true]);
+        $this->postJson(self::PAGE, ['parcels' => [['link' => self::DHL], ['link' => 'https://tracking.dpd.de/parcel/05212345678901', 'number' => null]]], ['X-Tracking-Token' => $token])->assertOk()->assertExactJson(['ok' => true]);
         // The same again and one more later: only the new one is added, and the answer does not tell.
-        $this->postJson(self::PAGE, ['links' => [self::DHL]], ['X-Tracking-Token' => $token])->assertOk()->assertExactJson(['ok' => true]);
-        $this->postJson(self::PAGE, ['links' => ['https://www.ups.com/track?tracknum=1Z999AA10123456784']], ['X-Tracking-Token' => $token])->assertOk();
+        $this->postJson(self::PAGE, ['parcels' => [['link' => self::DHL]]], ['X-Tracking-Token' => $token])->assertOk()->assertExactJson(['ok' => true]);
+        $this->postJson(self::PAGE, ['parcels' => [['link' => 'https://www.ups.com/track?tracknum=1Z999AA10123456784']]], ['X-Tracking-Token' => $token])->assertOk();
         $this->assertSame(['leverancier', 'leverancier', 'leverancier'], Parcel::query()->pluck('source')->all());
         Mail::assertQueued(SupplierTrackingNoticeMail::class, 2);
         Mail::assertQueued(SupplierTrackingNoticeMail::class, fn (SupplierTrackingNoticeMail $mail): bool => ! str_contains($mail->render(), 'dhl.com') && str_contains($mail->render(), $order->number));
@@ -452,7 +564,7 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $token = $this->mailed($order);
         $answers = [];
         $ask = function (string $given) use (&$answers): void {
-            $answers[] = [$this->getJson(self::PAGE, ['X-Tracking-Token' => $given])->assertNotFound()->json(), $this->postJson(self::PAGE, ['links' => ['x']], ['X-Tracking-Token' => $given])->assertNotFound()->json()];
+            $answers[] = [$this->getJson(self::PAGE, ['X-Tracking-Token' => $given])->assertNotFound()->json(), $this->postJson(self::PAGE, ['parcels' => ['x']], ['X-Tracking-Token' => $given])->assertNotFound()->json()];
             $this->travel(2)->minutes();
         };
         $ask('');
@@ -487,8 +599,26 @@ final class SupplierDeliveryTrackingTest extends TestCase
     public function test_an_unsafe_link_is_refused_and_nothing_is_stored(array $links): void
     {
         $token = $this->mailed($this->concept());
-        $this->postJson(self::PAGE, ['links' => $links], ['X-Tracking-Token' => $token])->assertUnprocessable();
+        $this->postJson(self::PAGE, ['parcels' => array_map(static fn (mixed $link): array => ['link' => $link], $links)], ['X-Tracking-Token' => $token])->assertUnprocessable();
         $this->assertSame(0, Parcel::query()->count());
+    }
+
+    public function test_a_link_without_a_number_asks_for_the_number(): void
+    {
+        $token = $this->mailed($this->concept());
+        $link = 'https://secure.dhlecommerce.nl/lnk/CID1234567890';
+        $send = fn (?string $number): TestResponse => $this->postJson(self::PAGE, ['parcels' => [['link' => self::DHL], ['link' => $link, 'number' => $number]]], ['X-Tracking-Token' => $token]);
+        $send(null)->assertUnprocessable()->assertJsonPath('errors', ['parcels.1.number' => ['We cannot find the tracking number in this link. Please enter it here.']]);
+        $send('CID1234567890')->assertUnprocessable()->assertJsonPath('errors', ['parcels.1.number' => ['This is a code from an email, not a tracking number. Open the link: the tracking number is on that page.']]);
+        $send('abc')->assertUnprocessable()->assertJsonValidationErrors('parcels.1.number');
+        $this->assertSame(0, Parcel::query()->count());
+        $send('jvgl 0612 3456 0000 0001')->assertOk();
+        $this->assertSame([self::DHL => 'JD014600006281230704', $link => 'JVGL0612345600000001'], Parcel::query()->pluck('number', 'url')->all());
+        $this->assertSame('dhl-nl', Parcel::query()->where('url', $link)->sole()->carrier);
+        // The same link with another number is another parcel, the same number again is not.
+        $send('JVGL0612345600000002')->assertOk();
+        $send('JVGL0612345600000002')->assertOk();
+        $this->assertSame(3, Parcel::query()->count());
     }
 
     public function test_sending_has_a_limit_per_visitor_and_per_order(): void
@@ -497,14 +627,14 @@ final class SupplierDeliveryTrackingTest extends TestCase
         $token = $this->mailed($order);
         for ($round = 0; $round < 2; $round++) {
             $links = array_map(static fn (int $number): string => 'https://www.ups.com/track?tracknum=1Z999AA1'.$round.'0123456'.$number, range(10, 19));
-            $this->postJson(self::PAGE, ['links' => $links], ['X-Tracking-Token' => $token])->assertOk();
+            $this->postJson(self::PAGE, ['parcels' => array_map(static fn (mixed $link): array => ['link' => $link], $links)], ['X-Tracking-Token' => $token])->assertOk();
         }
-        $this->postJson(self::PAGE, ['links' => [self::DHL]], ['X-Tracking-Token' => $token])->assertConflict()->assertJsonPath('code', 'too_many');
+        $this->postJson(self::PAGE, ['parcels' => [['link' => self::DHL]]], ['X-Tracking-Token' => $token])->assertConflict()->assertJsonPath('code', 'too_many');
         $this->assertSame(Parcel::MAX_PER_ORDER, Parcel::query()->count());
         for ($try = 0; $try < 3; $try++) {
-            $this->postJson(self::PAGE, ['links' => [self::DHL]], ['X-Tracking-Token' => 'x'])->assertNotFound();
+            $this->postJson(self::PAGE, ['parcels' => [['link' => self::DHL]]], ['X-Tracking-Token' => 'x'])->assertNotFound();
         }
-        $this->postJson(self::PAGE, ['links' => [self::DHL]], ['X-Tracking-Token' => $token])->assertTooManyRequests();
+        $this->postJson(self::PAGE, ['parcels' => [['link' => self::DHL]]], ['X-Tracking-Token' => $token])->assertTooManyRequests();
     }
 
     public function test_the_order_confirmation_does_not_promise_a_message_for_these_deliveries(): void

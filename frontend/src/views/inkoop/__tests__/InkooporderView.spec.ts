@@ -333,6 +333,31 @@ describe('InkooporderView', () => {
 
   const forCustomer = { web_order_id: '0193a1c2-7d4e-7f00-8a00-0000000f0101', origin: 'klantorder', delivery: null, parcels: [], supplier_link: null, mail_sent_at: null, mail_sent_to: '' }
 
+  it('orders to the address on the screen, also when that was not saved yet (TAK-0661)', async () => {
+    const address = { name: 'Klant', street: 'Dorpsstraat 1', postcode: '1234 AB', city: 'Nunspeet', country: 'NL' }
+    const concept = orderDetail({ status: 'concept', ...forCustomer, delivery: { kind: 'klant', address, lines: [] } })
+    const put = `PUT /api/purchasing/orders/${orderId}/delivery`
+    const place = `POST /api/purchasing/orders/${orderId}/place`
+    const routes: Record<string, [number, unknown]> = {
+      [show]: [200, concept],
+      [put]: [422, { message: 'Ongeldig', errors: { 'delivery.street': ['Vul dit in.'] } }],
+      [`PUT /api/purchasing/orders/${orderId}`]: [200, concept],
+      [place]: [200, { ...concept, status: 'besteld' }],
+    }
+    const { wrapper, table, calls } = await mountAt(orderId, routes)
+    const street = wrapper.findAll('input').find((input) => input.element.value === 'Dorpsstraat 1')
+    await street?.setValue('')
+    await button(wrapper, 'Bestellen').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Het afleveradres kon niet worden opgeslagen.')
+    expect(calls).not.toContain(place)
+    table[put] = [200, concept]
+    await street?.setValue('Achterom 2')
+    await button(wrapper, 'Bestellen').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(place)
+  })
+
   it('saves the typed lines before a concept is mailed to the supplier (TAK-0388)', async () => {
     const mail = `GET /api/purchasing/orders/${orderId}/mail`
     const update = `PUT /api/purchasing/orders/${orderId}`

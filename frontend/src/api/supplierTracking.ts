@@ -12,6 +12,12 @@ const PATH = '/api/public/tracking'
 const orderSchema = z.object({ number: z.string(), company: z.string() })
 export type TrackedOrder = z.infer<typeof orderSchema>
 
+/** A parcel to send; the number only when the link does not hold it. */
+export interface TrackedParcel {
+  link: string
+  number: string
+}
+
 /** The token from the fragment of the address; null when it is missing or does not look like one. */
 export function trackingToken(hash: string): string | null {
   const token = new URLSearchParams(hash.replace(/^#/, '')).get('t') ?? ''
@@ -22,6 +28,6 @@ export function fetchTrackedOrder(token: string, client: ApiClient = api): Promi
   return client.request(PATH, { schema: orderSchema, headers: { 'X-Tracking-Token': token } })
 }
 
-export async function sendTracking(token: string, links: string[], client: ApiClient = api): Promise<void> {
-  await client.request(PATH, { method: 'POST', body: { links }, schema: z.object({ ok: z.literal(true) }), headers: { 'X-Tracking-Token': token } })
+export async function sendTracking(token: string, parcels: TrackedParcel[], client: ApiClient = api): Promise<void> {
+  await client.request(PATH, { method: 'POST', body: { parcels }, schema: z.object({ ok: z.literal(true) }), headers: { 'X-Tracking-Token': token } })
 }

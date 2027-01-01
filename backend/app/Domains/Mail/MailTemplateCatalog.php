@@ -66,7 +66,7 @@ final class MailTemplateCatalog
         'aanhef' => ['De aanhef met de contactpersoon van de leverancier, in de taal van de mail.', 'Beste Jan Jansen,'],
         'referentie' => ['De referentie van de leverancier tussen haakjes. Leeg als er geen is.', ' (uw referentie 12345)'],
         'afleveradres' => ['De zin met het afleveradres als de leverancier rechtstreeks levert. Leeg als er geen bezorglocatie is.', "Graag afleveren op dit adres:\nVoorbeeldstraat 1\n8071 AB Nunspeet"],
-        'invullink' => ['De zin met de persoonlijke link waarmee de leverancier track & trace invult. Alleen bij een inkooporder voor een klantorder.', "Is de bestelling onderweg? Vul dan hier de track & trace-link van elk pakket in:\nvoorbeeld.nl/app/track"],
+        'invullink' => ['De zin met de persoonlijke link waarmee de leverancier track & trace invult.', "Is de bestelling onderweg? Vul dan hier de track & trace-link van elk pakket in:\nvoorbeeld.nl/app/track"],
         'afhandeling' => ['Wat er met de retour is gebeurd: ontvangen, en als er een creditnota is, het nummer daarvan.', 'We hebben de artikelen van je retour ontvangen.'],
     ];
 

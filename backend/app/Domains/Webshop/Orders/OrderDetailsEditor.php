@@ -4,6 +4,8 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Orderpick\Shipment;
+use App\Domains\Purchasing\CustomerOrders\CustomerOrderSupply;
+use App\Domains\Purchasing\CustomerOrders\DeliveryAddress;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Models\User;
@@ -24,7 +26,7 @@ final class OrderDetailsEditor
 {
     private const array NAMES = ['address' => 'Afleveradres', 'email' => 'E-mailadres', 'phone' => 'Telefoonnummer'];
 
-    public function __construct(private readonly OrderChangeTerms $terms, private readonly AuditLog $audit) {}
+    public function __construct(private readonly OrderChangeTerms $terms, private readonly AuditLog $audit, private readonly CustomerOrderSupply $supply) {}
 
     /**
      * @param  array{address: Address, email: string, phone: string|null}  $wanted
@@ -57,6 +59,9 @@ final class OrderDetailsEditor
             $moved = in_array('address', $changed, true);
             $note = $moved ? $this->shippingNote($before, $order) : null;
             $order->save();
+            if ($moved) {
+                $this->supply->followAddress($order->id, PurchasingOrderSource::address($before), PurchasingOrderSource::address($order));
+            }
 
             $now = now();
             $summary = [['op' => 'details', 'code' => '', 'name' => implode(', ', array_map(static fn (string $field): string => self::NAMES[$field], $changed)), 'qty' => 0], ...($note === null ? [] : [$note])];
@@ -134,7 +139,8 @@ final class OrderDetailsEditor
             'labels' => array_values(Shipment::query()->where('web_order_id', $order->id)->whereNotNull('label_at')->orderBy('number')->get(['number'])->map(static fn (Shipment $shipment): int => $shipment->number)->all()),
             'slip' => $order->packing_slip_printed_at !== null,
             'shipments' => array_values(SalesShipment::query()->where('web_order_id', $order->id)->whereIn('status', [SalesShipment::PLANNED, SalesShipment::UNDERWAY])->orderBy('number')->get(['number'])->map(static fn (SalesShipment $shipment): string => $shipment->number)->all()),
-            'purchase_orders' => array_values(PurchaseOrder::query()->where('web_order_id', $order->id)->where('delivery_kind', PurchaseOrder::TO_CUSTOMER)->whereIn('status', PurchaseOrder::OPEN_STATUSES)->orderBy('number')->get(['number'])->map(static fn (PurchaseOrder $purchase): string => $purchase->number)->all()),
+            'purchase_orders' => array_values(PurchaseOrder::query()->where('web_order_id', $order->id)->where('delivery_kind', PurchaseOrder::TO_CUSTOMER)->whereIn('status', PurchaseOrder::OPEN_STATUSES)->orderBy('number')->get(['number', 'delivery_to'])
+                ->reject(static fn (PurchaseOrder $purchase): bool => DeliveryAddress::same($purchase->delivery_to, PurchasingOrderSource::address($order)))->map(static fn (PurchaseOrder $purchase): string => $purchase->number)->all()),
         ];
     }
 }

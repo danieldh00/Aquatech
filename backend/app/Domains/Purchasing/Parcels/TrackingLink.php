@@ -12,7 +12,7 @@ final class TrackingLink
 
     /** Names of query fields that hold the number, the surest first; compared in lower case without - and _. */
     private const array FIELDS = [
-        'trackingid', 'trackingnumber', 'tracknumbers', 'trackingnumbers', 'tracknum', 'trknbr', 'parcelnumber', 'parcelno', 'parcelid', 'piececode', 'idc', 'awb', 'nspediz', 'brtcode', 'consignment', 'cons',
+        'tc', 'trackingid', 'trackingnumber', 'tracknumbers', 'trackingnumbers', 'tracknum', 'trknbr', 'parcelnumber', 'parcelno', 'parcelid', 'piececode', 'idc', 'awb', 'nspediz', 'brtcode', 'consignment', 'cons',
         'shipmentid', 'shipmentnumber', 'numerospedizione', 'barcode', 'match', 'nums', 'numbers', 'number', 'tracking', 'track', 'parcel', 'query', 'search', 'code', 'id', 'q',
     ];
 
@@ -39,17 +39,23 @@ final class TrackingLink
     }
 
     /**
-     * The number and the carrier of a checked link; an empty text for what cannot be read.
+     * The number and the carrier of a checked link; an empty text for what cannot be read. A number that is known already
+     * helps to find the carrier.
      *
      * @return array{number: string, carrier: string}
      */
-    public static function read(string $url): array
+    public static function read(string $url, string $known = ''): array
     {
         $parts = parse_url($url);
         $parts = is_array($parts) ? $parts : [];
-        $number = self::fromFields($parts['query'] ?? '') ?: (self::fromFields($parts['fragment'] ?? '') ?: self::fromPath(($parts['path'] ?? '').'/'.($parts['fragment'] ?? '')));
+        $carrier = Carriers::ofHost(strtolower($parts['host'] ?? ''));
+        if (str_starts_with(strtolower($parts['path'] ?? ''), '/lnk/')) {
+            // A short link from a mail of DHL: the page behind it shows the number only after the postcode.
+            return ['number' => $known, 'carrier' => self::narrow($carrier, $known)];
+        }
+        $number = $known ?: self::fromFields($parts['query'] ?? '') ?: (self::fromFields($parts['fragment'] ?? '') ?: self::fromPath(($parts['path'] ?? '').'/'.($parts['fragment'] ?? '')));
 
-        return ['number' => $number, 'carrier' => self::narrow(Carriers::ofHost(strtolower($parts['host'] ?? '')), $number)];
+        return ['number' => $number, 'carrier' => self::narrow($carrier, $number)];
     }
 
     /** A parcel number in capitals without spaces and dots, or '' when it cannot be one. */
@@ -57,7 +63,13 @@ final class TrackingLink
     {
         $number = strtoupper((string) preg_replace('/[\s.]+/', '', trim($raw)));
 
-        return preg_match('/^(?=(?:[^0-9]*[0-9]){4})[A-Z0-9-]{5,50}$/', $number) === 1 ? $number : '';
+        return ! self::mailCode($number) && preg_match('/^(?=(?:[^0-9]*[0-9]){4})[A-Z0-9-]{5,50}$/', $number) === 1 ? $number : '';
+    }
+
+    /** A code of a link in a mail of DHL (CID...): it opens a page, but no carrier knows it as a parcel. */
+    public static function mailCode(string $number): bool
+    {
+        return preg_match('/^\s*CID/i', $number) === 1;
     }
 
     private static function fromFields(string $query): string
@@ -98,15 +110,15 @@ final class TrackingLink
     /** DHL has one website for several networks; the form of the number tells which one. */
     private static function narrow(string $carrier, string $number): string
     {
+        if ($carrier === '') {
+            return Carriers::ofNumber($number);
+        }
         if ($carrier !== 'dhl') {
             return $carrier;
         }
 
-        return match (true) {
-            preg_match('/^\d{10}$/', $number) === 1 => 'dhl-express',
-            preg_match('/^(?:JVGL|3S)/', $number) === 1 => 'dhl-nl',
-            preg_match('/^(?:JJD0003|003404)/', $number) === 1 => 'dhl-de',
-            default => 'dhl',
-        };
+        $known = preg_match('/^\d{10}$/', $number) === 1 ? 'dhl-express' : (str_starts_with($number, '3S') ? 'dhl-nl' : Carriers::ofNumber($number));
+
+        return str_starts_with($known, 'dhl') ? $known : 'dhl';
     }
 }

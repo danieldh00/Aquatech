@@ -5,9 +5,9 @@ namespace App\Domains\Purchasing\Parcels;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * The key of 17TRACK; empty removes it.
+ * The key of DHL; empty removes it.
  */
-final class SeventeenTrackRequest extends FormRequest
+final class DhlKeyRequest extends FormRequest
 {
     /** @return array<string, list<string>> */
     public function rules(): array
