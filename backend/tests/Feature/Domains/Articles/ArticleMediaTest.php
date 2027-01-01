@@ -12,8 +12,10 @@ use App\Domains\Articles\SubItems\SubItemLinks;
 use App\Domains\Audit\AuditEntry;
 use App\Models\User;
 use App\Support\Pdf\PdfRebuild;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -437,6 +439,23 @@ final class ArticleMediaTest extends TestCase
 
         $this->assertNotNull($media->setPublic($document, true, claimed: true));
         $this->assertFalse((bool) ArticleDocument::query()->value('public'));
+    }
+
+    public function test_a_pdf_that_someone_switches_on_during_the_round_gets_no_line_as_kept_hidden(): void
+    {
+        // Melding: TAK-0644.
+        $article = $this->article();
+        $this->assertNull(app(ArticleMedia::class)->addDocument($article, $this->pdf(), 'oud.pdf'));
+        ArticleDocument::query()->update(['publish_pending' => true]);
+        DB::listen(static function (QueryExecuted $query): void {
+            if (str_starts_with($query->sql, 'update') && $query->bindings[1] === ArticleMedia::NOT_FINISHED) {
+                ArticleDocument::query()->update(['public' => true, 'public_problem' => '']);
+            }
+        });
+
+        $this->assertSame(0, app(PendingDocuments::class)->publish());
+        $this->assertTrue((bool) ArticleDocument::query()->value('public'));
+        $this->assertSame(0, AuditEntry::query()->where('event', 'like', 'articles.document_%')->count());
     }
 
     public function test_pdf_with_active_content_a_double_and_a_non_pdf_are_refused(): void
