@@ -5,5 +5,5 @@
 - An empty `.env` in the test jobs: without it every test had a warning in the log.
 - More parts: change the list `deel` in the workflow, nothing else.
 - First run: the slowest part 5.5 minutes, the whole backend 6 minutes; 3797 tests and 95.1% coverage, the same as in one job.
-- The backend job now also starts for the five files outside `backend/` that its tests read, such as `ops/docker/web/nginx.conf`.
+- The backend job now also starts for the files outside `backend/` that its tests use: the nginx configuration, the VPS task script, the planner kernel, the API contracts, the website pages and three files with shared constants.
 - Replaces PR 1429 (limit of 45 minutes). The owner merges this pull request.

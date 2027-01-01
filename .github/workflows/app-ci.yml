@@ -71,8 +71,8 @@ jobs:
             if [ "$waarde" = true ] && [ "$EVENT" = push ] && bash .github/scripts/al-getest.sh "$4" "$3"; then waarde=false; fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
-          # Backend tests also read these files outside backend/ (base_path('../...')), so a change to one of them runs the tests too.
-          buiten='^ops/docker/web/nginx\.conf$|^deploy/vps/servertaken\.sh$|^frontend/src/(api/parcels|views/website/builder/site-blocks|page-builder/blocks)\.ts$'
+          # Backend tests also use these files outside backend/, so a change to one of them runs the tests too.
+          buiten='^ops/docker/web/nginx\.conf$|^deploy/vps/servertaken\.sh$|^frontend/src/(planner/kern/|website/pages/|api/__tests__/contracts/|(api/parcels|views/website/builder/site-blocks|page-builder/blocks)\.ts$)'
           deel backend backend "^backend/|$buiten" backend
           deel frontend frontend '^frontend/' frontend
 
