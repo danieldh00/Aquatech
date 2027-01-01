@@ -50,6 +50,11 @@ describe('a long table with specifications', () => {
     expect(button?.textContent).toBe('Toon minder')
     expect(button?.getAttribute('aria-expanded')).toBe('true')
     expect(scroll).not.toHaveBeenCalled()
+    // The switch incl./excl. VAT puts the state of the fresh page back: an opened table stays open.
+    table?.classList.add('product-specs-short')
+    document.dispatchEvent(new Event('shop:updated'))
+    expect(table?.classList.contains('product-specs-short')).toBe(false)
+    expect(button?.textContent).toBe('Toon minder')
     button?.click()
     expect(table?.classList.contains('product-specs-short')).toBe(true)
     expect(button?.getAttribute('aria-expanded')).toBe('false')
