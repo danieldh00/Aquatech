@@ -7,3 +7,4 @@
 - Tested: `ops/switch-test.sh` of the commit before the website (3c173f4) fails with the image of develop and passes with this one. New check in
   `ops/smoke-test.sh`: the web image also starts without the volume and the names of the website.
 - Server task 047 is still needed to show the website from the Hub.
+- Release: this change also names TAK-0635, so the release gate never makes a release that has PR 1397 without this fix.
