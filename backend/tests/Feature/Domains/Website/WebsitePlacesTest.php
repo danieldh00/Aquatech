@@ -256,6 +256,7 @@ final class WebsitePlacesTest extends TestCase
         $names = array_map(static fn (int $i): string => 'Plaats '.str_repeat('a', intdiv($i, 26)).chr(97 + $i % 26), range(0, LocationCopies::MAX_PLACES - 1));
         $made = $this->send('/places', implode("\n", $names))->assertJsonCount(100, 'made')->json('made');
         $this->getJson(self::API.'/drafts')->assertOk()->assertJsonCount(100, 'rows')->assertJsonPath('total', 100);
+        $this->getJson(self::API.'/drafts?page=1000000000000000000')->assertUnprocessable();
         $this->postJson(self::API.'/drafts/publish', ['ids' => $made])->assertJsonPath('done', 100);
     }
 

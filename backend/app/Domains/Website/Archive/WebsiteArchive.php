@@ -111,6 +111,7 @@ final readonly class WebsiteArchive
             }
             /** @var Collection<int, Item> $items */
             $items = $kind['model']::onlyTrashed()->withoutGlobalScope(Page::ONLINE)->whereKey($ids)
+                ->when(in_array($name, ['afbeelding', 'projectfoto'], true), static fn ($query) => $query->with('owner:id,title'))
                 ->when($lock, static fn ($query) => $query->orderBy('id')->lockForUpdate())->get();
             foreach ($items as $item) {
                 $found["{$name}:{$item->id}"] = $item;
@@ -124,7 +125,7 @@ final readonly class WebsiteArchive
     public function name(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|Page $item): string
     {
         return match (true) {
-            $item instanceof ServicePhoto, $item instanceof ProjectPhoto => 'Foto bij '.($this->parent($item)->title ?? 'onbekend'),
+            $item instanceof ServicePhoto, $item instanceof ProjectPhoto => 'Foto bij '.($item->owner->title ?? 'onbekend'),
             $item instanceof Review => $item->name,
             $item instanceof Page => $item->title ?? $item->shownName(),
             default => $item->title,
@@ -218,9 +219,18 @@ final readonly class WebsiteArchive
         }
     }
 
-    /** Whether something else, in the archive too, still shows this image. */
+    /**
+     * Whether something else, in the archive too, still shows this image. In a text a space or a bracket can be written in more ways
+     * (%20), so of such a name only the longest part without them counts: an image that stays for nothing does no harm.
+     */
     private function isUsed(string $image): bool
     {
+        if (preg_match('~[^\w./-]~', $image) === 1) {
+            $parts = (array) preg_split('~[^\w.-]+~', Str::after($image, 'images/'));
+            usort($parts, static fn (mixed $a, mixed $b): int => strlen((string) $b) <=> strlen((string) $a));
+            $image = (string) $parts[0];
+        }
+
         return array_any(self::WITH_IMAGES, fn (string $table): bool => DB::table($table)->where('tenant_id', $this->tenancy->id())
             ->whereRaw("strpos({$table}::text, ?) > 0", [$image])->exists());
     }

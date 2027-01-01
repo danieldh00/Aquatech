@@ -27,6 +27,11 @@ final class Reviews extends ContentKind
         return ['name' => 'Naam', 'text' => 'Review'];
     }
 
+    public function listed(): array
+    {
+        return ['name', 'text'];
+    }
+
     public function row(Model $item): array
     {
         return $item instanceof Review ? ['name' => $item->name, 'text' => Str::limit(Str::squish($item->text), 120)] : [];

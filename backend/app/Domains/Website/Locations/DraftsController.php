@@ -17,7 +17,7 @@ final readonly class DraftsController
     public function __construct(private AuditLog $audit) {}
 
     /** GET /api/website/drafts */
-    public function index(Request $request): JsonResponse
+    public function index(DraftListRequest $request): JsonResponse
     {
         $pages = Page::withDrafts()->where('is_draft', true)->orderByDesc('id')->paginate(LocationCopies::MAX_PLACES, ['id', 'name', 'title', 'created_at'], 'page', max(1, $request->integer('page', 1)));
         $site = WebsiteAddress::site();

@@ -28,6 +28,11 @@ final class Services extends ContentKind
         return ['image' => 'Foto', 'title' => 'Titel', 'slug' => 'URL'];
     }
 
+    public function listed(): array
+    {
+        return ['image', 'title', 'slug'];
+    }
+
     public function row(Model $item): array
     {
         return $item instanceof Service ? ['image' => $item->image, 'title' => $item->title, 'slug' => $item->slug] : [];

@@ -28,6 +28,7 @@ export function startOf(form: ContentForm) {
 /** What the server gets: a field that is fixed stays out. */
 export function bodyOf(form: ContentForm, { values, photos }: ReturnType<typeof startOf>): Record<string, unknown> {
   return {
+    version: form.version,
     ...Object.fromEntries(form.fields.filter((field) => !field.locked).map((field) => [field.name, values[field.name] === '' ? null : values[field.name]])),
     ...(form.photo_texts === null ? {} : { photos: photos.map(({ id, image, text }) => ({ id, image, text })) }),
   }

@@ -8,6 +8,7 @@ use App\Domains\Website\Pages\PageCache;
 use App\Support\Tenancy\Tenancy;
 use finfo;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Crypt;
@@ -226,7 +227,12 @@ final class WebsiteImport
     {
         if ($rows !== []) {
             $tenant = ['tenant_id' => $this->tenancy->id()];
-            DB::table('site_'.$table)->insert(array_map(static fn (array $row): array => [...$row, ...$tenant], $rows));
+            try {
+                DB::table('site_'.$table)->insert(array_map(static fn (array $row): array => [...$row, ...$tenant], $rows));
+            } catch (QueryException $error) {
+                // Its message holds the rows themselves, so that does not go on.
+                throw new WebsiteRefused("De database weigert een rij van {$table} (fout {$error->getCode()}). Er is niets overgenomen.");
+            }
         }
     }
 

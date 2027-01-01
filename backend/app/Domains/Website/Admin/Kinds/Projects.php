@@ -28,6 +28,11 @@ final class Projects extends ContentKind
         return ['image' => 'Foto', 'title' => 'Titel', 'place' => 'Plaats', 'intro' => 'Intro'];
     }
 
+    public function listed(): array
+    {
+        return ['image', 'title', 'place', 'intro', 'slug'];
+    }
+
     public function row(Model $item): array
     {
         return $item instanceof Project ? ['image' => $item->image, 'title' => $item->title, 'place' => $item->place, 'intro' => $item->intro] : [];

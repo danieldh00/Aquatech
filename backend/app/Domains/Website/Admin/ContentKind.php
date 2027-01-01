@@ -38,6 +38,9 @@ abstract class ContentKind
     /** @return array<string, string> The columns of the list with their headings. */
     abstract public function columns(): array;
 
+    /** @return list<string> What the list reads from the table besides the id. The long texts stay out. */
+    abstract public function listed(): array;
+
     /** @return array<string, string|null> What the list shows of it, by column. `image` is a path inside /storage/. */
     abstract public function row(Model $item): array;
 

@@ -28,4 +28,14 @@ final class ServicePhoto extends Model
     {
         return $this->belongsTo(Service::class);
     }
+
+    /**
+     * What the photo belongs to, also when that is in the archive.
+     *
+     * @return BelongsTo<Service, $this>
+     */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(Service::class, 'service_id')->withTrashed();
+    }
 }

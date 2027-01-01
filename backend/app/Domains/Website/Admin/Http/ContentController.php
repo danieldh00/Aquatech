@@ -5,6 +5,7 @@ namespace App\Domains\Website\Admin\Http;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Website\Admin\ContentKind;
 use App\Domains\Website\Admin\Field;
+use App\Domains\Website\Builder\BuilderRefused;
 use App\Domains\Website\Builder\Html;
 use App\Domains\Website\Models\Project;
 use App\Domains\Website\Models\ProjectPhoto;
@@ -34,7 +35,7 @@ final readonly class ContentController
             'ready' => WebsiteImport::isDone(),
             'singular' => $content->singular(),
             'columns' => array_map(static fn (string $key, string $label): array => ['key' => $key, 'label' => $label], array_keys($content->columns()), array_values($content->columns())),
-            'rows' => array_values($query->get()->map(static fn (Model $item): array => [
+            'rows' => array_values($query->get(['id', ...$content->listed()])->map(static fn (Model $item): array => [
                 'id' => self::id($item), 'name' => $content->name($item), 'address' => $content->address($item), 'cells' => $content->row($item),
             ])->all()),
         ]);
@@ -85,7 +86,12 @@ final readonly class ContentController
     {
         $content = $request->kind();
         $isNew = ! $item->exists;
-        DB::transaction(static function () use ($request, $item): void {
+        DB::transaction(function () use ($request, $content, $item, $isNew): void {
+            $seen = $request->version();
+            // Locked, so that of two people who save at once the second one is told.
+            if (! $isNew && $seen !== null && $seen !== $this->form($content, $content->query()->lockForUpdate()->findOrFail(self::id($item)))['version']) {
+                throw new BuilderRefused('changed_elsewhere', 'Iemand anders heeft dit intussen aangepast. Laad het opnieuw en voer je wijziging nog een keer in.', 409);
+            }
             $item->forceFill($request->values())->save();
             if ($item instanceof Service || $item instanceof Project) {
                 self::savePhotos($item, $request->photos());
@@ -116,6 +122,13 @@ final readonly class ContentController
     private function form(ContentKind $content, ?Model $item): array
     {
         $fields = $content->fields();
+        $values = array_combine(
+            array_map(static fn (Field $field): string => $field->name, $fields),
+            array_map(static fn (Field $field): ?string => $item === null ? null : $content->shown($field, $item), $fields),
+        );
+        $photos = $item instanceof Service || $item instanceof Project ? array_values($item->photos()->get()->map(static fn (Model $photo): array => [
+            'id' => self::id($photo), 'image' => $photo->getAttribute('image'), 'text' => $photo instanceof ProjectPhoto && $photo->text !== null ? Html::clean($photo->text) : null,
+        ])->all()) : [];
 
         return [
             'id' => $item === null ? null : self::id($item),
@@ -125,14 +138,11 @@ final readonly class ContentController
             'site' => WebsiteAddress::site(),
             'can_delete' => $item !== null && $content->canDelete($item),
             'fields' => array_map(static fn (Field $field): array => $field->toArray($item !== null && $content->locked($field)), $fields),
-            'values' => array_combine(
-                array_map(static fn (Field $field): string => $field->name, $fields),
-                array_map(static fn (Field $field): ?string => $item === null ? null : $content->shown($field, $item), $fields),
-            ),
+            'values' => $values,
             'photo_texts' => $content->photos(),
-            'photos' => $item instanceof Service || $item instanceof Project ? array_values($item->photos()->get()->map(static fn (Model $photo): array => [
-                'id' => self::id($photo), 'image' => $photo->getAttribute('image'), 'text' => $photo instanceof ProjectPhoto && $photo->text !== null ? Html::clean($photo->text) : null,
-            ])->all()) : [],
+            'photos' => $photos,
+            // Goes back with a save, see save().
+            'version' => $item === null ? null : hash('sha256', json_encode([$values, $photos], JSON_THROW_ON_ERROR)),
             'builder' => null,
             ...($item === null ? [] : $content->extra($item)),
         ];

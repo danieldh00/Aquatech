@@ -26,7 +26,9 @@ describe('CSS variables', () => {
     const names = (from: typeof sources): string[] => from.flatMap(({ text }) => [...text.matchAll(/['"\s;{](--[\w-]+)['"]?\s*[:,]/g)].map((match) => match[1] ?? ''))
     const inApp = new Set(names(sources.filter(({ path }) => !inPlanner(path) && !path.startsWith('website-assets'))))
     const everywhere = new Set(names(sources))
-    const missing = sources.filter(({ path }) => !path.startsWith('website-assets')).flatMap(({ path, text }) => [...text.matchAll(/var\((--[\w-]+)\s*\)/g)].filter((match) => !(inPlanner(path) || inWebsite(path) ? everywhere : inApp).has(match[1] ?? '')).map((match) => `${path}: ${match[1] ?? ''}`))
+    // The website does not load the styles of the app.
+    const inSite = new Set(names(sources.filter(({ path }) => inWebsite(path) || path.startsWith('website-assets'))))
+    const missing = sources.filter(({ path }) => !path.startsWith('website-assets')).flatMap(({ path, text }) => [...text.matchAll(/var\((--[\w-]+)\s*\)/g)].filter((match) => !(inPlanner(path) ? everywhere : inWebsite(path) ? inSite : inApp).has(match[1] ?? '')).map((match) => `${path}: ${match[1] ?? ''}`))
     expect(missing).toEqual([])
   })
 })

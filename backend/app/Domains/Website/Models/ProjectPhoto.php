@@ -29,4 +29,14 @@ final class ProjectPhoto extends Model
     {
         return $this->belongsTo(Project::class);
     }
+
+    /**
+     * What the photo belongs to, also when that is in the archive.
+     *
+     * @return BelongsTo<Project, $this>
+     */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id')->withTrashed();
+    }
 }

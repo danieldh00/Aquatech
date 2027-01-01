@@ -7,7 +7,7 @@ import { isLink } from '../site-text'
 
 const field = (name: string, section = '', locked = false): ContentForm['fields'][number] => ({ name, label: name, type: 'text', section, hint: null, required: false, locked })
 const form: ContentForm = {
-  id: 'p1', name: 'Over ons', singular: 'Pagina', address: '/over-ons', site: null, can_delete: false, builder: null,
+  id: 'p1', name: 'Over ons', singular: 'Pagina', address: '/over-ons', site: null, can_delete: false, version: 'v1', builder: null,
   fields: [field('name', '', true), field('title'), field('text', 'Teksten'), field('title_2')],
   values: { name: 'about', title: 'Over ons', text: null, title_2: '' },
   photo_texts: true,
@@ -24,7 +24,7 @@ describe('form of the website (TAK-0635)', () => {
   })
 
   it('sends back what it got, without the field that is fixed', () => {
-    expect(bodyOf(form, startOf(form))).toEqual({ title: 'Over ons', text: null, title_2: null, photos: [{ id: 'f1', image: 'images/a.jpg', text: '<p>Foto</p>' }] })
+    expect(bodyOf(form, startOf(form))).toEqual({ version: 'v1', title: 'Over ons', text: null, title_2: null, photos: [{ id: 'f1', image: 'images/a.jpg', text: '<p>Foto</p>' }] })
     expect(bodyOf({ ...form, photo_texts: null }, startOf(form))).not.toHaveProperty('photos')
   })
 

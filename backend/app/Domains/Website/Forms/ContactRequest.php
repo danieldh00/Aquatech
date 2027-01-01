@@ -8,7 +8,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 
 /** The fields of the contact and the quote form of the website. Its pages have no session, so a wrong field is answered here. */
@@ -82,10 +82,12 @@ final class ContactRequest extends FormRequest
     }
 
     /** @param  array<string, list<string>>  $errors */
-    public function refuse(array $errors, int $status): JsonResponse|RedirectResponse
+    public function refuse(array $errors, int $status): JsonResponse|Response
     {
-        // Without JavaScript the browser has checked the required fields; there is no session to keep the rest in.
-        return $this->expectsJson() ? response()->json(['errors' => $errors], $status) : redirect('/contact');
+        // Without JavaScript the visitor must hear that the form did not arrive. With the back button the form is still filled in.
+        return $this->expectsJson()
+            ? response()->json(['errors' => $errors], $status)
+            : response('Uw bericht is niet verstuurd. '.implode(' ', array_merge(...array_values($errors))), $status, ['Content-Type' => 'text/plain; charset=UTF-8']);
     }
 
     protected function failedValidation(Validator $validator): never

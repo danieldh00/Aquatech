@@ -397,7 +397,7 @@ async function mockWebsite(page: Page): Promise<void> {
       return route.fulfill({
         json: single
           ? {
-              ...project, singular: 'Project', site: null, can_delete: true, builder: null, photo_texts: true,
+              ...project, singular: 'Project', site: null, can_delete: true, builder: null, version: 'v1', photo_texts: true,
               fields: [field('title', 'Titel', 'text'), field('text', 'Tekst 1', 'html', 'Teksten'), field('image', 'Foto', 'image', 'Foto\'s'), field('description', 'Meta omschrijving', 'area', 'Zoekmachines')],
               values: { title: project.name, text: '<h2>Bron boren</h2><p>We zijn begonnen met het boren van een bron.</p>', image: null, description: 'Een project.' },
               photos: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0202', image: 'images/proef.jpg', text: '<p>De pomp</p>' }],

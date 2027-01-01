@@ -69,6 +69,8 @@ final class WebsiteImportTest extends TestCase
         $this->assertRefused('beschadigd', ['geen json']);
         $this->assertRefused('andere versie', ['{"format":2,"site":"aquatechservice"}']);
         $this->assertRefused('niet compleet', []);
+        // The message of the database holds the whole row, so only its number is told.
+        $this->assertRefused('weigert een rij van services (fout 22001)', preg_replace('/"title":"[^"]*"/', '"title":"'.str_repeat('x', 256).'"', $lines));
         $this->assertSame($before, $this->texts());
     }
 
