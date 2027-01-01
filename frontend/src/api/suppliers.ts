@@ -52,6 +52,8 @@ export const supplierSchema = z.object({
   country: z.nullable(z.string()),
   /** Language of the purchase order: nl, en or de; null = automatic by country (Melding: TAK-0022). */
   language: z.optional(z.nullable(z.string())),
+  /** Where this supplier delivers by default (Melding: TAK-0651); null = the general default. */
+  delivery_location_id: z.optional(z.nullable(z.guid())),
   customer_no: z.nullable(z.string()),
   vat_no: z.nullable(z.string()),
   chamber_no: z.nullable(z.string()),
@@ -124,6 +126,7 @@ export interface SupplierInput {
   city: string | null
   country: string | null
   language?: string | null
+  delivery_location_id?: string | null
   customer_no: string | null
   vat_no: string | null
   chamber_no: string | null

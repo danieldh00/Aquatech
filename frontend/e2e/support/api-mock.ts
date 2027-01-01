@@ -1741,6 +1741,18 @@ async function mockWorkOrders(page: Page): Promise<void> {
       },
     }),
   )
+  await page.route((url) => url.pathname.endsWith('/api/public/tracking'), (route) => route.fulfill({ json: { number: 'IO2027-0001', company: 'AquaTech Service' } }))
+  await page.route((url) => url.pathname.endsWith('/api/admin/seventeen-track'), (route) => route.fulfill({ json: { key_set: false } }))
+  await page.route((url) => url.pathname.endsWith('/delivery-locations'), (route) =>
+    route.fulfill({
+      json: {
+        locations: [
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000f0201', name: 'Werkplaats', street: 'Loodsstraat 1', postcode: '8071 AB', city: 'Nunspeet', country: 'NL', contact_name: 'Kees', contact_phone: '0341-000000', extra_work_days: 0, is_default: true },
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000f0202', name: 'Opslag', street: 'Industrieweg 12', postcode: '8071 CD', city: 'Nunspeet', country: 'NL', contact_name: '', contact_phone: '', extra_work_days: 1, is_default: false },
+        ],
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/public/appointment'), (route) =>
     route.fulfill({
       json: {

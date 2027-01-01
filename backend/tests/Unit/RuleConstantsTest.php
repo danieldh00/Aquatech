@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Domains\Backups\RecordRestore;
+use App\Domains\Purchasing\Parcels\Carriers;
 use App\Domains\Settings\SettingsRegistry;
 use App\Domains\Team\Rights;
 use App\Domains\Webshop\Accounts\ShopSessions;
@@ -22,6 +23,15 @@ final class RuleConstantsTest extends TestCase
     public function test_the_mail_account_settings_are_only_for_a_beheerder(): void
     {
         $this->assertEqualsCanonicalizing(['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil', 'inquiryMailSecret', 'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil', 'microsoftLoginTrustMfa'], SettingsRegistry::ADMIN_ONLY);
+    }
+
+    /** The app chooses from its own copy of the carriers of Track & trace (Melding: TAK-0649). */
+    public function test_the_app_knows_the_same_carriers(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 3).'/frontend/src/api/parcels.ts');
+        $this->assertSame(1, preg_match('/CARRIERS[^{]*\{(.*?)\n\}/s', $source, $list));
+        preg_match_all("/'([a-z-]+)': '([^']+)'/", $list[1] ?? '', $found);
+        $this->assertSame(array_map(static fn (array $carrier): string => $carrier['name'], Carriers::ALL), array_combine($found[1], $found[2]));
     }
 
     public function test_purchase_prices_and_margins_are_only_for_a_beheerder(): void

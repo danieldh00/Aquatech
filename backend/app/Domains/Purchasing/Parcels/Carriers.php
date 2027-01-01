@@ -62,12 +62,4 @@ final class Carriers
     {
         return self::ALL[$key]['code'] ?? null;
     }
-
-    /**
-     * @return list<array{key: string, name: string}>
-     */
-    public static function choices(): array
-    {
-        return array_map(static fn (string $key): array => ['key' => $key, 'name' => self::ALL[$key]['name']], array_keys(self::ALL));
-    }
 }

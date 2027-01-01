@@ -331,7 +331,7 @@ describe('InkooporderView', () => {
     expect(wrapper.text()).toContain('Deze order heeft geen regels.')
   })
 
-  const forCustomer = { web_order_id: '0193a1c2-7d4e-7f00-8a00-0000000f0101', origin: 'klantorder', delivery: null, tracking_code: '', tracking_mailed_at: null, mail_sent_at: null, mail_sent_to: '' }
+  const forCustomer = { web_order_id: '0193a1c2-7d4e-7f00-8a00-0000000f0101', origin: 'klantorder', delivery: null, parcels: [], supplier_link: null, mail_sent_at: null, mail_sent_to: '' }
 
   it('saves the typed lines before a concept is mailed to the supplier (TAK-0388)', async () => {
     const mail = `GET /api/purchasing/orders/${orderId}/mail`
@@ -354,15 +354,15 @@ describe('InkooporderView', () => {
     expect(calls.indexOf(mail)).toBeGreaterThan(calls.lastIndexOf(update))
   })
 
-  it('keeps typed receive quantities when the tracking code is saved (TAK-0388)', async () => {
+  it('keeps typed receive quantities when the link of the supplier is made (TAK-0388)', async () => {
     const { wrapper } = await mountAt(orderId, {
       [show]: [200, orderDetail(forCustomer)],
-      [`POST /api/purchasing/orders/${orderId}/tracking`]: [200, { ...orderDetail({ ...forCustomer, tracking_code: '3SABC' }), tracking_mailed: false }],
+      [`POST /api/purchasing/orders/${orderId}/supplier-link`]: [200, orderDetail({ ...forCustomer, supplier_link: { url: 'https://hub.test/app/track#t=abc', expires_at: '2027-04-01T00:00:00Z' } })],
     })
     await wrapper.get('input[aria-label="Nu ontvangen UD.KBI.20.12"]').setValue('4')
-    await button(wrapper, 'Volgcode opslaan').trigger('click')
+    await button(wrapper, 'Link maken').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('De volgcode is opgeslagen.')
+    expect(wrapper.text()).toContain('De nieuwe link staat klaar.')
     expect((wrapper.get('input[aria-label="Nu ontvangen UD.KBI.20.12"]').element as HTMLInputElement).value).toBe('4')
   })
 

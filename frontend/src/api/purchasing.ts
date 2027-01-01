@@ -89,7 +89,7 @@ export type OrderDocument = z.infer<typeof orderDocumentSchema>
 
 export const DELIVERY_KINDS = ['klant', 'magazijn', 'anders'] as const
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number]
-export const DELIVERY_LABELS: Record<DeliveryKind, string> = { klant: 'Klant', magazijn: 'Eigen magazijn', anders: 'Ander adres' }
+export const DELIVERY_LABELS: Record<DeliveryKind, string> = { klant: 'Klant', magazijn: 'Eigen locatie', anders: 'Ander adres' }
 
 const deliveryAddressSchema = z.object({
   name: z.string(),
@@ -100,15 +100,37 @@ const deliveryAddressSchema = z.object({
 })
 export type DeliveryAddress = z.infer<typeof deliveryAddressSchema>
 
+/** A parcel of the supplier (Melding: TAK-0649); `manual_*` is set by hand and wins. */
+const parcelSchema = z.object({
+  id: z.guid(),
+  source: z.string(),
+  url: z.string(),
+  number: z.string(),
+  carrier: z.string(),
+  carrier_name: z.string(),
+  followed: z.boolean(),
+  status: z.string(),
+  detail: z.string(),
+  status_at: z.nullable(z.string()),
+  expected_on: z.nullable(z.string()),
+  manual_status: z.nullable(z.string()),
+  manual_expected_on: z.nullable(z.string()),
+  checked_at: z.nullable(z.string()),
+  error: z.string(),
+  created_at: z.nullable(z.string()),
+})
+export type Parcel = z.infer<typeof parcelSchema>
+
 export const orderSchema = z.extend(orderSummarySchema, {
   notes: z.nullable(z.string()),
   document: z.nullable(orderDocumentSchema),
   lines: z.array(orderLineSchema),
   /** The customer order this order was prepared for (Melding: TAK-0022), with where the supplier delivers. */
   web_order_id: z.optional(z.nullable(z.guid())),
-  delivery: z.optional(z.nullable(z.object({ kind: z.enum(DELIVERY_KINDS), address: z.nullable(deliveryAddressSchema), lines: z.array(z.string()) }))),
-  tracking_code: z.optional(z.string()),
-  tracking_mailed_at: z.optional(z.nullable(z.string())),
+  delivery: z.optional(z.nullable(z.object({ kind: z.enum(DELIVERY_KINDS), location_id: z.optional(z.nullable(z.guid())), address: z.nullable(deliveryAddressSchema), lines: z.array(z.string()) }))),
+  parcels: z.optional(z.array(parcelSchema)),
+  /** The link where the supplier enters track & trace (Melding: TAK-0650); null without one that works. */
+  supplier_link: z.optional(z.nullable(z.object({ url: z.string(), expires_at: z.string() }))),
   /** The last mail of the order to the supplier. */
   mail_sent_at: z.optional(z.nullable(z.string())),
   mail_sent_to: z.optional(z.string()),
