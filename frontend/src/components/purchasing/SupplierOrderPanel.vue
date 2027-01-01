@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import {
   downloadOrderExcel,
@@ -103,12 +104,13 @@ watch(() => props.order, fill, { immediate: true })
 const customer = computed(() => props.order.customer_delivery ?? null)
 const differs = computed(() => customer.value !== null && ADDRESS_FIELDS.some((field) => delivery.value[field].trim() !== customer.value?.address[field]))
 
-/** Another choice: the customer's address is filled in at once, and comes back as it was saved when that was the choice. */
-function choose(choice: string): void {
+/** Another choice. The address of the customer is filled in and saved at once; what was saved for that choice comes back. */
+async function choose(choice: string): Promise<void> {
   delivery.value.choice = choice
   if (choice !== 'klant') return
   const saved = props.order.delivery
   Object.assign(delivery.value, (saved?.kind === 'klant' ? saved.address : null) ?? customer.value?.address)
+  if (saved?.kind !== 'klant' && customer.value?.missing.length === 0) await saveDelivery()
 }
 
 /** What is typed is saved first: the PDF, the Excel sheet and the mail hold it. */
@@ -240,7 +242,9 @@ async function send(): Promise<void> {
             v-if="customer.missing.length > 0"
             tone="warning"
           >
-            Op klantorder {{ customer.number }} is dit niet ingevuld: {{ customer.missing.map((field) => ADDRESS_LABELS[field] ?? field).join(', ') }}. Vul het hier aan, of pas het adres aan op de klantorder.
+            Op klantorder {{ customer.number }} is dit niet ingevuld: {{ customer.missing.map((field) => ADDRESS_LABELS[field] ?? field).join(', ') }}. Vul het hier aan, of <RouterLink :to="{ name: 'order', params: { id: order.web_order_id } }">
+              pas het adres aan op de klantorder
+            </RouterLink>.
           </UiAlert>
           <div
             v-else-if="differs"

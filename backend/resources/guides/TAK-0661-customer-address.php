@@ -9,7 +9,7 @@ return new Guide(
     screens: ['/inkooporders'],
     steps: [
         'Open een inkooporder in concept die bij een klantorder hoort.',
-        'Kies bij "Afleveradres" eerst een eigen locatie en klik op "Afleveradres opslaan". Kies daarna "Adres van de klant": naam, straat, postcode en plaats zijn ingevuld.',
+        'Kies bij "Afleveradres" eerst een eigen locatie en klik op "Afleveradres opslaan". Kies daarna "Adres van de klant": naam, straat, postcode en plaats worden ingevuld en meteen opgeslagen.',
         'Maak de postcode leeg en klik op "Goedkeuren en versturen": je krijgt bij het veld te zien wat ontbreekt.',
         'Verander het adres op de klantorder. Het concept neemt het nieuwe adres over, tenzij je zelf een ander adres had ingevuld.',
     ],
