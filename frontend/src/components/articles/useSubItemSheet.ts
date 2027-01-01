@@ -26,10 +26,13 @@ export interface AddedRow {
   confirmed: boolean
 }
 
-/** Whether every number in the type name of the PDF stands at this sub-article too: "S4 4/9" can be "Bronpomp 4/9 M", not "Bronpomp 3/9 M". */
+/** The parts of a text that tell one type from another: "4/9" as a whole, and every number. */
+const typeParts = (text: string): string[] => [...text.match(/\d+(?:\s*\/\s*\d+)+/g) ?? [], ...text.match(/\d+/g) ?? []].map((part) => part.replace(/\s/g, ''))
+
+/** Whether the type name of the PDF can be this sub-article: "S4 4/9" can be "Bronpomp 4/9 M", not "Bronpomp S4 1/9 M". */
 function fits(name: string, row: SubRow): boolean {
-  const ours: string[] = [row.code, row.name, ...Object.values(row.sub_values)].join(' ').match(/\d+/g) ?? []
-  return (name.match(/\d+/g) ?? []).every((part) => ours.includes(part))
+  const ours = typeParts([row.code, row.name, ...Object.values(row.sub_values)].join(' '))
+  return typeParts(name).every((part) => ours.includes(part))
 }
 
 /** The first column of a pasted block; an empty cell stays in, because the numbers keep their place in the list. */

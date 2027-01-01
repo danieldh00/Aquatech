@@ -568,7 +568,7 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
           </button>
         </p>
         <p
-          v-if="variants?.read_at !== undefined && variants.numbers.length > 0"
+          v-if="variants?.read_at !== undefined && variants.numbers.some((item) => item.article !== null)"
           class="spec-read__variants"
         >
           De PDF noemt ook fabrikantcodes. <button

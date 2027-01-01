@@ -213,6 +213,9 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     // The AI put it at 4/9, but the PDF names another type.
     await wrapper.setProps({ variants: read([{ number: '60141236', name: '4/20', article: ids.article }], 5) })
     expect(numbers(wrapper)).toEqual(['', '555'])
+    // "S4" in our name does not make 9/4 or 1/9 a 4/9.
+    await wrapper.setProps({ variants: read([{ number: '60141236', name: '9/4', article: ids.article }], 6) })
+    expect(numbers(wrapper)).toEqual(['', '555'])
     await wrapper.setProps({ variants: read([], 4) })
     expect(wrapper.text()).toContain('Geen fabrikantcodes in deze PDF gevonden.')
   })
