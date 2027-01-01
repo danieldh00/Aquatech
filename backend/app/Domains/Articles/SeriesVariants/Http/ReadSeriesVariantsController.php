@@ -13,7 +13,8 @@ use Illuminate\Http\Request;
 
 /**
  * POST /api/articles/{article}/documents/variants: which variants of the series stand in the PDFs of a main product but not
- * under it, and which are not stocked. Stores nothing.
+ * under it, and which are not stocked. Only the answer of the AI
+ * is kept, for ShowSeriesVariantsController.
  */
 final class ReadSeriesVariantsController
 {

@@ -51,6 +51,7 @@ final class StartDataTables
         'article_spec_values' => [],
         'article_pump_curves' => [],
         'series_variants' => [],
+        'series_readings' => [],
         'article_suppliers' => [],
         'article_supplier_packs' => [],
         'freight_rules' => [],

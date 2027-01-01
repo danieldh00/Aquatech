@@ -94,6 +94,7 @@ use App\Domains\Articles\PumpCurves\Http\UpdatePumpCurvesController;
 use App\Domains\Articles\SeriesVariants\Http\AddSeriesVariantController;
 use App\Domains\Articles\SeriesVariants\Http\DeleteUnstockedVariantController;
 use App\Domains\Articles\SeriesVariants\Http\ReadSeriesVariantsController;
+use App\Domains\Articles\SeriesVariants\Http\ShowSeriesVariantsController;
 use App\Domains\Articles\SeriesVariants\Http\StoreUnstockedVariantController;
 use App\Domains\Articles\Specifications\Http\DeleteSpecAttributeController;
 use App\Domains\Articles\Specifications\Http\ExportSpecsController;
@@ -162,6 +163,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::get('/categories/{category}/specs', ShowCategorySpecsController::class)->whereUuid('category')->name('articles.categories.specs.show');
     Route::get('/{article}/specs', ShowArticleSpecsController::class)->whereUuid('article')->name('articles.specs.show');
     Route::put('/{article}/specs', UpdateArticleSpecsController::class)->whereUuid('article')->name('articles.specs.update');
+    Route::get('/{article}/documents/variants', ShowSeriesVariantsController::class)->whereUuid('article')->name('articles.documents.variants.show');
     Route::post('/{article}/series-variants', AddSeriesVariantController::class)->whereUuid('article')->name('articles.series-variants.store');
     Route::post('/{article}/unstocked-variants', StoreUnstockedVariantController::class)->whereUuid('article')->name('articles.unstocked-variants.store');
     Route::delete('/{article}/unstocked-variants/{variant}', DeleteUnstockedVariantController::class)->whereUuid(['article', 'variant'])->name('articles.unstocked-variants.destroy');

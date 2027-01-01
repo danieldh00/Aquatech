@@ -59,6 +59,8 @@ export function recordFetch(status: number, body: unknown) {
   document.cookie = 'XSRF-TOKEN=test'
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const path = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+    // The Subartikelen list asks this as it opens (TAK-0639); these tests are about the other requests.
+    if (init?.method !== 'POST' && path.endsWith('/documents/variants')) return Promise.resolve(Response.json({ variants: null }))
     const raw = init?.body
     requests.push({ method: init?.method ?? 'GET', path, body: typeof raw === 'string' ? JSON.parse(raw) : undefined })
     return Promise.resolve(new Response(JSON.stringify(body), { status }))

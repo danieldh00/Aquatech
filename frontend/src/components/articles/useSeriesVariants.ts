@@ -1,8 +1,8 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 
 import type { Article } from '@/api/articles'
 import { ApiError } from '@/api/errors'
-import { addSeriesVariant, readMissingVariants, stockVariant, unstockVariant, type MissingVariant, type SeriesVariants, type SpecGridRow, type UnstockedVariant } from '@/api/specifications'
+import { addSeriesVariant, fetchLastVariants, readMissingVariants, stockVariant, unstockVariant, type MissingVariant, type SeriesVariants, type SpecGridRow, type UnstockedVariant } from '@/api/specifications'
 import { useSubmit } from '@/composables/useSubmit'
 
 type SubRow = Article['sub_items'][number]
@@ -21,7 +21,7 @@ function isNamed(name: string, type: string): boolean {
 /**
  * What the PDFs of a main product say about its variants, for the Subartikelen list: the variants that are missing (Melding:
  * TAK-0639) and the manufacturer numbers (Melding: TAK-0643). "Toevoegen" makes the variant, "Niet voeren" keeps it from being
- * reported again and "Toch voeren" takes that back. `variants` is null until something read the PDFs.
+ * reported again and "Toch voeren" takes that back. What was found last is kept by the server; `variants` is null until something read the PDFs.
  */
 export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVariants | null>, hooks: {
   /** Whether an article with this number is there already and now waits in the list to be linked, so none has to be made. */
@@ -87,12 +87,25 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     })
   }
 
+  let loading: Promise<void> = Promise.resolve()
+
+  /** What was found before is there at once. When that fails the list stays away, as before a reading. */
+  async function loadLast(): Promise<void> {
+    const group = groupId()
+    try {
+      const last = await fetchLastVariants(group)
+      if (group === groupId()) variants.value ??= last
+    } catch (caught) {
+      if (!(caught instanceof ApiError)) throw caught
+    }
+  }
+
   let running: Promise<void> | null = null
 
-  /** Reads the PDFs once, to compare pasted numbers with them; every reading is an AI request. */
+  /** Reads the PDFs once, to compare pasted numbers with them; every reading is an AI request, so not when the last one still counts. */
   function compare(): Promise<void> {
-    if (variants.value !== null || compareError.value !== null) return running ?? Promise.resolve()
-    running ??= read()
+    if (variants.value?.all_read === true || compareError.value !== null) return running ?? Promise.resolve()
+    running ??= loading.then(() => (variants.value?.all_read === true ? undefined : read()))
     return running
   }
 
@@ -102,7 +115,7 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     try {
       const found = await readMissingVariants(group)
       // Another main product is on the screen by now, or "Specificaties" read the files meanwhile.
-      if (group === groupId()) variants.value ??= found
+      if (group === groupId() && variants.value?.all_read !== true) variants.value = found
     } catch (caught) {
       if (group === groupId()) compareError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
     } finally {
@@ -126,12 +139,13 @@ export function useSeriesVariants(groupId: () => string, variants: Ref<SeriesVar
     return own === undefined ? '' : `Volgens PDF heeft ${own.name} nummer ${own.number}.`
   }
 
-  function reset(): void {
+  watch(groupId, () => {
     notice.value = ''
     compareError.value = null
     running = null
     reported.clear()
-  }
+    loading = loadLast()
+  }, { immediate: true })
 
-  return { missing, unstocked, error, busy: acting.busy, busyWith, notice, comparing, compareError, add, skip, restore, compare, remark, reset }
+  return { missing, unstocked, error, busy: acting.busy, busyWith, notice, comparing, compareError, add, skip, restore, compare, remark }
 }
