@@ -121,6 +121,7 @@ return [
     'sheet_supplier_number' => 'Let op: :article heeft dit als artikelnummer leverancier.',
     'sheet_exists_linked' => 'Bestaat al: :article wordt gekoppeld, niet nieuw.',
     'sheet_linked' => ':article wordt gekoppeld en krijgt dit nummer.',
+    'sheet_linked_keeps' => 'Bestaat al: :article wordt gekoppeld en houdt fabrikantnummer :number.',
     'sheet_linked_twice' => ':code wordt al gekoppeld in een andere rij.',
     'sheet_link_gone' => 'Het gekozen artikel bestaat niet meer.',
     'sheet_link_value' => 'Bestaat al: :article wordt gekoppeld. Vul de optiewaarde in.',

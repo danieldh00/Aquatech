@@ -7,7 +7,9 @@ use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\SubItems\ManufacturerNumber;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -121,6 +123,10 @@ final class SubItemRowsTest extends TestCase
         $this->putJson("/api/articles/{$this->group->id}/sub-items", ['rows' => [self::newRow('5003', 'X1', 'x')]])->assertOk();
         $this->assertSame($before, Article::query()->count());
         $this->assertSame('5003', $supplier->refresh()->manufacturer_code);
+
+        $own = $this->article('EIGEN', null, ['manufacturer_code' => '9001']);
+        (new ArticleSupplier)->forceFill(['article_id' => $own->id, 'supplier_id' => $link->supplier_id, 'supplier_sku' => '9002', 'order_qty' => 1])->save();
+        $this->assertStringContainsString('houdt fabrikantnummer 9001', $this->checked(self::newRow('9002', '', 'z'))['message']);
     }
 
     public function test_an_article_without_a_number_that_looks_the_same_is_a_question(): void
@@ -181,6 +187,12 @@ final class SubItemRowsTest extends TestCase
         $row = ['rows' => [['id' => $sub->id, 'number' => '1']]];
         $this->putJson("/api/articles/{$loose->id}/sub-items", $row)->assertUnprocessable();
         $this->putJson('/api/articles/'.Str::uuid()->toString().'/sub-items', $row)->assertNotFound();
+        $this->postJson("/api/articles/{$loose->id}/sub-items/check", $row)->assertUnprocessable();
+        $this->postJson($url.'/check', ['rows' => []])->assertUnprocessable();
+        $elsewhere = $this->article('ELDERS', null, ['is_group' => true]);
+        DB::table('articles')->where('id', $elsewhere->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->putJson("/api/articles/{$elsewhere->id}/sub-items", $row)->assertNotFound();
+        $this->postJson("/api/articles/{$elsewhere->id}/sub-items/check", $row)->assertNotFound();
         $this->putJson($url, ['rows' => []])->assertUnprocessable();
         $this->putJson($url, ['rows' => [['id' => $loose->id, 'number' => '1']]])->assertUnprocessable();
         $this->putJson($url, ['rows' => [['id' => $sub->id, 'number' => str_repeat('1', 61)]]])->assertUnprocessable()->assertJsonValidationErrors('rows.0');

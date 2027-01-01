@@ -162,6 +162,7 @@ final class SubItemSheet
                 return new SubItemJudgement(SubItemJudgement::REFUSE, $built['error'] ?? ArticleText::get('code_invalid'));
             }
             $code = $built['code'];
+            $taken = $built['taken'] ?? false;
         } else {
             $code = $row->code;
             if ($code === '' || $row->value === '') {
@@ -171,7 +172,7 @@ final class SubItemSheet
         if (preg_match(ArticleCode::FREE_CODE_PATTERN, $code) !== 1) {
             return self::refuse('code_invalid');
         }
-        if (CodeRegistry::taken($code)) {
+        if ($taken ?? CodeRegistry::taken($code)) {
             return self::refuse('code_taken', ['code' => $code]);
         }
         if (mb_strlen($this->nameOf($row)) > ArticleFields::NAME_MAX) {
@@ -191,8 +192,12 @@ final class SubItemSheet
         if ($row->value === '') {
             return new SubItemJudgement(SubItemJudgement::INCOMPLETE, ArticleText::get('sheet_link_value', ['article' => self::label($article)]), $article);
         }
+        // Found by the number of a supplier or chosen by the user: its own manufacturer number stays.
+        if ($article->manufacturer_code !== '' && ManufacturerNumber::key($article->manufacturer_code) !== ManufacturerNumber::key($row->number)) {
+            $message = 'sheet_linked_keeps';
+        }
 
-        return $this->valueProblem($row) ?? new SubItemJudgement(SubItemJudgement::LINK, ArticleText::get($message, ['article' => self::label($article)]), $article, linkable: true);
+        return $this->valueProblem($row) ?? new SubItemJudgement(SubItemJudgement::LINK, ArticleText::get($message, ['article' => self::label($article), 'number' => $article->manufacturer_code]), $article, linkable: true);
     }
 
     private function linkProblem(Article $article): ?string

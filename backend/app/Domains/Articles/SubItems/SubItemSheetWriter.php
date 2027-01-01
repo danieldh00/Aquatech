@@ -59,7 +59,11 @@ final readonly class SubItemSheetWriter
                 continue;
             }
             if ($judgement->action === SubItemJudgement::LINK && $judgement->article !== null) {
-                $sub = Article::query()->lockForUpdate()->findOrFail($judgement->article->id);
+                $sub = Article::query()->lockForUpdate()->find($judgement->article->id);
+                // Judged before this lock: someone may have put it under another main product in between.
+                if ($sub === null || $sub->group_id !== null || $sub->is_group || $sub->archived_at !== null) {
+                    throw ValidationException::withMessages(['rows' => ArticleText::get('sheet_changed')]);
+                }
                 // Read again: a new sub-article in an earlier row added its value to the main product.
                 $this->links->attach($group->refresh(), [$sub], $attribute, [$sub->id => $row->value]);
                 $done['linked']++;
