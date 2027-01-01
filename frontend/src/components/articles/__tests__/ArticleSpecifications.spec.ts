@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { cellText, horsepowerFromKw, isHorsepower } from '@/api/specifications'
@@ -24,8 +24,8 @@ function attribute(id: string, name: string, unit: string, extra: Record<string,
 const grid = (subValues: Record<string, string[]> = {}, groupValues: Record<string, string[]> = { [voltId]: ['230'] }) => ({
   category_id: categoryId,
   attributes: [attribute(kwId, 'Vermogen', 'kW'), attribute(pkId, 'Vermogen', 'pk'), attribute(voltId, 'Spanning', 'V', { required: true })],
-  group: { id: groupId, code: 'EB.DW', name: 'Ebara DW', label: '', values: groupValues },
-  rows: [{ id: subId, code: 'EB.DW.1', name: 'Ebara DW 0,37', label: '0,37 kW', values: subValues }],
+  group: { id: groupId, code: 'EB.DW', name: 'Ebara DW', label: '', new: false, values: groupValues },
+  rows: [{ id: subId, code: 'EB.DW.1', name: 'Ebara DW 0,37', label: '0,37 kW', new: false, values: subValues }],
 })
 
 describe('specification helpers', () => {
@@ -89,16 +89,17 @@ describe('ArticleSpecifications', () => {
   /** One proposal as the server sends it. */
   function proposal(attributeId: string, extra: Record<string, unknown> = {}) {
     return {
-      article: subId, attribute: attributeId, status: 'found', values: [], text: '', source: 'dab.pdf', kind: 'pdf', row: '', quote: '', converted: false, doubt: '', series: false, ...extra,
+      article: subId, attribute: attributeId, status: 'found', values: [], text: '', source: 'dab.pdf', kind: 'pdf', row: '', quote: '', converted: false, doubt: '', series: false, options: [], ...extra,
     }
   }
 
-  async function readWith(data: unknown, proposals: unknown[]) {
+  async function readWith(data: unknown, proposals: unknown[], variants: unknown = { missing: [], unstocked: [] }) {
     const calls = stubFetch({
       [`GET /api/articles/${groupId}/specs`]: [200, data],
       [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals, model: 'x' }],
+      [`POST /api/articles/${groupId}/documents/variants`]: [200, variants],
     })
-    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
     await flushPromises()
     await wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
     await flushPromises()
@@ -172,7 +173,7 @@ describe('ArticleSpecifications', () => {
   it('asks nothing when every field is filled in and shows why reading failed', async () => {
     const { wrapper, calls } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [])
     expect(wrapper.text()).toContain('Alle velden zijn al ingevuld.')
-    expect(calls.filter((call) => call.startsWith('POST'))).toEqual([])
+    expect(calls.filter((call) => call.startsWith('POST'))).toEqual([`POST /api/articles/${groupId}/documents/variants`])
     wrapper.unmount()
 
     stubFetch({
@@ -191,7 +192,7 @@ describe('ArticleSpecifications', () => {
     const data = grid({}, {})
     const rows = Array.from({ length: 45 }, (_, index) => ({ ...data.rows[0], id: `0193a1c2-7d4e-7f00-8a00-0000000b${String(index).padStart(4, '0')}` }))
     const { calls } = await readWith({ ...data, rows }, [])
-    expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(3)
+    expect(calls.filter((call) => call.endsWith('/documents/specs'))).toHaveLength(3)
   })
 
   it('gives a fact of the whole series to every variant and sends the spellings on the screen along (TAK-0641)', async () => {
@@ -200,7 +201,8 @@ describe('ArticleSpecifications', () => {
     const rows = Array.from({ length: 45 }, (_, index) => ({ ...data.rows[0], id: `0193a1c2-7d4e-7f00-8a00-0000000b${String(index).padStart(4, '0')}` }))
     const last = rows[44]?.id ?? ''
     const bodies: { articles: string[]; known: unknown[] }[] = []
-    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ missing: [], unstocked: [] }), { status: 200 }))
       if (typeof init?.body !== 'string') return Promise.resolve(new Response(JSON.stringify({ ...data, attributes: [material], rows }), { status: 200 }))
       const body = JSON.parse(init.body) as { articles: string[]; known: unknown[] }
       bodies.push(body)
@@ -224,11 +226,89 @@ describe('ArticleSpecifications', () => {
     expect(wrapper.get(`#spec-${last}-${voltId}`).attributes('title')).toBe('RVS 316')
   })
 
+  it('hands over which variants of the PDF are missing, and reads the values of an added one (TAK-0639)', async () => {
+    const newId = '0193a1c2-7d4e-7f00-8a00-0000000a0009'
+    const found = { missing: [{ name: 'DW 0,55', source: 'serie.pdf', doubt: '' }], unstocked: [] }
+    const { wrapper } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [], found)
+    expect(wrapper.emitted('update:variants')).toEqual([[found]])
+    await wrapper.setProps({ variants: found })
+    expect(wrapper.text()).toContain('1 variant uit de PDF staat nog niet in het systeem.')
+    // Typed before, and kept when the row is added.
+    await wrapper.get(`#spec-${subId}-${kwId}`).setValue('0,4')
+
+    const calls = stubFetch({
+      [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals: [proposal(kwId, { article: newId, values: ['0.55'], text: '0,55 kW' })], model: 'x' }],
+    })
+    await wrapper.vm.addRow({ id: newId, code: 'NIEUW-DW-0-55', name: 'Ebara DW 0,55', label: 'DW 0,55', new: true, values: {} })
+    await flushPromises()
+    expect((wrapper.get(`#spec-${newId}-${kwId}`).element as HTMLInputElement).value).toBe('0,55')
+    expect(valueOf(wrapper, kwId)).toBe('0,4')
+    expect(wrapper.text()).toContain('Niet in de webshop: vul code en prijs in')
+    // Only the new row is read; the series is not compared again.
+    expect(calls).toEqual([`POST /api/articles/${groupId}/documents/specs`])
+  })
+
+  it('reads variants that are added during a reading together afterwards (TAK-0639)', async () => {
+    const ids = ['0193a1c2-7d4e-7f00-8a00-0000000a0011', '0193a1c2-7d4e-7f00-8a00-0000000a0012']
+    stubFetch({ [`GET /api/articles/${groupId}/specs`]: [200, grid({}, {})] })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    const asked: string[][] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url.endsWith('/variants')) return Promise.resolve(new Response(JSON.stringify({ missing: [], unstocked: [] }), { status: 200 }))
+      asked.push((JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { articles: string[] }).articles)
+      return Promise.resolve(new Response(JSON.stringify({ proposals: [], model: 'x' }), { status: 200 }))
+    })
+    void wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await Promise.all(ids.map((id) => wrapper.vm.addRow({ id, code: id, name: 'Ebara', label: id, new: true, values: {} })))
+    await flushPromises()
+    expect(asked).toEqual([[subId], ids])
+  })
+
+  it('lets the user choose between two rows of the source, for all fields at once (TAK-0641)', async () => {
+    const data = grid({}, {})
+    const otherId = '0193a1c2-7d4e-7f00-8a00-0000000a0008'
+    const rows = [data.rows[0], { ...data.rows[0], id: otherId, code: 'EB.DW.2' }]
+    const option = (label: string, value: string) => ({ label, values: [value], text: `${value} V`, quote: `In ${value}`, converted: false, doubt: '' })
+    const waiting = (article: string, low: string, high: string) => proposal(voltId, { article, status: 'choose', options: [option('4OL (olie)', low), option('4GG (hars)', high)] })
+    const { wrapper } = await readWith({ ...data, rows }, [waiting(subId, '4', '5'), waiting(otherId, '8', '9'), proposal(kwId, { values: ['0.37'], text: '0,37 kW' })])
+    const volt = (id: string) => (wrapper.get(`#spec-${id}-${voltId}`).element as HTMLInputElement).value
+    expect([volt(subId), volt(otherId)]).toEqual(['', ''])
+    expect(wrapper.text()).toContain('voor alle 2 velden')
+    // The other variant has no kW, while the source gave it for this one.
+    expect(wrapper.text()).toContain('Niet met zekerheid gevonden.')
+
+    await wrapper.get('.spec-source__option').trigger('click')
+    expect([volt(subId), volt(otherId)]).toEqual(['4', ''])
+    expect(wrapper.text()).toContain('Uit PDF dab.pdf (4OL (olie)).')
+    // One field left: its own buttons are enough.
+    expect(wrapper.find('.spec-read__choices').exists()).toBe(false)
+    wrapper.unmount()
+
+    const second = await readWith({ ...data, rows }, [waiting(subId, '4', '5'), waiting(otherId, '8', '9')])
+    expect(second.wrapper.text()).toContain('Kies bij 2 velden welke rij van de bron klopt.')
+    await second.wrapper.findAll('.spec-read__choices button').find((button) => button.text() === '4GG (hars)')?.trigger('click')
+    const after = [subId, otherId].map((id) => (second.wrapper.get(`#spec-${id}-${voltId}`).element as HTMLInputElement).value)
+    expect(after).toEqual(['5', '9'])
+    expect(second.wrapper.text()).toContain('2 velden ingevuld. Controleer ze en klik op "Opslaan"')
+    second.wrapper.unmount()
+
+    // Adding a missing variant reads only that one: the choices at the others stay.
+    const newId = '0193a1c2-7d4e-7f00-8a00-0000000a0009'
+    const third = await readWith({ ...data, rows }, [waiting(subId, '4', '5'), waiting(otherId, '8', '9')])
+    stubFetch({ [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals: [proposal(voltId, { article: newId, values: ['7'], text: '7 V' })], model: 'x' }] })
+    await third.wrapper.vm.addRow({ id: newId, code: 'NIEUW-1', name: 'Ebara', label: 'DW 0,55', new: true, values: {} })
+    await flushPromises()
+    expect((third.wrapper.get(`#spec-${newId}-${voltId}`).element as HTMLInputElement).value).toBe('7')
+    expect(third.wrapper.findAll('.spec-source__option')).toHaveLength(4)
+    expect(third.wrapper.text()).toContain('voor alle 2 velden')
+  })
+
   it('splits the attributes when a category has very many', async () => {
     const data = grid({}, {})
     const attributes = Array.from({ length: 70 }, (_, index) => ({ ...data.attributes[0], id: `0193a1c2-7d4e-7f00-8a00-0000000c${String(index).padStart(4, '0')}`, name: `Kenmerk ${String(index)}` }))
     const { calls } = await readWith({ ...data, attributes }, [])
-    expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(2)
+    expect(calls.filter((call) => call.endsWith('/documents/specs'))).toHaveLength(2)
   })
 
   it('cannot save during a reading, and stops reading when the user leaves', async () => {

@@ -110,6 +110,24 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame('OTHER', $plain->code);
     }
 
+    public function test_a_range_is_one_row_and_a_filter_on_what_the_customer_needs(): void
+    {
+        $main = $this->category('Bronpompen');
+        $flow = $this->attribute('Min - max debiet', SpecAttribute::RANGE, 'liter per uur');
+        $kw = $this->attribute('Vermogen', SpecAttribute::RANGE, 'kW');
+        foreach ([$flow, $kw] as $position => $attribute) {
+            CategorySpecAttribute::query()->create(['category_id' => $main->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'filter' => $position === 0, 'filter_position' => 0, 'filter_mode' => 'range']);
+        }
+        $pump = $this->shopArticle('POMP', 1000, ['category_id' => $main->id]);
+        foreach ([[$flow, ['1800', '5400']], [$kw, ['0.37']]] as [$attribute, $values]) {
+            ArticleSpecValue::query()->create(['article_id' => $pump->id, 'spec_attribute_id' => $attribute->id, 'values' => $values]);
+        }
+
+        $feed = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
+        $this->assertSame([['name' => 'Min - max debiet', 'value' => '1.800 - 5.400 liter per uur'], ['name' => 'Vermogen', 'value' => '0,37 kW']], $feed->json('articles.0.specifications'));
+        $this->assertSame(['contains'], array_column((array) $feed->json('specs.filters.'.$main->id), 'mode'));
+    }
+
     public function test_a_pump_curve_reaches_the_product_page_only_with_the_switch_and_points(): void
     {
         $main = $this->category('Bronpompen');
@@ -151,7 +169,7 @@ final class ShopSpecificationsTest extends TestCase
         $pk = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'pk');
         $head = $this->attribute('Opvoerhoogte', SpecAttribute::NUMBER, 'm');
         $flow = $this->attribute('Capaciteit', SpecAttribute::NUMBER, 'l/u');
-        $pk->update(['customer_help' => 'Hoe sterk de motor is.']);
+        $pk->update(['customer_help' => 'Hoe sterk de motor is.', 'search_hints' => 'P2, rated power']);
         $head->update(['customer_help' => "Hoe hoog de pomp perst.\n10 meter is <1 bar>."]);
         foreach ([$kw, $pk, $head, $flow] as $position => $attribute) {
             CategorySpecAttribute::query()->create(['category_id' => $category->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'filter' => true, 'filter_position' => $position, 'filter_mode' => 'range']);
@@ -178,6 +196,8 @@ final class ShopSpecificationsTest extends TestCase
         // Two attributes are called Vermogen: a free row with that name gets no explanation, it could be the wrong one.
         $this->assertSame([['name' => 'opvoerhoogte', 'value' => '40 m', 'help' => $text], ['name' => 'Vermogen', 'value' => '1 kW']], ShopProductFeed::explained($details['FREE']['specifications'], $help));
         $this->assertSame(1, substr_count((string) json_encode($feed), 'Hoe hoog de pomp perst.'));
+        // The search terms of the admin never reach the shop (Melding: TAK-0642).
+        $this->assertStringNotContainsString('rated power', (string) json_encode($feed));
     }
 
     public function test_a_filter_gets_the_explanation_of_its_attribute_only_when_there_is_one(): void

@@ -30,6 +30,7 @@ const kept = [...props.filters.hidden, ...props.filters.params].filter((field) =
           <label>Van <input type="text" :name="group.fromName" inputmode="decimal" :value="group.from" :placeholder="group.min"></label>
           <label>Tot <input type="text" :name="group.toName" inputmode="decimal" :value="group.to" :placeholder="group.max"></label>
         </template>
+        <label v-else-if="group.kind === 'contains'">Nodig <input type="text" :name="group.fieldName" inputmode="decimal" :value="group.value" :placeholder="group.min === group.max ? group.min : `${group.min} tot ${group.max}`"></label>
         <template v-else>
           <label v-for="option in group.options" :key="option.value" class="spec-option"><input type="checkbox" :name="group.fieldName" :value="option.value" :checked="option.checked"> {{ option.label }} <span class="muted">({{ option.count }})</span></label>
         </template>

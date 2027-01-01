@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.139.1
+
+WordPress-shop: de database houdt vanaf 8 GB 512 MB aan tabellen in het geheugen (was 128 MB) en mag 1024 MB gebruiken. `0024 --installeren` vervangt de database nu zelf,
+achter de onderhoudspagina van WordPress, en zet hem terug als hij niet start. `0024 --diagnose` toont het geheugen van alle containers en de grootte van de database. Melding: TAK-0636.
+
+## 1.139.0
+
+- Melding: TAK-0634. `article_images` krijgt `position` en is uniek per artikel en inhoud (migratie 0693); de bestaande afbeelding wordt de hoofdfoto. Kopieën bij subartikelen die gelijk zijn aan de afbeelding van het hoofdproduct zijn weg: de webshop en het artikelscherm lezen die van het hoofdproduct. Bulk bewerken voegt de afbeelding toe als hoofdfoto in plaats van te vervangen.
+
+## 1.138.0
+
+- Melding: TAK-0633. Nieuwe kolom `articles.stock_display_days_min` (migratie 0692), `stock_display_days` blijft de bovengrens. Eén zin voor elke levertijd (`ShippingQuote::leadSentence`), overal werkdagen; de keuze "Soort dagen" is weg. De levertijd bij "In nalevering" telt nu ook mee in de winkelwagen en bij het afrekenen, en staat bij nog te leveren artikelen zonder verwachte datum. Uitleg achter de "?" in `shipping.lead_help`.
+
 ## 1.137.0
 
 Default specification value per category (Melding: TAK-0629): `category_spec_attributes.default_values` (migration 0691), worked out while reading in `SpecSchema`; used by the article grid, the shop catalogue and the Excel download, where it is marked "(standaard categorie)". It never switches on a filter.

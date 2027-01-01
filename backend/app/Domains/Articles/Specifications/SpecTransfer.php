@@ -122,8 +122,11 @@ final class SpecTransfer
             }
         }
 
+        // As text, so that Excel does not make a date of a typed 5-10.
+        $texts = array_map(static fn (int $position): int => $position + 3, array_keys(array_filter($attributes, static fn (array $attribute): bool => $attribute['type'] === SpecAttribute::RANGE)));
+
         return $this->writer->build([
-            ['name' => 'Specificaties', 'header' => [self::CODE, self::NAME, self::SUPPLIER_CODE, ...array_map(self::heading(...), $attributes)], 'rows' => $rows, 'lists' => $lists],
+            ['name' => 'Specificaties', 'header' => [self::CODE, self::NAME, self::SUPPLIER_CODE, ...array_map(self::heading(...), $attributes)], 'rows' => $rows, 'lists' => $lists, 'texts' => $texts],
             ['name' => 'Keuzes', 'header' => array_map(self::heading(...), $choiceColumns), 'rows' => $choiceRows],
         ]);
     }
@@ -208,7 +211,14 @@ final class SpecTransfer
 
                     continue;
                 }
-                if ($attribute['type'] === SpecAttribute::NUMBER && in_array($index, $table['numbers'][$row['line']] ?? [], true)) {
+                $isNumber = in_array($index, $table['numbers'][$row['line']] ?? [], true);
+                // Excel makes a date of a typed 5-10; what comes in is then a day number such as 46300.
+                if ($attribute['type'] === SpecAttribute::RANGE && in_array($index, $table['dates'][$row['line']] ?? [], true)) {
+                    $plan['errors'][] = ['line' => $row['line'], 'code' => $code, 'attribute' => $attribute['name'], 'message' => ArticleText::get('spec_range_date')];
+
+                    continue;
+                }
+                if ($isNumber && in_array($attribute['type'], [SpecAttribute::NUMBER, SpecAttribute::RANGE], true)) {
                     // Excel writes its own numbers with a decimal point: 1,125 arrives as "1.125" and is not a thousand.
                     $cell = str_replace('.', ',', $cell);
                 }

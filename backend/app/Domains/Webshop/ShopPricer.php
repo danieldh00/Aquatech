@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop;
 
 use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Articles\SeriesVariants\SeriesVariant;
 use App\Domains\PriceAgreements\CustomerPriceRules;
 use App\Domains\PriceAgreements\PriceAgreementDirectory;
 use App\Domains\PriceAgreements\Resolution;
@@ -343,7 +344,8 @@ final class ShopPricer
     }
 
     /**
-     * Only the articles that are published in the shop, each with its terms.
+     * Only the articles that are published in the shop, each with its terms. One that was added from a PDF waits for an own code
+     * (Melding: TAK-0639).
      *
      * @param  list<OrderableArticle>  $articles
      * @return list<array{article: OrderableArticle, terms: ShopArticleTerms}>
@@ -357,10 +359,11 @@ final class ShopPricer
             ->where('published', true)
             ->whereIn('article_id', array_map(fn (array $article): string => $article['id'], $articles))
             ->get()->keyBy('article_id');
+        $waiting = SeriesVariant::withTemporaryCode(array_column($articles, 'code', 'id'));
         $rows = [];
         foreach ($articles as $article) {
             $found = $terms->get($article['id']);
-            if ($found instanceof ShopArticleTerms) {
+            if ($found instanceof ShopArticleTerms && ! isset($waiting[$article['id']])) {
                 $rows[] = ['article' => $article, 'terms' => $found];
             }
         }

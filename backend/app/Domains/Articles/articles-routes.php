@@ -90,10 +90,15 @@ use App\Domains\Articles\Media\Http\UpdateDocumentController;
 use App\Domains\Articles\PumpCurves\Http\ReadPumpCurvesController;
 use App\Domains\Articles\PumpCurves\Http\ShowPumpCurvesController;
 use App\Domains\Articles\PumpCurves\Http\UpdatePumpCurvesController;
+use App\Domains\Articles\SeriesVariants\Http\AddSeriesVariantController;
+use App\Domains\Articles\SeriesVariants\Http\DeleteUnstockedVariantController;
+use App\Domains\Articles\SeriesVariants\Http\ReadSeriesVariantsController;
+use App\Domains\Articles\SeriesVariants\Http\StoreUnstockedVariantController;
 use App\Domains\Articles\Specifications\Http\DeleteSpecAttributeController;
 use App\Domains\Articles\Specifications\Http\ExportSpecsController;
 use App\Domains\Articles\Specifications\Http\ImportSpecsController;
 use App\Domains\Articles\Specifications\Http\ListSpecAttributesController;
+use App\Domains\Articles\Specifications\Http\MergeSpecRangeController;
 use App\Domains\Articles\Specifications\Http\ShowArticleSpecsController;
 use App\Domains\Articles\Specifications\Http\ShowCategorySpecsController;
 use App\Domains\Articles\Specifications\Http\StoreSpecAttributeController;
@@ -156,6 +161,9 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::get('/categories/{category}/specs', ShowCategorySpecsController::class)->whereUuid('category')->name('articles.categories.specs.show');
     Route::get('/{article}/specs', ShowArticleSpecsController::class)->whereUuid('article')->name('articles.specs.show');
     Route::put('/{article}/specs', UpdateArticleSpecsController::class)->whereUuid('article')->name('articles.specs.update');
+    Route::post('/{article}/series-variants', AddSeriesVariantController::class)->whereUuid('article')->name('articles.series-variants.store');
+    Route::post('/{article}/unstocked-variants', StoreUnstockedVariantController::class)->whereUuid('article')->name('articles.unstocked-variants.store');
+    Route::delete('/{article}/unstocked-variants/{variant}', DeleteUnstockedVariantController::class)->whereUuid(['article', 'variant'])->name('articles.unstocked-variants.destroy');
     Route::get('/{article}/pump-curves', ShowPumpCurvesController::class)->whereUuid('article')->name('articles.pump-curves.show');
     Route::put('/{article}/pump-curves', UpdatePumpCurvesController::class)->whereUuid('article')->name('articles.pump-curves.update');
     Route::get('/{article}/shipping', ShowArticleShippingController::class)->whereUuid('article')->name('articles.shipping.show');
@@ -203,6 +211,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix(
     Route::post('/{article}/image', StoreImageController::class)->whereUuid('article')->name('articles.image.store');
     Route::post('/{article}/documents', StoreDocumentController::class)->whereUuid('article')->name('articles.documents.store');
     Route::post('/{article}/documents/specs', ReadDocumentSpecsController::class)->whereUuid('article')->name('articles.documents.specs');
+    Route::post('/{article}/documents/variants', ReadSeriesVariantsController::class)->whereUuid('article')->name('articles.documents.variants');
     Route::post('/{article}/documents/pump-curves', ReadPumpCurvesController::class)->whereUuid('article')->name('articles.documents.pump-curves');
 });
 
@@ -213,6 +222,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix(
     Route::post('/categories/merge', MergeCategoriesController::class)->middleware('throttle:10,1,articles-merge-categories')->middleware('right:artikelen.volledig')->name('articles.categories.merge');
     // Beheer > Specificaties (TAK-0160): the attributes and which categories have them.
     Route::post('/spec-attributes', StoreSpecAttributeController::class)->middleware('right:artikelen.volledig')->name('articles.spec-attributes.store');
+    Route::post('/spec-attributes/merge-range', MergeSpecRangeController::class)->middleware('right:artikelen.volledig')->name('articles.spec-attributes.merge-range');
     Route::put('/spec-attributes/{specAttribute}', UpdateSpecAttributeController::class)->whereUuid('specAttribute')->middleware('right:artikelen.volledig')->name('articles.spec-attributes.update');
     Route::delete('/spec-attributes/{specAttribute}', DeleteSpecAttributeController::class)->whereUuid('specAttribute')->middleware('right:artikelen.volledig')->name('articles.spec-attributes.destroy');
     Route::put('/categories/{category}/specs', UpdateCategorySpecsController::class)->whereUuid('category')->middleware('right:artikelen.volledig')->name('articles.categories.specs.update');

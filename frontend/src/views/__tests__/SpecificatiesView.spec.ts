@@ -19,7 +19,7 @@ const catalogue = {
   kpis: { articles: 0, article_groups: 0, without_category: 0, following_factor: 0, archived: 0 },
   price_settings: { default_factor: null, rounding_mode: 'cent', rounding_direction: 'dichtstbij' },
 }
-const attribute = (id: string, name: string) => ({ id, name, type: 'getal', unit: '', choices: [], multiple: false, customer_help: '' })
+const attribute = (id: string, name: string) => ({ id, name, type: 'getal', unit: '', choices: [], multiple: false, customer_help: '', search_hints: '' })
 const specRow = (categoryId: string, name: string) => ({
   ...attribute(attributeId, name), position: 0, required: false, filter: false, filter_position: 0, filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId,
   own_default: [] as string[], default_values: [] as string[],
@@ -124,9 +124,9 @@ describe('SpecificatiesView', () => {
     expect((required().element as HTMLInputElement).checked).toBe(true)
   })
 
-  it('shows and saves the explanation for customers of a kenmerk (TAK-0632)', async () => {
+  it('shows and saves the explanation for customers and the search terms of a kenmerk (TAK-0632, TAK-0642)', async () => {
     const sent: Record<string, unknown>[] = []
-    const stored = { ...attribute(attributeId, 'Opvoerhoogte'), customer_help: 'Oude uitleg' }
+    const stored = { ...attribute(attributeId, 'Opvoerhoogte'), customer_help: 'Oude uitleg', search_hints: 'In, Nennstrom' }
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
       if (init?.method === 'PUT') {
@@ -141,9 +141,12 @@ describe('SpecificatiesView', () => {
     const field = wrapper.get('#spec-attribute-form textarea')
     expect((field.element as HTMLTextAreaElement).value).toBe('Oude uitleg')
     await field.setValue(' Hoe hoog de pomp perst. ')
+    const hints = wrapper.get('#spec-attribute-form .ui-field:last-of-type textarea')
+    expect((hints.element as HTMLTextAreaElement).value).toBe('In, Nennstrom')
+    await hints.setValue(' In, rated current. Niet: Imax. ')
     await wrapper.get('#spec-attribute-form').trigger('submit')
     await flushPromises()
-    expect(sent).toEqual([{ name: 'Opvoerhoogte', type: 'getal', unit: '', choices: [], multiple: false, customer_help: 'Hoe hoog de pomp perst.' }])
+    expect(sent).toEqual([{ name: 'Opvoerhoogte', type: 'getal', unit: '', choices: [], multiple: false, customer_help: 'Hoe hoog de pomp perst.', search_hints: 'In, rated current. Niet: Imax.' }])
   })
 
   it('adds several kenmerken at once, without the ones the category has already (TAK-0630)', async () => {
@@ -270,5 +273,55 @@ describe('SpecificatiesView', () => {
     expect(pk()).toBe('1')
     await wrapper.get(`#spec-default-${attributeId}`).setValue('2,2')
     expect(pk()).toBe('')
+  })
+
+  it('joins a minimum and a maximum after a preview and keeps unsaved rows (TAK-0640)', async () => {
+    const sent: unknown[] = []
+    let merged = false
+    const usage = { categories: 1, defaults: 0, articles: 1 }
+    const low = attribute(attributeId, 'Min debiet')
+    const high = attribute(newId, 'Max debiet')
+    const other = attribute(thirdId, 'Gewicht')
+    const range = { ...attribute(fourthId, 'Min - max debiet'), type: 'bereik' }
+    const row = (from: { id: string }, position: number) => ({ ...specRow(first, ''), ...from, position })
+    const plan = { complete: 0, incomplete: 1, wrong: 0, fingerprint: 'abc', rows: [{ kind: 'article', id: first, code: 'P-1', name: 'Pomp', low: '1.800', high: '', result: '1.800', problem: 'incomplete' }] }
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
+      if (url.endsWith('/merge-range')) {
+        const body = JSON.parse(init?.body as string) as Record<string, unknown>
+        sent.push(body)
+        merged = 'fingerprint' in body
+        return Promise.resolve(json({ ...plan, merged }))
+      }
+      if (url.endsWith('/spec-attributes')) return Promise.resolve(json({ attributes: (merged ? [range, other] : [low, high, { ...high, id: fourthId, name: 'Druk', unit: 'bar' }, other]).map((item) => ({ ...item, ...usage })) }))
+      return Promise.resolve(json({ category_id: first, pump_curve: false, pump_curve_from: null, attributes: merged ? [row(range, 0), row(other, 2)] : [row(low, 0), row(high, 1), row(other, 2)] }))
+    })
+    const wrapper = mount(SpecificatiesView, { attachTo: document.body })
+    await flushPromises()
+    await choose(wrapper, first)
+    await flushPromises()
+    await wrapper.get('[aria-label="Standaardwaarde Gewicht"]').setValue('12')
+
+    await press(wrapper, 'Samenvoegen tot bereik')
+    const dialog = wrapper.get('dialog[aria-label="Samenvoegen tot bereik"]')
+    await press(wrapper, 'Voorbeeld bekijken')
+    expect(sent).toEqual([])
+    expect(dialog.text()).toContain('Vul een naam in.')
+    const selects = () => dialog.findAll('select')
+    await selects()[0]?.setValue(attributeId)
+    // Only another number with the same unit fits.
+    expect(selects()[1]?.findAll('option').map((option) => option.text())).toEqual(['Kies een kenmerk', 'Max debiet', 'Gewicht'])
+    await selects()[1]?.setValue(newId)
+    await dialog.get('input').setValue('Min - max debiet')
+    await press(wrapper, 'Voorbeeld bekijken')
+    expect(dialog.text()).toContain('Hoogste ontbreekt')
+    expect(dialog.text()).toContain('Min debiet en Max debiet verdwijnen')
+    await press(wrapper, 'Samenvoegen')
+
+    const choice = { low: attributeId, high: newId, name: 'Min - max debiet' }
+    expect(sent).toEqual([choice, { ...choice, fingerprint: 'abc' }])
+    expect(wrapper.text()).toContain('Min debiet en Max debiet zijn samengevoegd tot Min - max debiet.')
+    expect(wrapper.findAll('.specs__row strong').map((item) => item.text())).toEqual(['Min - max debiet', 'Gewicht'])
+    expect(wrapper.get<HTMLInputElement>('[aria-label="Standaardwaarde Gewicht"]').element.value).toBe('12')
   })
 })

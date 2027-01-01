@@ -7,13 +7,14 @@ namespace App\Support\Spreadsheet;
  * column widths that follow the content. No formulas and no other styling (exports are Excel, never CSV).
  * Text is stored as inline strings, so a cell that starts with "=" is shown as text and never evaluated.
  * A sheet may carry `lists`: a dropdown per column whose choices are a range on another sheet (e.g. "Keuzes!$A$2:$A$9").
+ * `texts` are columns in the format Text, so Excel leaves what someone types in them as it is ("5-10" is no date).
  */
 final class XlsxWriter
 {
     private const int MAX_WIDTH = 60;
 
     /**
-     * @param  list<array{name: string, header: list<string>, rows: list<list<scalar|null>>, lists?: array<int, string>}>  $sheets
+     * @param  list<array{name: string, header: list<string>, rows: list<list<scalar|null>>, lists?: array<int, string>, texts?: list<int>}>  $sheets
      * @param  array<string, int>  $maxWidths  column heading => width it never exceeds, for a column that may stay narrow
      */
     public function build(array $sheets, array $maxWidths = []): string
@@ -29,7 +30,7 @@ final class XlsxWriter
         $zip->add('xl/styles.xml', $this->styles());
 
         foreach ($sheets as $index => $sheet) {
-            $zip->add('xl/worksheets/sheet'.($index + 1).'.xml', $this->sheet($sheet['header'], $sheet['rows'], $sheet['lists'] ?? [], $maxWidths));
+            $zip->add('xl/worksheets/sheet'.($index + 1).'.xml', $this->sheet($sheet['header'], $sheet['rows'], $sheet['lists'] ?? [], $maxWidths, $sheet['texts'] ?? []));
         }
 
         return $zip->build();
@@ -75,7 +76,7 @@ final class XlsxWriter
         return $xml.'<Relationship Id="rId'.($sheetCount + 1).'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
     }
 
-    /** Style 0 = normal, style 1 = bold header with a light fill. */
+    /** Style 0 = normal, style 1 = bold header with a light fill, style 2 = text. */
     private function styles(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -85,8 +86,9 @@ final class XlsxWriter
             .'<fill><patternFill patternType="solid"><fgColor rgb="FFDCE6F2"/><bgColor indexed="64"/></patternFill></fill></fills>'
             .'<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
             .'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            .'<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-            .'<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>'
+            .'<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            .'<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+            .'<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
             .'</styleSheet>';
     }
 
@@ -95,8 +97,9 @@ final class XlsxWriter
      * @param  list<list<scalar|null>>  $rows
      * @param  array<int, string>  $lists  column index => range with the choices
      * @param  array<string, int>  $maxWidths  column heading => maximum width
+     * @param  list<int>  $texts  columns in the format Text
      */
-    private function sheet(array $header, array $rows, array $lists = [], array $maxWidths = []): string
+    private function sheet(array $header, array $rows, array $lists = [], array $maxWidths = [], array $texts = []): string
     {
         $columns = max(1, count($header));
         $widths = array_map(static fn (string $title): int => mb_strlen($title), $header);
@@ -111,11 +114,11 @@ final class XlsxWriter
             .'<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
             .'<cols>';
         for ($index = 0; $index < $columns; $index++) {
-            $xml .= '<col min="'.($index + 1).'" max="'.($index + 1).'" width="'.min($maxWidths[$header[$index] ?? ''] ?? self::MAX_WIDTH, max(10, ($widths[$index] ?? 10) + 2)).'" customWidth="1"/>';
+            $xml .= '<col min="'.($index + 1).'" max="'.($index + 1).'" width="'.min($maxWidths[$header[$index] ?? ''] ?? self::MAX_WIDTH, max(10, ($widths[$index] ?? 10) + 2)).'" customWidth="1"'.(in_array($index, $texts, true) ? ' style="2"' : '').'/>';
         }
         $xml .= '</cols><sheetData>'.$this->row(1, $header, 1);
         foreach ($rows as $index => $row) {
-            $xml .= $this->row($index + 2, $row, 0);
+            $xml .= $this->row($index + 2, $row, 0, $texts);
         }
 
         $xml .= '</sheetData><autoFilter ref="A1:'.$this->letters($columns - 1).max(1, count($rows) + 1).'"/>';
@@ -133,13 +136,15 @@ final class XlsxWriter
 
     /**
      * @param  list<scalar|null>  $cells
+     * @param  list<int>  $texts
      */
-    private function row(int $number, array $cells, int $style): string
+    private function row(int $number, array $cells, int $style, array $texts = []): string
     {
         $xml = '<row r="'.$number.'">';
         foreach ($cells as $index => $value) {
             $reference = $this->letters($index).$number;
-            $styleAttribute = $style === 0 ? '' : ' s="'.$style.'"';
+            $cellStyle = in_array($index, $texts, true) ? 2 : $style;
+            $styleAttribute = $cellStyle === 0 ? '' : ' s="'.$cellStyle.'"';
             if ((is_int($value) || is_float($value)) && is_finite((float) $value)) {
                 $xml .= '<c r="'.$reference.'"'.$styleAttribute.'><v>'.$value.'</v></c>';
             } elseif ($this->text($value) !== '') {

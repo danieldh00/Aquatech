@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\CodeRegistry;
+use App\Domains\Articles\SeriesVariants\SeriesVariant;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Quotes\Quote;
@@ -48,11 +49,13 @@ final class CodeChange
                 throw ValidationException::withMessages(['code' => [ArticleText::get('code_taken', ['code' => $newCode])]]);
             }
             $old = $article->code;
+            // Nobody ever used the temporary code of a variant from a PDF, so it is no old number.
+            $temporary = SeriesVariant::withTemporaryCode([$article->id => $old]) !== [];
             $article->forceFill(['code' => $newCode])->save();
             // A code that was an old number of this very article is promoted: it stops being an old number.
             ArticleAlias::query()->where('article_id', $article->id)->whereRaw('lower(alias) = ?', [mb_strtolower($newCode)])->delete();
             // A change of capitals only (a-1 to A-1) is no new old number: an old number never equals the own code.
-            if (mb_strtolower($old) !== mb_strtolower($newCode)) {
+            if (! $temporary && mb_strtolower($old) !== mb_strtolower($newCode)) {
                 $alias = new ArticleAlias(['alias' => $old, 'kind' => 'oud']);
                 $alias->forceFill(['article_id' => $article->id, 'created_by' => $actorId])->save();
             }

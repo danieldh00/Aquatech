@@ -11,6 +11,9 @@ use App\Domains\Articles\Media\ArticleMedia;
 use App\Domains\Articles\PumpCurves\PumpCurveProposals;
 use App\Domains\Articles\PumpCurves\PumpCurveReader;
 use App\Domains\Articles\PumpCurves\PumpCurves;
+use App\Domains\Articles\SeriesVariants\MissingVariants;
+use App\Domains\Articles\SeriesVariants\SeriesVariant;
+use App\Domains\Articles\SeriesVariants\SeriesVariantReader;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Articles\Specifications\SpecSchema;
@@ -20,12 +23,13 @@ use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\AiModels;
 use App\Domains\Settings\AiUsageRecorder;
 use App\Domains\Settings\Settings;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 /**
  * Finds values for the fields of the block "Specificaties" with the organisation's own AI, in the PDFs and photos of the
  * article (`read`) or on the internet (`lookUp`) (Melding: TAK-0631): only the attributes of its category, per variant for an article group.
- * `readCurves` does the same for the block "Pompcurve" (Melding: TAK-0637).
+ * `readCurves` does the same for the block "Pompcurve" (Melding: TAK-0637), `missingVariants` names the variants of the series that the article group does not have (Melding: TAK-0639).
  * Checks that AI is on and set up and takes one request from the daily AI ceiling (given back when the service itself
  * failed). Nothing is stored: the screen shows the proposals and the user saves.
  *
@@ -36,6 +40,7 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type Grid from SpecValues
  * @phpstan-import-type SchemaRow from SpecSchema
  * @phpstan-import-type CurveProposal from PumpCurveProposals
+ * @phpstan-import-type Missing from MissingVariants
  */
 final class ArticleSpecReading
 {
@@ -60,6 +65,7 @@ final class ArticleSpecReading
         private readonly SpecValues $values,
         private readonly PumpCurveReader $curveReader,
         private readonly PumpCurves $curves,
+        private readonly SeriesVariantReader $variantReader,
     ) {}
 
     /**
@@ -68,13 +74,14 @@ final class ArticleSpecReading
      * @param  list<string>  $articleIds  the article itself, or variants of the article group
      * @param  list<string>  $attributeIds  attributes of its category
      * @param  array<string, list<string>>  $known  attribute id => spellings of the values on the screen that are not saved yet
+     * @param  array<string, array<string, string>>  $filled  article id => attribute id => value on the screen: tells which row of a table belongs to the article
      * @return array{proposals: list<Proposal>, model: string} `article` and `attribute` of a proposal are ids
      *
      * @throws OrderDocumentFailed when there is nothing to read, AI is off or not set up, the ceiling is reached or reading failed
      */
-    public function read(Article $article, array $articleIds, array $attributeIds, array $known = []): array
+    public function read(Article $article, array $articleIds, array $attributeIds, array $known = [], array $filled = []): array
     {
-        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known);
+        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known, $filled);
         $apiKey = $this->apiKey('Lezen');
         $model = $this->settings->string('aiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
@@ -118,18 +125,84 @@ final class ArticleSpecReading
     }
 
     /**
+     * The variants of the series in the PDFs of a main product that it does not have yet, and the ones that are not stocked.
+     * Without a PDF of the main product itself nothing is asked: a PDF of one variant says nothing about the series.
+     *
+     * @return array{missing: list<Missing>, unstocked: list<array{id: string, name: string}>}
+     *
+     * @throws OrderDocumentFailed when AI is off or not set up, the ceiling is reached or reading failed
+     */
+    public function missingVariants(Article $article): array
+    {
+        if (! $article->is_group || ! ArticleDocument::query()->where('article_id', $article->id)->exists()) {
+            return ['missing' => [], 'unstocked' => self::unstocked($article)];
+        }
+        $keys = [];
+        $targets = [];
+        foreach ($this->existingVariants($article) as $id => $variant) {
+            $keys[$id] = 'a'.(count($keys) + 1);
+            $targets[] = ['key' => $keys[$id], 'text' => $variant['target']];
+        }
+        $apiKey = $this->apiKey('Lezen');
+        $model = $this->settings->string('aiModel');
+        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
+        $files = $this->files($article, [], withPictures: false);
+        $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets));
+        $this->usage->record('varianten_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
+        $brand = $article->main_group_id === null ? null : Brand::query()->whereKey($article->main_group_id)->value('name');
+        // Again after the answer, which can take a minute: a variant that was added or marked "Niet voeren" meanwhile is not missing.
+        $unstocked = self::unstocked($article);
+        $existing = [];
+        foreach ($this->existingVariants($article) as $id => $variant) {
+            $existing[$keys[$id] ?? 'n'.count($existing)] = ['label' => $variant['label'], 'text' => $variant['text']];
+        }
+
+        return ['missing' => MissingVariants::from($read['answer'], array_column($files, 'name', 'key'), $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : '')), 'unstocked' => $unstocked];
+    }
+
+    /**
+     * @return list<array{id: string, name: string}>
+     */
+    private static function unstocked(Article $article): array
+    {
+        return array_values(SeriesVariant::query()->select(['id', 'name'])->where('group_id', $article->id)->whereNull('article_id')->orderBy('name')->get()
+            ->map(static fn (SeriesVariant $variant): array => ['id' => $variant->id, 'name' => $variant->name])->all());
+    }
+
+    /**
+     * The variants under a main product by id: how the AI sees one (`target`), its name for the user and everything that names it. An
+     * archived one counts too: it is not missing.
+     *
+     * @return array<string, array{target: string, label: string, text: string}>
+     */
+    private function existingVariants(Article $article): array
+    {
+        $rows = array_values(Article::query()->select(['id', 'code', 'name', 'sub_values'])->where('group_id', $article->id)->orderBy('sub_sort')->orderBy('code')->get()
+            ->map(static fn (Article $variant): array => ['id' => $variant->id, 'code' => $variant->code, 'name' => $variant->name, 'label' => implode(' ', array_map('strval', array_values($variant->sub_values)))])->all());
+        $variants = [];
+        foreach ($rows === [] ? [] : $this->targets($article, $rows) as $index => $target) {
+            $fields = json_decode($target, true);
+            $variants[$rows[$index]['id']] = ['target' => $target, 'label' => $rows[$index]['label'] ?: $rows[$index]['name'],
+                'text' => is_array($fields) ? implode(' ', array_filter(Arr::flatten(Arr::except($fields, ['artikelgroep', 'merk'])), 'is_string')) : ''];
+        }
+
+        return $variants;
+    }
+
+    /**
      * Searches the internet. Only a page that the search really returned, over https, counts as a source.
      *
      * @param  list<string>  $articleIds  the article itself, or variants of the article group
      * @param  list<string>  $attributeIds  attributes of its category
      * @param  array<string, list<string>>  $known  attribute id => spellings of the values on the screen that are not saved yet
+     * @param  array<string, array<string, string>>  $filled  article id => attribute id => value on the screen: tells which row of a table belongs to the article
      * @return array{proposals: list<Proposal>, model: string} `source` of a proposal is the address of the page
      *
      * @throws OrderDocumentFailed when AI is off or not set up, the ceiling is reached or the search failed
      */
-    public function lookUp(Article $article, array $articleIds, array $attributeIds, array $known = []): array
+    public function lookUp(Article $article, array $articleIds, array $attributeIds, array $known = [], array $filled = []): array
     {
-        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known);
+        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds, $known, $filled);
         $apiKey = $this->apiKey('Opzoeken');
         $model = $this->settings->string('relatedAiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::LIGHT;
@@ -151,11 +224,12 @@ final class ArticleSpecReading
      * @param  list<string>  $articleIds
      * @param  list<string>  $attributeIds
      * @param  array<string, list<string>>  $known
+     * @param  array<string, array<string, string>>  $filled
      * @return array{array<string, string>, list<SpecTarget>, array<string, string>, list<SpecQuestion>} article ids by key, the articles, attribute ids by key, the attributes
      *
      * @throws OrderDocumentFailed
      */
-    private function question(Article $article, array $articleIds, array $attributeIds, array $known): array
+    private function question(Article $article, array $articleIds, array $attributeIds, array $known, array $filled): array
     {
         if ($article->group_id !== null) {
             throw new OrderDocumentFailed('sub_article', 'Een subartikel volgt zijn artikelgroep: haal de informatie op bij de artikelgroep.', 422);
@@ -168,17 +242,26 @@ final class ArticleSpecReading
         }
         $articleOf = [];
         $targets = [];
+        $names = array_column($grid['attributes'], 'name', 'id');
+        foreach ($rows as $index => $row) {
+            $articleOf['a'.($index + 1)] = $row['id'];
+            foreach ($filled[$row['id']] ?? [] as $id => $value) {
+                if (isset($names[$id])) {
+                    $rows[$index]['filled'][$names[$id]] = $value;
+                }
+            }
+        }
         foreach ($this->targets($article, $rows) as $index => $text) {
-            $articleOf['a'.($index + 1)] = $rows[$index]['id'];
             $targets[] = ['key' => 'a'.($index + 1), 'text' => $text];
         }
         $attributeOf = [];
         $questions = [];
         $known = $this->known($grid, $attributes, $known);
+        $hints = SpecAttribute::query()->whereIn('id', array_column($attributes, 'id'))->get(['id', 'search_hints'])->mapWithKeys(static fn (SpecAttribute $attribute): array => [$attribute->id => $attribute->search_hints])->all();
         foreach ($attributes as $index => $attribute) {
             $key = 'k'.($index + 1);
             $attributeOf[$key] = $attribute['id'];
-            $questions[] = ['key' => $key, 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices'], 'multiple' => $attribute['multiple'], 'known' => $known[$attribute['id']] ?? []];
+            $questions[] = ['key' => $key, 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices'], 'multiple' => $attribute['multiple'], 'known' => $known[$attribute['id']] ?? [], 'hints' => $hints[$attribute['id']] ?? ''];
         }
 
         return [$articleOf, $targets, $attributeOf, $questions];
@@ -269,7 +352,7 @@ final class ArticleSpecReading
     /**
      * How the AI recognises each article in a data sheet of a series: codes, name, variant and the numbers of the suppliers.
      *
-     * @param  list<array{id: string, code: string, name: string, label: string, ...}>  $rows
+     * @param  list<array{id: string, code: string, name: string, label: string, filled?: array<string, string>, ...}>  $rows
      * @return list<string>
      */
     private function targets(Article $article, array $rows): array
@@ -285,6 +368,7 @@ final class ArticleSpecReading
         return array_map(static fn (array $row): string => json_encode(array_filter([
             'artikelcode' => $row['code'], 'naam' => $row['name'], 'variant' => $row['label'], 'artikelgroep' => $row['id'] === $article->id ? '' : $article->name,
             'merk' => is_string($brand) ? $brand : '', 'nummers_leverancier' => array_values(array_unique($skus[$row['id']] ?? [])), 'ean' => is_string($eans[$row['id']] ?? null) ? $eans[$row['id']] : '',
+            'ingevuld' => $row['filled'] ?? [],
         ]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), $rows);
     }
 

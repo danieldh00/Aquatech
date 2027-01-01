@@ -32,13 +32,14 @@ COPY frontend/shop-assets/ /srv/shop-assets/
 # one takes over the owner of this folder.
 COPY frontend/website-assets/ /srv/website/
 COPY --from=build /build/dist-website/build /srv/website/build
+COPY --chmod=0755 ops/docker/web/website-kept.envsh /docker-entrypoint.d/05-website-kept.envsh
 COPY --chmod=0755 ops/docker/web/website-files.sh /docker-entrypoint.d/50-website-files.sh
 RUN install -d -o nginx -g nginx /srv/kept
 # The storefront's empty 404 for an unknown file: an empty file nginx serves with status 404 (nginx.conf).
 RUN mkdir -p /srv/shop-empty && : > /srv/shop-empty/leeg
 # The image's entrypoint renders templates/*.template into conf.d with these variables only, so
 # nginx's own $variables are never touched. Default: PHP-FPM by its alias.
-ENV NGINX_ENVSUBST_FILTER="^(APP_UPSTREAM|WEBSITE_UPSTREAM|WEBSITE_HOSTS)$" \
+ENV NGINX_ENVSUBST_FILTER="^(APP_UPSTREAM|WEBSITE_UPSTREAM|WEBSITE_HOSTS|WEBSITE_KEPT)$" \
     APP_UPSTREAM=hub-php-a:9000 \
     WEBSITE_UPSTREAM=hub-php-a:9001 \
     WEBSITE_HOSTS=website.invalid
