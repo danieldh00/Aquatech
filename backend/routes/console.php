@@ -39,6 +39,8 @@ use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Refunds\Jobs\ReconcileRefundsJob;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
+use App\Domains\Website\Clarity\ClarityUpdate;
+use App\Domains\Website\SearchConsole\SearchConsoleUpdate;
 use App\Support\ApiToken\ExpiredCacheFiles;
 use App\Support\Database\ExpiredCacheRows;
 use Illuminate\Foundation\Inspiring;
@@ -73,6 +75,10 @@ Schedule::call(fn () => app(ExpiredCacheFiles::class)->prune())
 // The same for the kept pages of the website (ADR 0196).
 Schedule::call(fn () => new ExpiredCacheFiles(config()->string('cache.stores.website.path'))->prune())
     ->hourly()->name('websitepaginas-opruimen')->withoutOverlapping(30);
+
+// Figures of aquatechservice.nl, only on the Hub that shows it (Melding: TAK-0635).
+Schedule::call(fn () => app(SearchConsoleUpdate::class)->run())->everyFifteenMinutes()->name('website-google-bijwerken')->withoutOverlapping(30);
+Schedule::call(fn () => app(ClarityUpdate::class)->run())->everyFifteenMinutes()->name('website-clarity-bijwerken')->withoutOverlapping(30);
 
 // Expired rows of the database cache (AI reports, saved answers, mail previews, counters; Melding: TAK-0527).
 Schedule::call(fn () => app(ExpiredCacheRows::class)->prune())

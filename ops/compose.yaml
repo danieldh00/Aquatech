@@ -234,6 +234,8 @@ services:
           - stream.aisstream.io
           - ws.api.general-overnight.com
           - ws-tst.api.general-overnight.com
+          - searchconsole.googleapis.com
+          - www.clarity.ms
           - www.google.com
           - challenges.cloudflare.com
       egress:

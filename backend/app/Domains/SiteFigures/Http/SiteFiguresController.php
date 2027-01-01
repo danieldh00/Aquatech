@@ -4,6 +4,7 @@ namespace App\Domains\SiteFigures\Http;
 
 use App\Domains\Inquiries\Inquiry;
 use App\Domains\SiteFigures\SiteFigure;
+use App\Domains\Website\Statistics\VisitFigures;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -26,11 +27,15 @@ final class SiteFiguresController
         return new JsonResponse(['ok' => true], 200, ['Cache-Control' => 'no-store']);
     }
 
-    public function show(): JsonResponse
+    /** When this Hub shows the website it counts itself; the figures of Google then have a screen of their own. */
+    public function show(VisitFigures $own): JsonResponse
     {
+        if (VisitFigures::areHere()) {
+            return new JsonResponse(['here' => true, 'visits' => ['sent_at' => now()->toIso8601String(), 'figures' => $own->report()], 'search' => null], 200, ['Cache-Control' => 'no-store']);
+        }
         $rows = SiteFigure::query()->where('site', Inquiry::SERVICE)->get()->keyBy('kind');
         $of = static fn (string $kind): ?array => ($row = $rows->get($kind)) === null ? null : ['sent_at' => $row->updated_at?->toIso8601String(), 'figures' => $row->figures];
 
-        return new JsonResponse(['visits' => $of(SiteFigure::VISITS), 'search' => $of(SiteFigure::SEARCH)], 200, ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['here' => false, 'visits' => $of(SiteFigure::VISITS), 'search' => $of(SiteFigure::SEARCH)], 200, ['Cache-Control' => 'no-store']);
     }
 }

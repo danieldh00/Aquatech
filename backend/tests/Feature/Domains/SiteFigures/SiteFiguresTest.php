@@ -77,7 +77,7 @@ final class SiteFiguresTest extends TestCase
     public function test_new_figures_replace_the_old_and_those_of_google_stay_when_they_are_missing(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $this->getJson('/api/site-figures')->assertOk()->assertExactJson(['visits' => null, 'search' => null]);
+        $this->getJson('/api/site-figures')->assertOk()->assertExactJson(['here' => false, 'visits' => null, 'search' => null]);
         $token = app(ServiceToken::class)->generate();
         $this->withToken($token)->putJson(self::SEND, self::figures())->assertOk();
         $this->travel(1)->hours();
@@ -128,6 +128,6 @@ final class SiteFiguresTest extends TestCase
     {
         $this->withToken(app(ServiceToken::class)->generate())->putJson(self::SEND, self::figures())->assertOk();
         DB::table('site_figures')->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
-        $this->actingAs(User::factory()->admin()->create())->getJson('/api/site-figures')->assertOk()->assertExactJson(['visits' => null, 'search' => null]);
+        $this->actingAs(User::factory()->admin()->create())->getJson('/api/site-figures')->assertOk()->assertExactJson(['here' => false, 'visits' => null, 'search' => null]);
     }
 }

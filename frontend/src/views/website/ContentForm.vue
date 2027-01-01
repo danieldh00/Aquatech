@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, provide, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { deleteContent, fetchContentForm, fetchContentList, saveContent, type ContentForm, type Part } from '@/api/website'
@@ -25,6 +25,7 @@ import { bodyOf, sectionsOf, slugFrom, startOf } from './content-form'
 import ImageChoice from './ImageChoice.vue'
 import PhotoList from './PhotoList.vue'
 import RichField from './RichField.vue'
+import SearchesCard from './SearchesCard.vue'
 import SeoCard from './SeoCard.vue'
 import { siteText } from './site-text'
 
@@ -32,6 +33,7 @@ import { siteText } from './site-text'
 const props = defineProps<{ part: Part, id: string | null, label: string }>()
 
 const router = useRouter()
+const route = useRoute()
 const form = ref<ContentForm | null>(null)
 const loadError = ref<string | null>(null)
 const values = ref<Record<string, string>>({})
@@ -47,6 +49,9 @@ const { dirty, markClean } = useDirtyBlock(props.label, state)
 
 const sections = computed(() => sectionsOf(form.value?.fields ?? []))
 const builder = computed(() => (form.value?.builder && props.id !== null ? `/website/paginas/${props.id}/bouwer` : null))
+
+/** The search of Google that somebody wants to improve this page for (Websitecijfers > Google). */
+const search = computed(() => (typeof route.query.zoekopdracht === 'string' ? route.query.zoekopdracht : ''))
 
 /* ---------- links in a text ---------- */
 
@@ -272,6 +277,14 @@ onMounted(async () => {
         :kind="part"
         :seo="form.seo"
         @fill="(field, text) => { values[field] = text }"
+      />
+      <SearchesCard
+        v-if="form.seo && form.id"
+        :id="form.id"
+        :kind="part"
+        :search="search"
+        @fill="(field, text) => { values[field] = text }"
+        @add="(field, html) => { values[field] = (values[field] ?? '') + html }"
       />
       <div>
         <UiButton

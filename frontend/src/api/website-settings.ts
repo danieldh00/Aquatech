@@ -6,7 +6,7 @@ import { record } from './record'
 /** The settings of the website (Melding: TAK-0635). The server says which fields each part has; every value is text. */
 const BASE = '/api/website/settings'
 
-export const SETTING_PARTS = ['contact', 'company', 'measuring'] as const
+export const SETTING_PARTS = ['contact', 'company', 'measuring', 'area'] as const
 export type SettingPart = (typeof SETTING_PARTS)[number]
 
 const partSchema = z.object({
@@ -37,7 +37,7 @@ const turnstileSchema = z.object({
 })
 export type TurnstileState = z.infer<typeof turnstileSchema>
 
-const settingsSchema = z.object({ contact: partSchema, company: partSchema, measuring: partSchema, turnstile: turnstileSchema, can_mail: z.boolean() })
+const settingsSchema = z.object({ contact: partSchema, company: partSchema, measuring: partSchema, area: partSchema, turnstile: turnstileSchema, can_mail: z.boolean() })
 export type SiteSettings = z.infer<typeof settingsSchema>
 
 export function fetchSiteSettings(client: ApiClient = api): Promise<SiteSettings> {

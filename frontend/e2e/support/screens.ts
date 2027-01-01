@@ -28,6 +28,8 @@ export const screens: Screen[] = [
   { name: 'inquiry', path: './aanvragen/aquatechshop/0193a1c2-7d4e-7f00-8a00-0000000f0001', view: 'src/views/aanvragen/AanvraagView.vue' },
   { name: 'lessons', path: './aanvragen/geleerd', view: 'src/views/aanvragen/GeleerdView.vue' },
   { name: 'site-figures', path: './websitecijfers', view: 'src/views/websitecijfers/WebsitecijfersView.vue' },
+  { name: 'site-figures-google', path: './websitecijfers?deel=google', view: 'src/views/websitecijfers/WebsitecijfersView.vue' },
+  { name: 'site-figures-clarity', path: './websitecijfers?deel=clarity', view: 'src/views/websitecijfers/WebsitecijfersView.vue' },
   { name: 'website', path: './website', view: 'src/views/website/WebsiteView.vue' },
   { name: 'website-form', path: './website/projecten/0193a1c2-7d4e-7f00-8a00-0000000f0201', view: 'src/views/website/WebsiteView.vue' },
   { name: 'website-drafts', path: './website/concepten', view: 'src/views/website/WebsiteView.vue' },

@@ -9,14 +9,16 @@ import UiEditArea from '@/components/ui/UiEditArea.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 
+import ConnectionParts from './ConnectionParts.vue'
 import SettingsPart from './SettingsPart.vue'
 import TurnstilePart from './TurnstilePart.vue'
 
-/** The settings of the website: the contact form, the company in the footer, measuring, and the protection against spam. */
+/** The settings of the website: the contact form, the company in the footer, measuring, the protection against spam, and the connections that give figures. */
 const PARTS: { part: SettingPart, title: string, text: string }[] = [
   { part: 'contact', title: 'Contactformulier', text: 'Wie een aanvraag per mail krijgt en wat de bezoeker terugkrijgt. Elke aanvraag staat ook bij Aanvragen.' },
   { part: 'company', title: 'Footer en bedrijfsgegevens', text: 'Staat op elke pagina. De diensten en locaties in de footer volgen vanzelf uit Diensten en Pagina\'s. De teksten van de contactpagina wijzig je bij Pagina\'s.' },
   { part: 'measuring', title: 'Statistieken', text: 'Meet het bezoek. Werkt alleen op aquatechservice.nl en niet op een testadres.' },
+  { part: 'area', title: 'Werkgebied', text: 'Zoekopdrachten over plaatsen waar je niet werkt, tellen niet mee bij Websitecijfers > Google. Op de website zelf verandert er niets.' },
 ]
 
 const settings = ref<SiteSettings | null>(null)
@@ -72,6 +74,7 @@ onMounted(load)
         :start="settings[part]"
       />
       <TurnstilePart :start="settings.turnstile" />
+      <ConnectionParts />
     </div>
   </UiEditArea>
   <UnsavedChangesDialog

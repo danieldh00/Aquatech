@@ -23,3 +23,10 @@ export function byCheck(tips: readonly SeoTip[]): [SeoTip, ...SeoTip[]][] {
   }
   return [...groups.values()]
 }
+
+const escaped = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** A proposal of AI as HTML for a text field. It is plain text, so nothing in it can become a tag. */
+export function textHtml(heading: string, paragraphs: readonly string[]): string {
+  return [...(heading === '' ? [] : [`<h2>${escaped(heading)}</h2>`]), ...paragraphs.map((paragraph) => `<p>${escaped(paragraph)}</p>`)].join('')
+}

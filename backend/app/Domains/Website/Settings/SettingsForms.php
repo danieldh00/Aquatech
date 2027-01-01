@@ -4,6 +4,7 @@ namespace App\Domains\Website\Settings;
 
 use App\Domains\Website\Admin\Field;
 use App\Domains\Website\Pages\CompanyDetails;
+use App\Domains\Website\SearchConsole\WorkArea;
 use App\Domains\Website\Seo\Links;
 use App\Domains\Website\Statistics\OwnAddresses;
 use Closure;
@@ -14,7 +15,7 @@ final readonly class SettingsForms
     public const string CONTACT = 'contact';
 
     /** @var list<string> The names in the address. */
-    public const array PARTS = [self::CONTACT, 'company', 'measuring'];
+    public const array PARTS = [self::CONTACT, 'company', 'measuring', 'area'];
 
     private const int MAX_LINKS = 12;
 
@@ -33,6 +34,7 @@ final readonly class SettingsForms
         return match ($part) {
             self::CONTACT => self::contact(),
             'company' => self::company(),
+            'area' => self::area(),
             default => self::measuring(),
         };
     }
@@ -57,6 +59,10 @@ final readonly class SettingsForms
             WebsiteSettings::OWN_ADDRESSES => [self::ownAddresses(...)],
             WebsiteSettings::ANALYTICS_ID => ['regex:/^G-[A-Z0-9]+$/'],
             WebsiteSettings::CLARITY_ID => ['regex:/^[a-z0-9]{6,20}$/'],
+            WebsiteSettings::WORK_FROM => [self::places(...)],
+            WebsiteSettings::WORK_KM => ['integer', 'between:1,'.WorkArea::FURTHEST],
+            WebsiteSettings::WORK_ALSO => ['max:2000', self::places(...)],
+            WebsiteSettings::WORK_NOT => ['max:2000'],
         ];
     }
 
@@ -99,6 +105,26 @@ final readonly class SettingsForms
             Field::text(WebsiteSettings::ANALYTICS_ID, 'Meet-ID', section: 'Google Analytics', hint: 'Begint met G-. Leeg is uit.'),
             Field::text(WebsiteSettings::CLARITY_ID, 'Project-ID', section: 'Microsoft Clarity', hint: 'De code in het adres van je project, na clarity.microsoft.com/projects/view/. Leeg is uit. Clarity neemt het bezoek op, pas na akkoord op de cookiemelding. Het contactformulier is daarin onleesbaar.'),
         ];
+    }
+
+    /** @return list<Field> */
+    private static function area(): array
+    {
+        return [
+            Field::text(WebsiteSettings::WORK_FROM, 'Vanaf', required: true, section: 'Afstand', hint: 'De plaats in het midden van je werkgebied.'),
+            Field::text(WebsiteSettings::WORK_KM, 'Aantal kilometers', section: 'Afstand', hint: 'Hemelsbreed, zonder "km" erachter. Leeg: alle plaatsen tellen mee.'),
+            Field::area(WebsiteSettings::WORK_ALSO, 'Telt ook mee', section: 'Uitzonderingen', hint: 'Plaatsen die verder weg liggen, maar waar je wel werkt. Elk op een eigen regel.'),
+            Field::area(WebsiteSettings::WORK_NOT, 'Telt niet mee', section: 'Uitzonderingen', hint: 'Plaatsen dichterbij waar je niet werkt, of een woord zoals een provincie. Elk op een eigen regel.'),
+        ];
+    }
+
+    private static function places(string $name, mixed $value, Closure $fail): void
+    {
+        foreach (WorkArea::split(is_string($value) ? $value : '') as $place) {
+            if (! WorkArea::knows($place)) {
+                $fail("{$place} staat niet in de lijst met Nederlandse woonplaatsen. Controleer de spelling.");
+            }
+        }
     }
 
     private static function recipients(string $name, mixed $value, Closure $fail): void
