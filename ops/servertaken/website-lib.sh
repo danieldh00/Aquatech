@@ -34,15 +34,16 @@ set_website_hosts() { # <names>: one line of .env, rights and owner stay as they
 }
 
 # For every page of the sitemap (except /login, which goes to the Hub there) a line `<path> <sum>` over its title, description, canonical address, headings and images, asked inside a
-# web container as a visitor would. The names of built files differ between the two, so the whole page cannot be compared. An image keeps
-# only its file name.
+# web container as a visitor would. The names of built files differ between the two, so the whole page cannot be compared. Of an image
+# only the file name and the alt text count: the import writes the attributes of a text in an order of its own,
+# and writes alt="" where there was none.
 page_sums() { # <web container> <host>
   # shellcheck disable=SC2016 # runs in the container
   docker exec "$1" sh -c 'get() { wget -qO - -T 30 --header "Host: $1" --header "X-Forwarded-Proto: https" "http://127.0.0.1:8080$2"; }
     get "$1" /sitemap.xml | grep -o "<loc>[^<]*" | sed "s#<loc>[a-z]*://[^/]*##; s/&amp;/\&/g" | grep -vx /login | sort -u | while read -r path; do
       page="$(get "$1" "${path:-/}" | tr "\n" " ")"
       [ -n "$page" ] || { echo "${path:-/} geen-antwoord"; continue; }
-      printf "%s %s\n" "${path:-/}" "$(printf "%s" "$page" | grep -oE "<title[^>]*>[^<]*|<meta[^>]*name=\"description\"[^>]*>|<link[^>]*rel=\"canonical\"[^>]*>|<h[1-3][^>]*>[^<]*|<img[^>]*src=\"[^\"]*" | sed "s#src=\"[^\"]*/#src=\"#; s/^<\(h[1-3]\|title\)[^>]*>/<\1>/" | sha256sum | cut -c1-16)"
+      printf "%s %s\n" "${path:-/}" "$(printf "%s" "$page" | grep -oE "<title[^>]*>[^<]*|<meta[^>]*name=\"description\"[^>]*>|<link[^>]*rel=\"canonical\"[^>]*>|<h[1-3][^>]*>[^<]*|<img[^>]*>" | sed "/^<img/s# alt=\"\"##; s#^<img\(.*\) alt=\"\([^\"]*\)\"#<img alt=\"\2\"\1#; s#^\(<img alt=\"[^\"]*\"\|<img\).* src=\"\([^\"]*/\)\{0,1\}\([^\"/]*\)\".*#\1 \3#; s/^<\(h[1-3]\|title\)[^>]*>/<\1>/" | sha256sum | cut -c1-16)"
     done' sh "$2" </dev/null 2>/dev/null
 }
 
