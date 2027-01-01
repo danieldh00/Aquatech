@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Http;
 
+use App\Domains\Articles\Article;
+use App\Domains\Articles\SeriesVariants\SeriesVariant;
 use App\Domains\Webshop\Promo;
 use App\Domains\Webshop\ShopPricer;
 use App\Domains\Webshop\WebshopText;
@@ -61,6 +63,11 @@ final class UpdateArticleTermsRequest extends FormRequest
         return [function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;
+            }
+            $article = $this->route('article');
+            $id = $article instanceof Article ? $article->id : (is_string($article) ? $article : '');
+            if ($this->boolean('published') && SeriesVariant::withTemporaryCode(array_filter([$id => Article::query()->whereKey($id)->first(['id', 'code'])?->code], is_string(...))) !== []) {
+                $validator->errors()->add('published', WebshopText::get('temporary_code'));
             }
             $promo = $this->promo();
             if ($promo !== null) {

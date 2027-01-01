@@ -1020,6 +1020,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         <ArticleSpecifications
           :key="`${article.id}-${article.category_id ?? ''}`"
           :article-id="article.id"
+          @added="reloadFromBlock(article.id)"
         />
       </UiEditArea>
       <ArticlePendingCard

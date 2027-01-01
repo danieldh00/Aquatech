@@ -11,6 +11,9 @@ use App\Domains\Articles\Media\ArticleMedia;
 use App\Domains\Articles\PumpCurves\PumpCurveProposals;
 use App\Domains\Articles\PumpCurves\PumpCurveReader;
 use App\Domains\Articles\PumpCurves\PumpCurves;
+use App\Domains\Articles\SeriesVariants\MissingVariants;
+use App\Domains\Articles\SeriesVariants\SeriesVariant;
+use App\Domains\Articles\SeriesVariants\SeriesVariantReader;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Articles\Specifications\SpecSchema;
@@ -20,12 +23,13 @@ use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\AiModels;
 use App\Domains\Settings\AiUsageRecorder;
 use App\Domains\Settings\Settings;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 /**
  * Finds values for the fields of the block "Specificaties" with the organisation's own AI, in the PDFs and photos of the
  * article (`read`) or on the internet (`lookUp`) (Melding: TAK-0631): only the attributes of its category, per variant for an article group.
- * `readCurves` does the same for the block "Pompcurve" (Melding: TAK-0637).
+ * `readCurves` does the same for the block "Pompcurve" (Melding: TAK-0637), `missingVariants` names the variants of the series that the article group does not have (Melding: TAK-0639).
  * Checks that AI is on and set up and takes one request from the daily AI ceiling (given back when the service itself
  * failed). Nothing is stored: the screen shows the proposals and the user saves.
  *
@@ -36,6 +40,7 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type Grid from SpecValues
  * @phpstan-import-type SchemaRow from SpecSchema
  * @phpstan-import-type CurveProposal from PumpCurveProposals
+ * @phpstan-import-type Missing from MissingVariants
  */
 final class ArticleSpecReading
 {
@@ -60,6 +65,7 @@ final class ArticleSpecReading
         private readonly SpecValues $values,
         private readonly PumpCurveReader $curveReader,
         private readonly PumpCurves $curves,
+        private readonly SeriesVariantReader $variantReader,
     ) {}
 
     /**
@@ -115,6 +121,43 @@ final class ArticleSpecReading
 
         return ['proposals' => array_map(static fn (array $proposal): array => [...$proposal, 'article' => $articleOf[$proposal['article']]],
             PumpCurveProposals::from($read['answer'], $files, array_keys($articleOf))), 'model' => $read['model']];
+    }
+
+    /**
+     * The variants of the series in the PDFs of a main product that it does not have yet, and the ones that are not stocked.
+     * Without a PDF of the main product itself nothing is asked: a PDF of one variant says nothing about the series.
+     *
+     * @return array{missing: list<Missing>, unstocked: list<array{id: string, name: string}>}
+     *
+     * @throws OrderDocumentFailed when AI is off or not set up, the ceiling is reached or reading failed
+     */
+    public function missingVariants(Article $article): array
+    {
+        $unstocked = array_values(SeriesVariant::query()->select(['id', 'name'])->where('group_id', $article->id)->whereNull('article_id')->orderBy('name')->get()
+            ->map(static fn (SeriesVariant $variant): array => ['id' => $variant->id, 'name' => $variant->name])->all());
+        if (! $article->is_group || ! ArticleDocument::query()->where('article_id', $article->id)->exists()) {
+            return ['missing' => [], 'unstocked' => $unstocked];
+        }
+        $targets = [];
+        $existing = [];
+        // An archived variant is in the system too: it is not missing.
+        $rows = array_values(Article::query()->select(['id', 'code', 'name', 'sub_values'])->where('group_id', $article->id)->orderBy('sub_sort')->orderBy('code')->get()
+            ->map(static fn (Article $variant): array => ['id' => $variant->id, 'code' => $variant->code, 'name' => $variant->name, 'label' => implode(' ', array_map('strval', array_values($variant->sub_values)))])->all());
+        foreach ($rows === [] ? [] : $this->targets($article, $rows) as $index => $text) {
+            $key = 'a'.($index + 1);
+            $targets[] = ['key' => $key, 'text' => $text];
+            $fields = json_decode($text, true);
+            $existing[$key] = ['label' => $rows[$index]['label'] ?: $rows[$index]['name'], 'text' => is_array($fields) ? implode(' ', array_filter(Arr::flatten(Arr::except($fields, ['artikelgroep', 'merk'])), 'is_string')) : ''];
+        }
+        $apiKey = $this->apiKey('Lezen');
+        $model = $this->settings->string('aiModel');
+        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
+        $files = $this->files($article, [], withPictures: false);
+        $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets));
+        $this->usage->record('varianten_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
+        $brand = $article->main_group_id === null ? null : Brand::query()->whereKey($article->main_group_id)->value('name');
+
+        return ['missing' => MissingVariants::from($read['answer'], array_column($files, 'name', 'key'), $existing, array_column($unstocked, 'name'), $article->name.' '.(is_string($brand) ? $brand : '')), 'unstocked' => $unstocked];
     }
 
     /**

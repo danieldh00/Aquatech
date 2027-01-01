@@ -67,7 +67,9 @@ const categorySpecsSchema = z.object({
 export type CategorySpecs = z.infer<typeof categorySpecsSchema>
 
 const valuesSchema = record(z.array(z.string()))
-const gridRowSchema = z.object({ id: z.guid(), code: z.string(), name: z.string(), label: z.string(), values: valuesSchema })
+const gridRowSchema = z.object({ id: z.guid(), code: z.string(), name: z.string(), label: z.string(),
+  /** Added from a PDF: has a temporary code and stays out of the webshop until it has its own (Melding: TAK-0639). */
+  new: z.boolean(), values: valuesSchema })
 export type SpecGridRow = z.infer<typeof gridRowSchema>
 
 const gridSchema = z.object({
@@ -211,6 +213,37 @@ export async function readArticleSpecs(articleId: string, articles: string[], at
 export async function lookUpArticleSpecs(articleId: string, articles: string[], attributes: string[], known: KnownSpelling[], client: ApiClient = api): Promise<SpecProposal[]> {
   const path = `/api/articles/${encodeURIComponent(articleId)}/specs/lookup`
   return (await client.request(path, { method: 'POST', body: { articles, attributes, known }, schema: proposalsSchema })).proposals
+}
+
+const missingVariantSchema = z.object({
+  name: z.string(),
+  /** Name of the PDF. */
+  source: z.string(),
+  /** Why to look at it first, such as "Lijkt op …"; empty when it is clear. */
+  doubt: z.string(),
+})
+export type MissingVariant = z.infer<typeof missingVariantSchema>
+const unstockedSchema = z.object({ id: z.guid(), name: z.string() })
+export type UnstockedVariant = z.infer<typeof unstockedSchema>
+
+/** The variants of the series in the PDFs of a main product that it does not have, and those that are not stocked (Melding: TAK-0639). Stores nothing. */
+export function readMissingVariants(groupId: string, client: ApiClient = api): Promise<{ missing: MissingVariant[]; unstocked: UnstockedVariant[] }> {
+  return client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { method: 'POST', schema: z.object({ missing: z.array(missingVariantSchema), unstocked: z.array(unstockedSchema) }) })
+}
+
+/** "Toevoegen": makes the variant under the main product; returns its row in the grid. */
+export async function addSeriesVariant(groupId: string, name: string, client: ApiClient = api): Promise<SpecGridRow> {
+  return (await client.request(`/api/articles/${encodeURIComponent(groupId)}/series-variants`, { method: 'POST', body: { name }, schema: z.object({ row: gridRowSchema }) })).row
+}
+
+/** "Niet voeren": the variant is not reported again for this main product. */
+export function unstockVariant(groupId: string, name: string, client: ApiClient = api): Promise<UnstockedVariant> {
+  return client.request(`/api/articles/${encodeURIComponent(groupId)}/unstocked-variants`, { method: 'POST', body: { name }, schema: unstockedSchema })
+}
+
+/** "Toch voeren": takes "Niet voeren" back. */
+export async function stockVariant(groupId: string, variantId: string, client: ApiClient = api): Promise<void> {
+  await client.request(`/api/articles/${encodeURIComponent(groupId)}/unstocked-variants/${encodeURIComponent(variantId)}`, { method: 'DELETE' })
 }
 
 export interface SpecExportQuery {
