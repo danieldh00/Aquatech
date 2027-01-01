@@ -249,6 +249,12 @@ test('a run that is prepared but not going yet keeps others out; half a preparat
   const write = (age) => fs.writeFileSync(path.join(prepared, 'run.json'), JSON.stringify({ run: '20270101-000000-00000000', epoch: Date.now() / 1000 - age }));
   write(0);
   assert.match((await ask(start)).error, /still going/);
+  // A finished run with a later name, as in the hour after the clock went back, does not hide it.
+  const finished = path.join(runs, '20270101-005900-00000000');
+  fs.mkdirSync(finished);
+  fs.writeFileSync(path.join(finished, 'run.json'), JSON.stringify({ run: '20270101-005900-00000000', epoch: Date.now() / 1000 - 60 }));
+  fs.writeFileSync(path.join(finished, 'result.json'), JSON.stringify({ state: 'done' }));
+  assert.match((await ask(start)).error, /still going/);
   write(60); // its process never came
   fs.mkdirSync(path.join(runs, '20990101-000000-00000000'));
   const started = await ask(start);
@@ -272,6 +278,15 @@ test('the owner can close the gate on the host', async (t) => {
   assert.match((await ask({ action: 'projects' })).error, /closed the gate/);
   await gate(['aan']);
   assert.deepStrictEqual(Object.keys((await ask({ action: 'projects' })).projects), ['aquatech', 'avanta']);
+});
+
+test('the installer recognises the sign-in of Access', () => {
+  const script = fs.readFileSync(path.join(ROOT, 'deploy/apps01/poort/installeren.sh'), 'utf8');
+  const pattern = new RegExp(/grep -qiE '([^']+)' <<<"\$HEADERS"/.exec(script)[1], 'i');
+  // What Cloudflare really answers with Managed OAuth on, and with it off.
+  assert.match('www-authenticate: Bearer realm="OAuth", error="invalid_token", resource_metadata="https://host.example/.well-known/cloudflare-access-protected-resource/mcp"', pattern);
+  assert.match('location: https://team.cloudflareaccess.com/cdn-cgi/access/login/host.example', pattern);
+  for (const other of ['HTTP/2 530', 'location: https://host.example/login', 'www-authenticate: Basic realm="x"']) assert.doesNotMatch(other, pattern);
 });
 
 test('every task in zonder-akkoord.txt exists and has a reason', () => {

@@ -395,9 +395,9 @@ def do_start(request):
         raise Refused(still_going)
     try:
         # A run that was just prepared and whose own process does not hold the lock yet. Not run_state(): that tries the lock itself.
-        for newest_run in all_runs()[:1]:
-            prepared = read_json(f"{RUNS_DIR}/{newest_run}/run.json", {}).get("epoch", 0)
-            if not os.path.exists(f"{RUNS_DIR}/{newest_run}/result.json") and time.time() - prepared < 30:
+        for other in all_runs():
+            prepared = read_json(f"{RUNS_DIR}/{other}/run.json", {}).get("epoch", 0)
+            if not os.path.exists(f"{RUNS_DIR}/{other}/result.json") and time.time() - prepared < 30:
                 raise Refused(still_going)
         commits = Commits(name, project)  # under the lock, so no other start can change the last commit in between
         sha = commits.choose(wanted)
@@ -409,7 +409,8 @@ def do_start(request):
                 raise Refused("nothing was started. These open tasks delete something or cannot be undone, or are not marked as undoable, "
                               f"and need the owner's yes for exactly this list: {', '.join(need_yes)}")
             raise Refused("nothing was started: none of the open tasks needs an approval any more; look at the open tasks again")
-        run_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}"
+        # UTC, so the names also sort by time in the hour after the clock goes back.
+        run_id = f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{secrets.token_hex(4)}"
         os.makedirs(f"{RUNS_DIR}/{run_id}", mode=0o700)
         write_json(f"{RUNS_DIR}/{run_id}/run.json", {
             "run": run_id, "project": name, "commit": sha, "tasks": tasks, "approved_tasks": need_yes, "owner_said": owner_said,
