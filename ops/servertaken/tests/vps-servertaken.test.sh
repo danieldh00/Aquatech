@@ -13,7 +13,7 @@ mkdir -p "$WORK/bin" "$FAKE_STATE" "$FAKE_REPO/deploy/vps" "$FAKE_REPO/ops/serve
 LIST="$REPO_SRC/backend/resources/servertaken/vps.txt"
 cp "$REPO_SRC/deploy/vps/servertaken.sh" "$FAKE_REPO/deploy/vps/"
 cp "$LIST" "$FAKE_REPO/backend/resources/servertaken/"
-cp "$REPO_SRC"/ops/servertaken/{lib,back-up-lib}.sh "$FAKE_REPO/ops/servertaken/"
+cp "$REPO_SRC"/ops/servertaken/{lib,back-up-lib,switch-lib}.sh "$FAKE_REPO/ops/servertaken/"
 
 # Every server task records its call; it fails when $FAKE_STATE/fail names it. 0001 makes the stack like the real one.
 for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving 0024-wordpress-shop 0009-back-ups-beheren 0025-livegang-controle 0030-productie-vullen; do
@@ -171,6 +171,13 @@ if run bijwerken; then fail "bijwerken needs a confirmation"; fi
 [ ! -s "$FAKE_STATE/calls" ] || fail "nothing ran without a confirmation"
 run bijwerken --yes || fail "bijwerken"
 [ "$(cat "$FAKE_STATE/calls")" = "$(printf '0001 hub-test %s\n0002 hub-test --force' "$SHA")" ] || fail "bijwerken moves the checkout and restarts once"
+# The real check gets every file it needs from the fixed command (Melding: TAK-0663).
+mv "$FAKE_REPO/ops/servertaken/0025-livegang-controle.sh" "$WORK/0025.fake"; cp "$REPO_SRC/ops/servertaken/0025-livegang-controle.sh" "$FAKE_REPO/ops/servertaken/"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/docker"; chmod +x "$WORK/bin/docker"
+if run controle; then fail "nothing runs here, so there are red lines"; fi
+grep -q 'onderdelen: niet gezond' "$WORK/out" && grep -q 'geheugen' "$WORK/out" && grep -q 'app-sleutel' "$WORK/out" || fail "the real check runs to the end"
+if grep -q -e 'No such file' -e 'unbound' "$WORK/out"; then fail "the real check misses a file"; fi
+rm "$WORK/bin/docker"; mv "$WORK/0025.fake" "$FAKE_REPO/ops/servertaken/0025-livegang-controle.sh"
 pass "controle only looks; bijwerken moves the server files to the commit and restarts the stack once, after a yes"
 
 # The production Hub next to the test stand (Melding: TAK-0625, ADR 0192).
