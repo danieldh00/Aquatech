@@ -126,8 +126,8 @@ final readonly class DatabasePages implements PageContent
     public function sitemapPaths(): array
     {
         return [
-            // The order of the old sitemap, with the addresses that only redirect.
-            ...['', '/login', '/over-ons', '/diensten', '/projecten', '/levering-producten', '/levering/producten'],
+            // The order of the old sitemap, with the addresses that only redirect. Not /login: that one goes to the Hub.
+            ...['', '/over-ons', '/diensten', '/projecten', '/levering-producten', '/levering/producten'],
             ...['/contact', '/offerte-aanvragen', '/quotation', '/sitemap', '/'.self::THANKS],
             ...Service::query()->orderBy('id')->get(['slug'])->map(static fn (Service $service): string => "/diensten/{$service->slug}"),
             ...SiteLists::locationPages()->get(['name'])->map(static fn (Page $page): string => LocationAddress::of($page->name)),

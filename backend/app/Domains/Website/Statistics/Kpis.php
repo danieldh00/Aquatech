@@ -4,6 +4,7 @@ namespace App\Domains\Website\Statistics;
 
 use App\Domains\Inquiries\Inquiry;
 use App\Domains\Website\Pages\LocationAddress;
+use App\Domains\Website\Transfer\InquiriesImport;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -55,10 +56,11 @@ final class Kpis
         ];
     }
 
-    /** @return Builder<Inquiry> The aanvragen of its form; a mail is not one. */
+    /** @return Builder<Inquiry> The aanvragen of its form; a mail is not one, and those from before this website are no result of it. */
     private function requestQuery(): Builder
     {
-        return Inquiry::query()->where('site', Inquiry::SERVICE)->where('kind', '<>', Inquiry::MAIL);
+        return Inquiry::query()->where('site', Inquiry::SERVICE)->where('kind', '<>', Inquiry::MAIL)
+            ->where(static fn (Builder $query) => $query->whereNull('site_key')->orWhereNotLike('site_key', InquiriesImport::OLD.'%'));
     }
 
     /** @return array<string, int> per day */

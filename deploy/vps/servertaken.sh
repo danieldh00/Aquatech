@@ -37,7 +37,7 @@ LEDGER="host-tasks.json"
 # A second Hub needs about 700 MB when it is quiet; the rest is for its first start and for the updates of both.
 PRODUCTION_MIN_MB="${PRODUCTION_MIN_MB:-1500}"
 # Server tasks `taak` may start: those that make sense on a stand-alone server.
-TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 0027 0030 "
+TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 0027 0030 0031 0032 "
 TAAK_WITHOUT_STACK=" 0011 0015 0024 0028 "
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
