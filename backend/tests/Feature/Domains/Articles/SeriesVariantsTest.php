@@ -434,4 +434,15 @@ final class SeriesVariantsTest extends TestCase
         $this->assertSame(['variants' => []], $read['answer']);
         Http::assertSent(static fn (Request $request): bool => str_contains($request->body(), 'Pomp 4') && str_contains($request->body(), '"like"') && str_contains($request->body(), 'Verzin of bereken geen typen') && str_contains($request->body(), '[230V of 400V?]'));
     }
+
+    /** Every address that waits for the AI service gets longer than the 120 s of the HTTP client; the rest of /api/ stops at 60 s. */
+    public function test_the_web_server_waits_for_every_reading(): void
+    {
+        $config = (string) file_get_contents(base_path('../ops/docker/web/nginx.conf'));
+        $this->assertSame(1, preg_match('/location ~ (\^\S+) \{\s+include \S+;\s+fastcgi_read_timeout 130s;/', $config, $found));
+        foreach (['articles.documents.specs', 'articles.documents.variants', 'articles.documents.pump-curves', 'articles.specs.lookup'] as $route) {
+            $path = route($route, ['article' => '01a2ccb0-3877-7a20-9d69-59a2e5ac6034'], false);
+            $this->assertMatchesRegularExpression('#'.($found[1] ?? '').'#', $path);
+        }
+    }
 }
