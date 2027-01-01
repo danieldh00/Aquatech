@@ -17,7 +17,7 @@ final class RightsTest extends TestCase
             $this->assertSame($info['mobile'], Rights::exists("mobiel.$domain"), $domain);
             $this->assertArrayHasKey($info['group'], Rights::GROUPS);
         }
-        $this->assertCount(16, Rights::DOMAINS);
+        $this->assertCount(17, Rights::DOMAINS);
         foreach (['uitbesteden', 'hoofdbeheer', 'voorraad', 'pwa', 'pwa.inkoop', 'nacalculatie'] as $gone) {
             $this->assertFalse(Rights::exists($gone), $gone);
         }

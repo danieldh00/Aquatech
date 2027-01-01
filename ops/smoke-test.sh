@@ -335,7 +335,7 @@ assets="$(grep -oE '/build/assets/[A-Za-z0-9_.-]+' <<<"$out" | sort -u)"
 for path in $assets; do
   has "$(site "$path" -O /dev/null)" 'cache-control: public, max-age=31536000, immutable' || fail "$path: app and web image have another build of the website"
 done
-for path in /css/style.css /img/favicon.png /robots.txt /favicon.ico /pdf/privacyverklaring-aquatech-service.pdf; do site "$path" >/dev/null || fail "$path of the website"; done
+for path in /css/style.css /fonts/fonts.css /img/favicon.png /robots.txt /favicon.ico /pdf/privacyverklaring-aquatech-service.pdf; do site "$path" >/dev/null || fail "$path of the website"; done
 has "$(site '/pdf/Privacyverklaring%20HVT%20Beregening.pdf' -O /dev/null)" 'location: /pdf/privacyverklaring-aquatech-service.pdf' || fail "old name of the PDF must redirect"
 for path in /api/status /up /app/ /app/inloggen /pwa/ /assets/shop.css /zoeken/ /storage/images/x.png; do
   has "$(site "$path" -O /dev/null || true)" 'HTTP/1.[01] 404' || fail "$path must not exist on the website"
@@ -360,6 +360,8 @@ out="$({
 } | compose exec -T hub-edge nc 127.0.0.1 8080 || true)"
 has "$out" '"redirect"' || fail "the contact form of the website: $out"
 has "$(edge_get "$thanks" -O /dev/null || true)" 'HTTP/1.[01] 404' || fail "pages of the website must not exist on the Hub"
+# The page builder draws pages of the website in the app.
+for path in /css/style.css /css/bewerken.css /fonts/fonts.css /img/favicon.png; do has "$(edge_get "$path" -O /dev/null || true)" 'HTTP/1.[01] 200' || fail "$path for the page builder"; done
 ok "website: own names, drawn on the server, page cache, built and static files, contact form with a photo, nothing of the Hub or the shop"
 
 

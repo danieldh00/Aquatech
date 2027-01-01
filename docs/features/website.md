@@ -1,6 +1,6 @@
 # Website aquatechservice.nl in the Hub
-Content, images, settings, keys and figures of the website, taken over from its own containers. The Hub can show it on its own addresses; the website still serves itself until the switch. Being built in parts. Melding: TAK-0635.
-Where: backend/app/Domains/Website/, backend/routes/website.php, frontend/src/website/, frontend/website-assets/, ops/docker/web/templates/website.conf.template
+Content, images, settings, keys and figures of the website, taken over from its own containers. The Hub can show it on its own addresses; the website still serves itself until the switch. Managed in Aquatechservice > Website. Being built in parts. Melding: TAK-0635.
+Where: backend/app/Domains/Website/, backend/routes/website.php, frontend/src/website/, frontend/src/views/website/, frontend/src/page-builder/, frontend/website-assets/, ops/docker/web/templates/website.conf.template
 ADR: 0196
 
 - Tables: `site_*` (migration 0694), except `site_figures` (site-figures.md). `old_id` = the number of the row on the website. Lists never read `site_files.data`.
@@ -14,3 +14,9 @@ ADR: 0196
 - Uploaded images come from `site_files` (`Pages/ImageController.php`), the ones of the old site from `frontend/website-assets/storage/`.
 - Build: `npm run build-website`. `dist-website/` goes into the web image, its `manifest.json` and `website.mjs` (loaded by `src/shop/ssr.ts` for every page that is not `Shop/…`) into the app image. Keep the white space and attribute order of the templates: they are the markup of the old site.
 - Tests: `tests/Concerns/WithWebsite.php` puts the public content of `tests/Fixtures/website/` in the database. A new public address needs a test in `WebsiteAbuseTest`.
+- Rights: `website.inzien`, `website.bewerken`, `website.volledig` (delete). They do not depend on the webshop module.
+- Admin (`Admin/`): one class per kind in `Admin/Kinds/` gives the columns, fields and rules; the screens `ContentList.vue` and `ContentForm.vue` draw what the server says. A new field or kind is only such a class. A stored text that nobody changed is saved exactly as it was. A page is never deleted, the rest goes to the archive of the website (`site_deleted_items`).
+- Nothing can be added before the take-over (409 `no_website`). After the first real change `website:inlezen` refuses, except with `--overschrijven` (`WebsiteImport::lock()`; the service provider listens to the models).
+- Images (`Images/`): uploads are checked by content, lose their metadata (place, device) and go into `site_files`.
+- Page builder (`Builder/`): a layout per page with a draft, a published and a previous version. `frontend/src/page-builder/` is the shared editor; `views/website/builder/` has the blocks of the site and `views/webshop/inhoud/live/` those of the shop. A new block: `Builder/` (rules and `BuiltPage`), `site-blocks.ts`, `website/components/BlockBody.vue`; `WebsiteBuilderTest` compares both lists.
+- The app draws the site's own components in a frame with `/css/`, `/fonts/` and `/img/` of the website, which nginx also serves on the address of the Hub. The CSP of the app ignores style attributes, so `stored-styles.ts` sets them by script.

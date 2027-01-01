@@ -1,18 +1,28 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, type Directive } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, type Directive } from 'vue'
 
-import { BLOCK_KINDS, MAX_BLOCKS, type EditorBlock } from './editor-blocks'
+import { kindOf, MAX_BLOCKS, type EditorBlock } from './blocks'
+import { BUILDER_KEY } from './builder-key'
 import EditorIcon from './EditorIcon.vue'
-import PageContent from './PageContent.vue'
-import { DEVICES, boxOf, frameDocument, placeAt, textOf, type Box, type Device } from './page-frame'
-import type { ShownPage } from './use-page-draft'
+import { boxOf, placeAt, textOf, type Box, type PageFrame } from './page-frame'
+import { keepStyles } from './stored-styles'
 
 /**
- * The live page: the page of the shop in a frame with the width of a pc, tablet or phone. Clicking selects a block, clicking a
+ * The live page: the page of the shop or the website (the slot) in a frame with the width of a screen. Clicking selects a block, clicking a
  * text lets you type in it, and the bar of the selected block moves, copies and removes it. Dragging a block (from the
  * list or by its grip) shows a line where it lands. What happens is reported; the page draft does the work.
  */
-const props = defineProps<{ page: ShownPage | null, blocks: EditorBlock[], selected: number | null, editing: boolean, device: Device, pageEpoch: number }>()
+const props = defineProps<{
+  frame: PageFrame
+  blocks: EditorBlock[]
+  selected: number | null
+  editing: boolean
+  /** Width of the screen in pixels. */
+  width: number
+  /** Changes with every change of what the page shows: then the places of the blocks are measured again. */
+  shown: unknown
+}>()
+defineSlots<{ default: () => unknown }>()
 
 const emit = defineEmits<{
   select: [uid: number | null, picture?: string]
@@ -28,6 +38,10 @@ const emit = defineEmits<{
   redo: []
 }>()
 
+const builder = inject(BUILDER_KEY)
+if (builder === undefined) throw new Error('LivePage stands outside the page builder')
+const { set } = builder
+
 /** Puts an element of the overlay on its place, by script: the content security policy allows no style attributes. */
 const vPlace: Directive<HTMLElement, Partial<Box>> = (element, { value }) => {
   for (const side of ['left', 'top', 'width', 'height'] as const) {
@@ -37,21 +51,9 @@ const vPlace: Directive<HTMLElement, Partial<Box>> = (element, { value }) => {
 }
 
 const stage = useTemplateRef<HTMLElement>('stage')
-const frame = useTemplateRef<HTMLIFrameElement>('frame')
+const iframe = useTemplateRef<HTMLIFrameElement>('iframe')
 const body = shallowRef<HTMLElement | null>(null)
 const layer = shallowRef<HTMLElement | null>(null)
-/** The document is made once, with the version of the first answer. */
-const source = ref('')
-watch(() => props.page, (page) => {
-  if (source.value === '' && page !== null) source.value = frameDocument(page.model.layout.version)
-}, { immediate: true })
-
-/** The page as it is drawn: the example leaves out the blocks that have nothing to show. */
-const shown = computed<ShownPage | null>(() => {
-  const page = props.page
-  if (page === null || props.editing || !('blocks' in page.model.page)) return page
-  return { ...page, model: { ...page.model, page: { ...page.model.page, blocks: page.model.page.blocks.filter((block) => block.type !== 'empty') } } } as ShownPage
-})
 
 /* ---------- size ---------- */
 
@@ -59,9 +61,9 @@ const scale = ref(1)
 
 function fit(): void {
   const room = stage.value
-  const element = frame.value
+  const element = iframe.value
   if (room === null || element === null) return
-  const width = DEVICES[props.device][1]
+  const width = props.width
   const space = room.clientWidth < 600 ? 0 : 32
   scale.value = Math.min(1, (room.clientWidth - space) / width)
   const height = (room.clientHeight - space) / scale.value
@@ -101,8 +103,8 @@ function measure(): void {
     })
     boxes.value = next
     pageWidth.value = body.value.clientWidth
-    const main = body.value.querySelector('main')
-    emptyTop.value = main === null ? 240 : boxOf(main).top + boxOf(main).height
+    const above = body.value.querySelector(props.frame.above)
+    emptyTop.value = above === null ? 240 : boxOf(above).top + boxOf(above).height
   })
 }
 
@@ -137,7 +139,7 @@ const lineTop = computed(() => {
 async function reveal(uid: number): Promise<void> {
   await nextTick()
   const element = [...body.value?.querySelectorAll('[data-block]') ?? []].find((candidate) => uidOf(candidate) === uid)
-  const view = frame.value?.contentWindow
+  const view = iframe.value?.contentWindow
   if (element === undefined || !view) return
   const box = boxOf(element)
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -158,7 +160,7 @@ let dragged = false
  */
 function startDrag(event: PointerEvent, label: string, drop: (place: number) => void): void {
   const grip = event.currentTarget as HTMLElement | null
-  const element = frame.value
+  const element = iframe.value
   const view = element?.contentWindow
   if (grip === null || element === null || !view || event.button !== 0) return
   const inside = grip.ownerDocument !== document
@@ -216,7 +218,7 @@ function startDrag(event: PointerEvent, label: string, drop: (place: number) => 
 
 function dragSelected(event: PointerEvent): void {
   const block = selectedBlock.value
-  if (block !== undefined) startDrag(event, BLOCK_KINDS[block.type].label, (place) => { emit('move', block.uid, place) })
+  if (block !== undefined) startDrag(event, kindOf(set, block.type).label, (place) => { emit('move', block.uid, place) })
 }
 
 /* ---------- clicking and typing on the page ---------- */
@@ -234,7 +236,13 @@ const EDITABLE = '[data-text],[data-rich],[data-page]'
 function onClick(event: MouseEvent): void {
   const target = targetOf(event)
   if (target === null) return
-  if (target.closest('a, button, [type="submit"]') !== null) event.preventDefault()
+  if (props.frame.still) {
+    event.preventDefault()
+    // The components of the page must not hear it either: its menu would open.
+    event.stopPropagation()
+  } else if (target.closest('a, button, [type="submit"]') !== null) {
+    event.preventDefault()
+  }
   if (!props.editing) return
   const summary = target.closest('summary')
   if (summary?.closest('details')?.open === true) event.preventDefault()
@@ -265,10 +273,10 @@ function onInput(event: Event): void {
   const path = area.getAttribute('data-text')
   const field = area.getAttribute('data-page')
   // A browser leaves a line break in a text that was emptied; without it the hint shows again.
-  if (rich === null && textOf(area).trim() === '') area.textContent = ''
+  if (rich === null && area.textContent.trim() === '') area.textContent = ''
   if (rich !== null && uid !== null) emit('type', uid, rich, area.innerHTML)
-  else if (path !== null && uid !== null) emit('type', uid, path, textOf(area))
-  else if (field === 'title' || field === 'intro') emit('typePage', field, textOf(area))
+  else if (path !== null && uid !== null) emit('type', uid, path, textOf(area, LONG.test(path)))
+  else if (field === 'title' || field === 'intro') emit('typePage', field, textOf(area, LONG.test(field)))
   measure()
 }
 
@@ -324,11 +332,15 @@ function onPointer(event: PointerEvent): void {
   if (target !== null) hovered.value = uidOf(target)
 }
 
-const prevent = (event: Event): void => { event.preventDefault() }
+function prevent(event: Event): void {
+  event.preventDefault()
+  // A form of the page must not hear that it is sent.
+  event.stopPropagation()
+}
 
 /** Ends typing on the page. */
 function leaveText(): void {
-  const active = frame.value?.contentDocument?.activeElement
+  const active = iframe.value?.contentDocument?.activeElement
   if (active !== null && active !== undefined && active !== body.value) (active as HTMLElement).blur()
 }
 
@@ -336,17 +348,20 @@ function leaveText(): void {
 
 let sizes: ResizeObserver | null = null
 let growth: ResizeObserver | null = null
+let styles: MutationObserver | null = null
 
 /** The frame is ready: draw the page in its body, and the overlay next to it. */
 function ready(): void {
-  const page = frame.value?.contentDocument
-  if (!page || source.value === '') return
+  const page = iframe.value?.contentDocument
+  if (!page || props.frame.source === '') return
   const top = page.createElement('div')
   top.className = 'edit-layer'
   page.documentElement.append(top)
   page.addEventListener('click', onClick, true)
   page.addEventListener('submit', prevent, true)
   page.addEventListener('dragstart', prevent)
+  // Dropping puts HTML of another page in a text.
+  page.addEventListener('drop', prevent)
   page.addEventListener('focusin', onFocus)
   page.addEventListener('focusout', onBlur)
   page.addEventListener('input', onInput)
@@ -361,13 +376,14 @@ function ready(): void {
   layer.value = top
   growth = new ResizeObserver(measure)
   growth.observe(page.body)
+  styles = keepStyles(page.body)
   fit()
 }
 
-watch(() => props.editing, (editing) => { frame.value?.contentDocument?.documentElement.classList.toggle('editing', editing) })
+watch(() => props.editing, (editing) => { iframe.value?.contentDocument?.documentElement.classList.toggle('editing', editing) })
 watch(body, (element) => { element?.ownerDocument.documentElement.classList.toggle('editing', props.editing) })
-watch(() => [props.page, props.selected, props.editing], () => { void nextTick(measure) })
-watch(() => props.device, () => { void nextTick(fit) })
+watch(() => [props.shown, props.selected, props.editing], () => { void nextTick(measure) })
+watch(() => props.width, () => { void nextTick(fit) })
 
 onMounted(() => {
   sizes = new ResizeObserver(fit)
@@ -377,6 +393,7 @@ onBeforeUnmount(() => {
   stopDrag?.()
   sizes?.disconnect()
   growth?.disconnect()
+  styles?.disconnect()
   cancelAnimationFrame(measuring)
 })
 
@@ -391,14 +408,13 @@ defineExpose({
   <div
     ref="stage"
     class="live-stage"
-    :class="device"
   >
     <iframe
-      v-if="source"
-      ref="frame"
+      v-if="frame.source"
+      ref="iframe"
       class="live-frame"
-      title="De pagina zoals in de webshop"
-      :srcdoc="source"
+      :title="frame.title"
+      :srcdoc="frame.source"
       @load="ready"
     />
     <p
@@ -408,14 +424,10 @@ defineExpose({
       De pagina wordt geladen…
     </p>
     <Teleport
-      v-if="body && shown"
+      v-if="body"
       :to="body"
     >
-      <PageContent
-        :key="`${String(editing)}-${pageEpoch}-${shown.component}-${shown.model.page.kind}`"
-        :page="shown"
-        :editing="editing"
-      />
+      <slot />
     </Teleport>
     <Teleport
       v-if="layer && editing"
@@ -452,7 +464,7 @@ defineExpose({
           >
             <EditorIcon name="grip" />
           </button>
-          <b>{{ BLOCK_KINDS[selectedBlock.type].label }}</b>
+          <b>{{ kindOf(set, selectedBlock.type).label }}</b>
           <button
             type="button"
             aria-label="Omhoog"
@@ -480,7 +492,7 @@ defineExpose({
             <EditorIcon name="cog" />
           </button>
           <button
-            v-if="!BLOCK_KINDS[selectedBlock.type].once"
+            v-if="!kindOf(set, selectedBlock.type).once"
             type="button"
             aria-label="Dupliceren"
             title="Dupliceren"

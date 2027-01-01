@@ -3,10 +3,13 @@
 namespace App\Domains\Website\Transfer;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Website\Models\Page;
 use App\Domains\Website\Pages\PageCache;
 use App\Support\Tenancy\Tenancy;
 use finfo;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,23 +30,52 @@ final class WebsiteImport
     /** @var array<string, string> What a browser may get as an image of the website; no SVG, which can hold scripts. */
     private const array IMAGES = ['image/jpeg' => 'jpe?g', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
 
+    /** In site_settings: the content was changed in this Hub, so taking over the old website again would throw that away. */
+    public const string LOCK = 'managed_in_hub';
+
     /** @var array<string, array<string, string>> Table of the website => its number of a row => the id here */
     private array $ids = [];
 
     public function __construct(private readonly Tenancy $tenancy, private readonly AuditLog $audit) {}
 
+    /** Whether the website is in this Hub. */
+    public static function isDone(): bool
+    {
+        return Page::query()->exists();
+    }
+
+    /** What somebody adds before that would lock the take-over, so it is refused. */
+    public static function mustBeDone(): void
+    {
+        if (! self::isDone()) {
+            throw new HttpResponseException(new JsonResponse(['code' => 'no_website', 'message' => 'De website is nog niet overgenomen in deze Hub.'], 409));
+        }
+    }
+
+    /** Called with every change of the content in this Hub. */
+    public static function lock(): void
+    {
+        DB::table('site_settings')->insertOrIgnore([
+            'id' => Str::uuid7()->toString(), 'tenant_id' => app(Tenancy::class)->id(), 'name' => self::LOCK, 'value' => '1', 'secret' => false, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     /**
      * @param  iterable<string>  $lines
+     * @param  bool  $overwrite  Also when content was changed in this Hub: that is lost then
      * @return array<string, int> the number of rows per table of the website
      *
      * @throws WebsiteRefused
      */
-    public function read(iterable $lines): array
+    public function read(iterable $lines, bool $overwrite = false): array
     {
         $this->ids = [];
 
-        return DB::transaction(function () use ($lines): array {
+        return DB::transaction(function () use ($lines, $overwrite): array {
             DB::statement('select pg_advisory_xact_lock(hashtext(?))', ['website:'.$this->tenancy->id()]);
+            if (! $overwrite && DB::table('site_settings')->where('tenant_id', $this->tenancy->id())->where('name', self::LOCK)->exists()) {
+                throw new WebsiteRefused('De website is al aangepast in deze Hub. Opnieuw overnemen gooit die wijzigingen weg; gebruik daarvoor --overschrijven. Er is niets overgenomen.');
+            }
             $tail = $this->store($lines);
             $counts = [];
             foreach ([...array_keys(WebsiteTables::ROWS), 'settings', 'files'] as $table) {

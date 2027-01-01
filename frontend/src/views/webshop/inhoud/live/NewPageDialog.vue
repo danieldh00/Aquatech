@@ -7,8 +7,9 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 
+import TextField from '@/page-builder/TextField.vue'
+
 import { PAGE_TYPE_LABELS, SLUG_PATTERN, pageFields, pageForServer, pagePath, type PageType } from '../content-model'
-import TextField from '../TextField.vue'
 
 /** Asks the title and the address of a new page and stores it as a draft, so that the page editor can open it. */
 const props = defineProps<{ view: ContentView, type: PageType }>()

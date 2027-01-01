@@ -224,7 +224,7 @@ final readonly class DatabasePages implements PageContent
     }
 
     /** The address of a page; null for a row that is no page. */
-    private function address(Page $page): ?string
+    public function address(Page $page): ?string
     {
         $fixed = array_search($page->name, self::FIXED, true);
 
@@ -291,7 +291,7 @@ final readonly class DatabasePages implements PageContent
     }
 
     /** Without capitals and accents. Not with `unaccent` of PostgreSQL: an extension the Hub would need for this alone. */
-    private static function plain(string $text): string
+    public static function plain(string $text): string
     {
         return Str::lower(Str::ascii(rtrim($text)));
     }

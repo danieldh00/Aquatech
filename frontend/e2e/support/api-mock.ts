@@ -382,6 +382,30 @@ async function mockInquiries(page: Page): Promise<void> {
         },
       }),
   )
+  await mockWebsite(page)
+}
+
+/** The content of the website: a list and one form with every kind of field. */
+async function mockWebsite(page: Page): Promise<void> {
+  const project = { id: '0193a1c2-7d4e-7f00-8a00-0000000f0201', name: 'Project in Nunspeet', address: '/project/nunspeet' }
+  const field = (name: string, label: string, type: string, section = '') => ({ name, label, type, section, hint: null, required: name === 'title', locked: false })
+  await page.route('**/storage/images/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><rect width="96" height="64" fill="#37bac8"/></svg>' }))
+  await page.route(
+    (url) => url.pathname.includes('/api/website/content/'),
+    (route) => {
+      const single = new URL(route.request().url()).pathname.endsWith(project.id)
+      return route.fulfill({
+        json: single
+          ? {
+              ...project, singular: 'Project', site: null, can_delete: true, builder: null, photo_texts: true,
+              fields: [field('title', 'Titel', 'text'), field('text', 'Tekst 1', 'html', 'Teksten'), field('image', 'Foto', 'image', 'Foto\'s'), field('description', 'Meta omschrijving', 'area', 'Zoekmachines')],
+              values: { title: project.name, text: '<h2>Bron boren</h2><p>We zijn begonnen met het boren van een bron.</p>', image: null, description: 'Een project.' },
+              photos: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0202', image: 'images/proef.jpg', text: '<p>De pomp</p>' }],
+            }
+          : { ready: true, singular: 'Project', site: null, columns: [{ key: 'title', label: 'Titel' }, { key: 'place', label: 'Plaats' }], rows: [{ ...project, cells: { title: project.name, place: 'Nunspeet' } }] },
+      })
+    },
+  )
 }
 
 /** Klanten, the customer card and Debiteuren. */

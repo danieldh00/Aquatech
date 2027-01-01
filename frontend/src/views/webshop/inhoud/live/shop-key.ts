@@ -2,15 +2,13 @@ import type { ComputedRef, InjectionKey, Ref } from 'vue'
 
 import type { ContentImage, ContentView } from '@/api/webshop-content'
 
-/** What every part of the page editor needs from the screen around it. */
-export interface EditorContext {
+/** What the parts of the page builder that only the shop has need from the screen around them. */
+export interface ShopContext {
   view: Ref<ContentView>
   setImages: (images: ContentImage[]) => void
   /** Shows an error in the bar of the editor. */
   fail: (message: string) => void
-  /** Pages, main categories and categories of the shop, for a link. */
-  linkChoices: ComputedRef<{ path: string, label: string }[]>
   categories: ComputedRef<{ slug: string, label: string }[]>
 }
 
-export const EDITOR_KEY: InjectionKey<EditorContext> = Symbol('page-editor')
+export const SHOP_KEY: InjectionKey<ShopContext> = Symbol('shop-page-builder')

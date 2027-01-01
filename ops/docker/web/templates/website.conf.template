@@ -70,7 +70,7 @@ server {
         return 301 /pdf/privacyverklaring-aquatech-service.pdf$is_args$args;
     }
 
-    location ~ ^/(css|img|pdf)/ {
+    location ~ ^/(css|fonts|img|pdf)/ {
         try_files $uri =404;
         add_header Cache-Control 'public, max-age=86400';
         add_header X-Robots-Tag $website_robots always;

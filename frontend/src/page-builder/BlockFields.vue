@@ -6,29 +6,27 @@ import UiHelp from '@/components/ui/UiHelp.vue'
 
 import { rowKey } from '@/utils/row-key'
 
-import CheckField from '../CheckField.vue'
-import ImagePicker from '../ImagePicker.vue'
-import TextField from '../TextField.vue'
-import { asCodes, asItems, asText, copyOf, type BlockField, type Loose } from './editor-blocks'
-import { EDITOR_KEY } from './editor-key'
+import { asItems, asText, copyOf, type BlockField, type Loose } from './blocks'
+import { BUILDER_KEY } from './builder-key'
+import CheckField from './CheckField.vue'
 import EditorIcon from './EditorIcon.vue'
-import ProductPicker from './ProductPicker.vue'
+import TextField from './TextField.vue'
 
 /**
- * The fields of a block in the settings panel, drawn from their description (editor-blocks.ts). A list of items, such as
+ * The fields of a block in the settings panel, drawn from their description (blocks.ts). A list of items, such as
  * banners or questions, uses this component once more for the fields of each item.
  */
 const props = defineProps<{ fields: BlockField[], data: Loose, path?: string, open?: string }>()
 const emit = defineEmits<{ change: [path: string, value: unknown] }>()
 
-const editor = inject(EDITOR_KEY)
-if (editor === undefined) throw new Error('BlockFields stands outside the page editor')
-const { view, setImages, fail, linkChoices, categories } = editor
+const builder = inject(BUILDER_KEY)
+if (builder === undefined) throw new Error('BlockFields stands outside the page builder')
+const { linkChoices, linkError, own } = builder
 const listId = useId()
 
 const pathOf = (key: string): string => `${props.path ?? ''}${key}`
-const visible = (field: BlockField): boolean => !('when' in field) || field.when === undefined || field.when(props.data)
-const nameOf = (item: Loose, one: string, index: number): string => asText(item.title) || asText(item.question) || asText(item.name) || `${one} ${String(index + 1)}`
+const visible = (field: BlockField): boolean => field.when?.(props.data) ?? true
+const nameOf = (item: Loose, one: string, index: number): string => asText(item.title) || asText(item.question) || asText(item.name) || asText(item.alt) || `${one} ${String(index + 1)}`
 
 function setItems(key: string, change: (items: Loose[]) => void): void {
   // The items themselves stay the same objects, so each keeps its row (rowKey) and stays open.
@@ -50,7 +48,7 @@ const input = (event: Event): string => (event.target as HTMLInputElement | HTML
 <template>
   <template
     v-for="field in fields"
-    :key="`${field.kind}-${field.key}`"
+    :key="`${field.kind}-${field.key}-${field.label}`"
   >
     <template v-if="visible(field)">
       <p
@@ -88,22 +86,10 @@ const input = (event: Event): string => (event.target as HTMLInputElement | HTML
           autocomplete="off"
           @input="emit('change', pathOf(field.key), input($event))"
         >
-      </div>
-      <div
-        v-else-if="field.kind === 'image'"
-        class="sc-field"
-      >
-        {{ field.label }}
-        <ImagePicker
-          :model-value="asText(data[field.key])"
-          :images="view.images"
-          :assets="view.assets"
-          :optional="field.optional"
-          :label="field.label"
-          @images="setImages"
-          @error="fail"
-          @update:model-value="emit('change', pathOf(field.key), $event)"
-        />
+        <span
+          v-if="linkError?.(asText(data[field.key]))"
+          class="live-error"
+        >{{ linkError?.(asText(data[field.key])) }}</span>
       </div>
       <CheckField
         v-else-if="field.kind === 'check'"
@@ -140,40 +126,6 @@ const input = (event: Event): string => (event.target as HTMLInputElement | HTML
           :value="asText(data[field.key])"
           @change="emit('change', pathOf(field.key), Number(input($event)) || field.min)"
         >
-      </label>
-      <ProductPicker
-        v-else-if="field.kind === 'products'"
-        :label="field.label"
-        :hint="field.hint"
-        :max="field.max"
-        :model-value="asCodes(data[field.key])"
-        @update:model-value="emit('change', pathOf(field.key), $event)"
-      />
-      <label
-        v-else-if="field.kind === 'category' || field.kind === 'group'"
-        class="sc-field"
-      >
-        {{ field.label }}
-        <select
-          :value="asText(data[field.key])"
-          @change="emit('change', pathOf(field.key), input($event))"
-        >
-          <option value="">{{ field.kind === 'group' ? 'Geen' : 'Kies een categorie…' }}</option>
-          <template v-if="field.kind === 'group'">
-            <option
-              v-for="(name, slug) in view.groups"
-              :key="slug"
-              :value="slug"
-            >{{ name }}</option>
-          </template>
-          <template v-else>
-            <option
-              v-for="choice in categories"
-              :key="choice.slug"
-              :value="choice.slug"
-            >{{ choice.label }}</option>
-          </template>
-        </select>
       </label>
       <div
         v-else-if="field.kind === 'items'"
@@ -224,6 +176,13 @@ const input = (event: Event): string => (event.target as HTMLInputElement | HTML
           {{ field.one }} toevoegen
         </UiButton>
       </div>
+      <component
+        :is="own[field.kind]"
+        v-else
+        :field="field"
+        :model-value="data[field.key]"
+        @update:model-value="emit('change', pathOf(field.key), $event)"
+      />
     </template>
   </template>
   <datalist
