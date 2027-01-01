@@ -15,6 +15,7 @@ use App\Domains\Articles\Specs\ArticleSpecReader;
 use App\Domains\Articles\Specs\ArticleSpecSearcher;
 use App\Domains\Articles\Specs\SpecUnit;
 use App\Domains\Articles\Specs\SpecValidator;
+use App\Domains\Articles\Specs\SpecWording;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\AiModels;
 use App\Domains\Settings\Settings;
@@ -528,6 +529,156 @@ final class ArticleSpecReadingTest extends TestCase
 
             return true;
         });
+    }
+
+    /** @return array{Article, Article, Article} an article group with two variants, with a PDF of the series */
+    private function series(): array
+    {
+        $group = $this->article('G', ['is_group' => true, 'options' => [['name' => 'Type', 'values' => ['8/9', '8/15']]]]);
+        $first = $this->article('G.1', ['group_id' => $group->id, 'sub_values' => ['Type' => '8/9'], 'sub_sort' => 1]);
+        $second = $this->article('G.2', ['group_id' => $group->id, 'sub_values' => ['Type' => '8/15'], 'sub_sort' => 2]);
+        $this->addPdf($group, 'serie.pdf');
+
+        return [$group, $first, $second];
+    }
+
+    /** Melding: TAK-0641. */
+    public function test_a_text_is_dutch_and_the_same_for_every_variant(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$group, $first, $second] = $this->series();
+        foreach ([
+            ['STAINLESS STEEL 304', 'STAINLESS STEEL 304', 'RVS AISI 304', 'RVS 304'],
+            ['AISI 304 stainless steel', 'AISI 304 stainless steel', 'RVS (AISI 304)', 'RVS 304'],
+            ['Cast iron', 'Cast iron', 'gietijzer', 'Gietijzer'],
+            ['H07 RN-F', 'H07 RN-F', 'H07RN-F', 'H07 RN-F'],
+        ] as [$text, $one, $two, $expected]) {
+            $this->answer = [self::value('k5', $text, $one), self::value('k5', $text, $two, ['article' => 'a2'])];
+            $found = $this->read($group, [$first, $second]);
+            $this->assertSame([[$expected], [$expected], '', ''], [$found['G.1.k5']['values'], $found['G.2.k5']['values'], $found['G.1.k5']['doubt'], $found['G.2.k5']['doubt']], $text);
+            // The source keeps its own words.
+            $this->assertSame($text, $found['G.1.k5']['text']);
+        }
+        // One cell of the source with more than one value: every variant keeps its own.
+        foreach ([['AISI 304 / AISI 316', 'AISI 304', 'AISI 316', 'RVS 304', 'RVS 316'], ['1" / 1 1/4"', '1"', '1 1/4"', '1"', '1 1/4"'], ['brass / bronze', 'brass', 'bronze', 'Messing', 'Brons'], ['15 m 30 m', '15 m', '30 m', '15 m', '30 m']] as [$text, $one, $two, $expectedOne, $expectedTwo]) {
+            $this->answer = [self::value('k5', $text, $one), self::value('k5', $text, $two, ['article' => 'a2'])];
+            $found = $this->read($group, [$first, $second]);
+            $this->assertSame([[$expectedOne], [$expectedTwo]], [$found['G.1.k5']['values'], $found['G.2.k5']['values']], $text);
+        }
+        // The grade is not lost when the AI leaves it out at one variant; what our code changed is to be checked.
+        $this->answer = [self::value('k5', 'AISI 304', 'RVS'), self::value('k5', 'AISI 304', 'RVS 304', ['article' => 'a2'])];
+        $found = $this->read($group, [$first, $second]);
+        $this->assertSame([['RVS 304'], ['RVS 304']], [$found['G.1.k5']['values'], $found['G.2.k5']['values']]);
+        $this->assertNotSame('', $found['G.1.k5']['doubt']);
+        // A size or a count is no grade.
+        $this->assertSame(['slang 200 RVS', 'Set van 250 RVS klemmen', 'RVS 316L'], array_map(SpecWording::dutch(...), ['slang 200 inox', 'Set van 250 rvs klemmen', '316L stainless steel']));
+
+        // What really differs stays different.
+        $this->answer = [self::value('k5', 'AISI 304', 'RVS 304'), self::value('k5', 'AISI 316L', 'RVS 316L', ['article' => 'a2'])];
+        $found = $this->read($group, [$first, $second]);
+        $this->assertSame([['RVS 304'], ['RVS 316L']], [$found['G.1.k5']['values'], $found['G.2.k5']['values']]);
+    }
+
+    /** Melding: TAK-0641. */
+    public function test_a_fact_of_the_whole_series_goes_to_every_variant_in_the_same_way(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$group, $first, $second] = $this->series();
+        $this->addPdf($second, 'variant.pdf');
+        $this->answer = [
+            self::value('k5', 'AISI 304', 'RVS 304', ['article' => 'alle', 'certainty' => 'twijfel', 'reason' => 'Betreft de pompas.']),
+            // One variant differs: its own value goes before that of the series.
+            self::value('k3', '15 m', '15', ['article' => 'alle', 'amount' => '15', 'unit' => 'm']),
+            self::value('k3', '30 m', '30', ['article' => 'a2', 'amount' => '30', 'unit' => 'm', 'row' => '8/15']),
+            // A file of one variant says nothing about the others.
+            self::value('k4', 'thermal protection', 'ja', ['article' => 'alle', 'source' => 'b2']),
+        ];
+
+        $found = $this->read($group, [$first, $second]);
+
+        $this->assertSame(['G.1.k5' => ['RVS 304'], 'G.2.k5' => ['RVS 304'], 'G.1.k3' => ['15'], 'G.2.k3' => ['30'], 'G.2.k4' => ['ja']], array_map(static fn (array $row): mixed => $row['values'], $found));
+        $this->assertSame(['Betreft de pompas.', 'Betreft de pompas.'], [$found['G.1.k5']['doubt'], $found['G.2.k5']['doubt']]);
+        $this->assertSame([true, true, true, false, false], array_column($found, 'series'));
+        $this->assertSame('', $found['G.2.k3']['doubt']);
+    }
+
+    /** Melding: TAK-0641. */
+    public function test_a_doubt_about_a_line_counts_for_every_variant_that_gets_its_value_from_it(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$group, $first, $second] = $this->series();
+        $this->answer = [
+            self::value('k5', 'AISI 304', 'RVS 304'),
+            self::value('k5', 'AISI 304', 'RVS 304', ['article' => 'a2', 'certainty' => 'twijfel', 'reason' => 'Betreft de pompas.']),
+        ];
+
+        $found = $this->read($group, [$first, $second]);
+
+        $this->assertSame(['Betreft de pompas.', 'Betreft de pompas.'], [$found['G.1.k5']['doubt'], $found['G.2.k5']['doubt']]);
+
+        // What a photo of one variant says is no doubt at the other one.
+        $this->addPhoto($first);
+        $this->answer = [self::value('k5', 'AISI 304', 'RVS 304'), self::value('k5', 'AISI 304', 'RVS 304', ['article' => 'a2']), self::value('k5', 'AISI 316', 'RVS 316', ['source' => 'b2'])];
+        $found = $this->read($group, [$first, $second]);
+        $this->assertStringContainsString('AISI 316', is_string($found['G.1.k5']['doubt']) ? $found['G.1.k5']['doubt'] : '');
+        $this->assertSame('', $found['G.2.k5']['doubt']);
+    }
+
+    /** Melding: TAK-0641. */
+    public function test_a_spelling_that_is_already_in_use_is_kept(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        [$group, $first, $second] = $this->series();
+        $material = $this->attributes['k5'];
+        foreach (['O.1' => 'Gietijzer, gecoat', 'O.2' => 'Gietijzer, gecoat', 'O.3' => 'gietijzer, GECOAT', 'O.4' => 'STAINLESS STEEL 304'] as $code => $value) {
+            ArticleSpecValue::query()->create(['article_id' => $this->article($code)->id, 'spec_attribute_id' => $material->id, 'values' => [$value]]);
+        }
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        (new ArticleSpecValue)->forceFill(['tenant_id' => $other->id, 'article_id' => $this->article('O.5')->id, 'spec_attribute_id' => $material->id, 'values' => ['Van een ander']])->save();
+        $this->answer = [self::value('k5', 'gietijzer, gecoat', 'GIETIJZER, GECOAT'), self::value('k5', 'AISI 304', 'rvs 304', ['article' => 'a2'])];
+
+        $found = $this->read($group, [$first, $second]);
+        $this->assertSame([['Gietijzer, gecoat'], ['RVS 304']], [$found['G.1.k5']['values'], $found['G.2.k5']['values']]);
+        // An English spelling that was saved before is no example.
+        $this->assertSame(['Gietijzer, gecoat', 'gietijzer, GECOAT'], $this->asked['attributes'][4]['known'] ?? null);
+
+        // What an earlier part of the same reading filled in, goes first.
+        $this->postJson("/api/articles/{$group->id}/documents/specs", [...$this->question([$first]), 'known' => [['attribute' => $material->id, 'value' => 'gietijzer, GECOAT'], ['attribute' => (string) Str::uuid7(), 'value' => 'x']]])
+            ->assertOk()->assertJsonPath('proposals.0.values', ['gietijzer, GECOAT']);
+        $this->postJson("/api/articles/{$group->id}/documents/specs", [...$this->question([$first]), 'known' => [['attribute' => 'x', 'value' => str_repeat('a', 201)]]])
+            ->assertUnprocessable()->assertJsonValidationErrors(['known.0.attribute', 'known.0.value']);
+    }
+
+    /** Melding: TAK-0641. */
+    public function test_a_choice_is_found_in_another_language(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $this->addPdf($article);
+        $this->attributes['k2']->update(['choices' => ['Gietijzer', 'RVS 304']]);
+        $this->answer = [self::value('k2', 'STAINLESS STEEL 304', 'STAINLESS STEEL 304')];
+
+        $this->assertSame([['RVS 304'], 'found'], [($found = $this->read($article, [$article]))['P.1.k2']['values'], $found['P.1.k2']['status']]);
+    }
+
+    /** Melding: TAK-0641. */
+    public function test_both_questions_ask_for_dutch_and_name_the_known_spellings(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'model' => 'x', 'content' => [['type' => 'text', 'text' => '{"values":[]}']]])]);
+        $attributes = [['key' => 'k1', 'name' => 'Materiaal', 'type' => 'tekst', 'unit' => '', 'choices' => [], 'multiple' => false, 'known' => ['RVS 304']]];
+        $articles = [['key' => 'a1', 'text' => 'Pomp 4/9']];
+        (new AnthropicArticleSpecReader)->read('sk-test', AiModels::DEFAULT, [['key' => 'b1', 'kind' => 'pdf', 'name' => 'x', 'article' => '', 'media_type' => 'application/pdf', 'base64' => 'AAAA']], $attributes, $articles);
+        app(AnthropicArticleSpecSearcher::class)->search('sk-test', AiModels::LIGHT, $attributes, $articles);
+
+        Http::assertSentCount(2);
+        foreach (Http::recorded() as [$request]) {
+            $this->assertInstanceOf(Request::class, $request);
+            $body = (string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $this->assertStringContainsString(substr((string) json_encode(AnthropicArticleSpecReader::WORDING, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1), $body);
+            $this->assertStringContainsString('bestaande_waarden', $body);
+            $this->assertStringContainsString('RVS 304', $body);
+        }
     }
 
     public function test_units(): void

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { cellText, fetchArticleSpecs, horsepowerFromKw, isHorsepower, lookUpArticleSpecs, readArticleSpecs, saveArticleSpecs, type CategorySpecRow, type SpecGrid, type SpecGridRow, type SpecProposal } from '@/api/specifications'
+import { cellText, fetchArticleSpecs, horsepowerFromKw, isHorsepower, lookUpArticleSpecs, readArticleSpecs, saveArticleSpecs, type CategorySpecRow, type KnownSpelling, type SpecGrid, type SpecGridRow, type SpecProposal } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -96,11 +96,14 @@ function inherited(row: SpecGridRow, attribute: CategorySpecRow): string {
   return fromGroup(row, attribute) || cellText(attribute, attribute.default_values)
 }
 
-/** Says where the grey value of an empty cell comes from. */
+/** Says where the grey value of an empty cell comes from, and shows a text in full. */
 function cellTitle(row: SpecGridRow, attribute: CategorySpecRow): string | undefined {
   const error = cellError(row, attribute)
   if (error !== undefined) return error
-  if ((texts.value[key(row.id, attribute.id)] ?? '').trim() !== '' || inherited(row, attribute) === '') return undefined
+  const text = (texts.value[key(row.id, attribute.id)] ?? '').trim()
+  // The whole value, for one that is longer than its field.
+  if (text !== '') return attribute.type === 'tekst' ? text : undefined
+  if (inherited(row, attribute) === '') return undefined
   return fromGroup(row, attribute) === '' ? 'Standaardwaarde van de categorie' : 'Gelijk voor alle varianten'
 }
 
@@ -172,6 +175,18 @@ function emptyAttributes(row: SpecGridRow): CategorySpecRow[] {
 /** Which source the running reading uses: its button shows that it is busy. */
 const readingFrom = ref<'files' | 'web'>('files')
 
+/** The texts on the screen for these attributes, each spelling once. */
+function spellings(attributeIds: string[]): KnownSpelling[] {
+  const known = new Map<string, KnownSpelling>()
+  for (const attribute of attributes.value.filter(({ id, type }) => type === 'tekst' && attributeIds.includes(id))) {
+    for (const row of gridRows.value) {
+      const value = (texts.value[key(row.id, attribute.id)] ?? '').trim()
+      if (value !== '' && value.length <= 200) known.set(`${attribute.id}.${value}`, { attribute: attribute.id, value })
+    }
+  }
+  return [...known.values()].slice(0, 300)
+}
+
 /** Searches the PDFs and photos, or the internet, for the empty cells, a few variants (or attributes of one) at a time; what is filled in stays. */
 async function readSources(from: 'files' | 'web'): Promise<void> {
   notice.value = null
@@ -194,17 +209,21 @@ async function readSources(from: 'files' | 'web'): Promise<void> {
   }
   const result = { filled: 0, asked: [] as string[], seen: [] as string[] }
   const [ask, busy] = from === 'files' ? [readArticleSpecs, 'Bezig met lezen'] : [lookUpArticleSpecs, 'Bezig met zoeken op internet']
+  const ofSeries: SpecProposal[] = []
   await reading.run(async () => {
     for (const [index, part] of parts.entries()) {
       if (left) return
       progress.value = parts.length > 1 ? `${busy}: deel ${String(index + 1)} van ${String(parts.length)}.` : `${busy}. Dit kan een minuut duren.`
-      const found = await ask(props.articleId, part.articles, part.attributes)
+      const found = await ask(props.articleId, part.articles, part.attributes, spellings(part.attributes))
       result.filled += propose(found)
+      ofSeries.push(...found.filter(({ series }) => series))
       result.seen.push(...found.map((proposal) => proposal.attribute))
       result.asked.push(...part.attributes)
     }
   })
   progress.value = ''
+  // Last, because a variant may have its own value in a later part (Melding: TAK-0641).
+  for (const row of rows) result.filled += propose(ofSeries.map((proposal) => ({ ...proposal, article: row.id })))
   // Also after an error halfway: what was read stays in the fields.
   if (result.asked.length > 0) readResult.value = result
 }
@@ -517,6 +536,16 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
   border: 1px solid var(--color-border);
   border-radius: 4px;
   font: inherit;
+}
+
+/* As wide as its text: a percentage of the column would squeeze a long value to the width of the heading. */
+@supports (field-sizing: content) {
+  .spec-grid__table .spec-grid__input {
+    width: auto;
+    min-width: max(90px, 100%);
+    max-width: 320px;
+    field-sizing: content;
+  }
 }
 
 .spec-grid__input::placeholder {

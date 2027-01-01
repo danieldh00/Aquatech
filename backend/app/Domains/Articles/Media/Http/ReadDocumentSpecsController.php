@@ -21,7 +21,7 @@ final class ReadDocumentSpecsController
         /** @var User $user */
         $user = $request->user();
         try {
-            $result = $reading->read($article, $request->ids('articles'), $request->ids('attributes'));
+            $result = $reading->read($article, $request->ids('articles'), $request->ids('attributes'), $request->known());
         } catch (OrderDocumentFailed $error) {
             return ReadOrderDocumentController::failed($error, $audit, $user, 'articles.specs_read_failed');
         }
