@@ -14,9 +14,11 @@ use App\Domains\Website\Forms\Turnstile;
 use App\Domains\Website\Transfer\WebsiteImport;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -45,26 +47,35 @@ final readonly class SettingsController
     {
         WebsiteImport::mustBeDone();
         $user = self::user($request);
-        [$moved, $old, $new] = DB::transaction(function () use ($request, $part, $user): array {
-            // One at a time: otherwise two saves at once both see the version of before, and one puts back the recipients that the other changed.
-            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['website-settings:'.$this->tenancy->id()]);
-            $this->settings->reload();
-            if ($request->string('version')->toString() !== $this->part($part)['version']) {
-                throw new BuilderRefused('changed_elsewhere', 'Iemand anders heeft dit intussen aangepast. Laad het opnieuw en voer je wijziging nog een keer in.', 409);
-            }
-            $values = $request->values();
-            $old = $this->settings->recipients();
-            $new = $part === SettingsForms::CONTACT ? WebsiteSettings::addresses($values[WebsiteSettings::RECIPIENTS] ?? '') : $old;
-            $moved = array_diff($old, $new) !== [] || array_diff($new, $old) !== [];
-            // An open session is not enough to take over the aanvragen of visitors, and who got them until now hears about it.
-            if ($moved) {
-                self::confirm($user, $request);
-            }
-            $this->settings->save($values);
-            $this->audit->record('website.settings_changed', $user->id, ['part' => $part, 'recipients_changed' => $moved]);
+        // One at a time: otherwise two saves at once both see the version of before, and one puts back the recipients that the other changed.
+        // No transaction around it: a wrong password would undo the count of the tries, which is in the database too.
+        try {
+            /** @var array{bool, list<string>, list<string>} $recipients */
+            $recipients = Cache::lock('website-settings:'.$this->tenancy->id(), 30)->block(10, function () use ($request, $part, $user): array {
+                $this->settings->reload();
+                if ($request->string('version')->toString() !== $this->part($part)['version']) {
+                    throw new BuilderRefused('changed_elsewhere', 'Iemand anders heeft dit intussen aangepast. Laad het opnieuw en voer je wijziging nog een keer in.', 409);
+                }
+                $values = $request->values();
+                $old = $this->settings->recipients();
+                $new = $part === SettingsForms::CONTACT ? WebsiteSettings::addresses($values[WebsiteSettings::RECIPIENTS] ?? '') : $old;
+                $moved = array_diff($old, $new) !== [] || array_diff($new, $old) !== [];
+                // An open session is not enough to take over the aanvragen of visitors, and who got them until now hears about it.
+                if ($moved) {
+                    self::confirm($user, $request);
+                }
+                DB::transaction(function () use ($values, $user, $part, $moved): void {
+                    $this->settings->save($values);
+                    $this->audit->record('website.settings_changed', $user->id, ['part' => $part, 'recipients_changed' => $moved]);
+                });
+                $this->settings->reload();
 
-            return [$moved, $old, $new];
-        });
+                return [$moved, $old, $new];
+            });
+        } catch (LockTimeoutException) {
+            throw new BuilderRefused('busy', 'Iemand anders slaat op dit moment ook iets op. Probeer het zo nog een keer.', 409);
+        }
+        [$moved, $old, $new] = $recipients;
         if ($moved && $old !== [] && $this->account->source() !== 'none') {
             Mail::to($old)->queue(new RecipientsChangedMail($user->name, $new));
         }

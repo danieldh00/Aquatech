@@ -10,9 +10,11 @@ use App\Domains\Website\Settings\WebsiteSettings;
 use App\Domains\Website\Transfer\WebsiteImport;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\TestWith;
 use PragmaRX\Google2FA\Google2FA;
@@ -118,6 +120,9 @@ final class WebsiteSettingsTest extends TestCase
 
     public function test_a_password_cannot_be_guessed_here(): void
     {
+        // As in production: there the count of the tries is in the database, where a transaction could undo it.
+        config(['cache.default' => 'database']);
+        RateLimiter::swap(new \Illuminate\Cache\RateLimiter(Cache::store('database')));
         $new = [WebsiteSettings::RECIPIENTS => 'nieuw@example.com', 'password' => 'fout', 'code' => '000000'];
         foreach (range(1, 5) as $ignored) {
             $this->save('contact', $new)->assertJsonValidationErrors('password');
