@@ -44,6 +44,7 @@ case "$1" in
     case "$all" in
       *"test -d /wal-spool"*) [ -z "${FAKE_NO_SPOOL:-}" ] || exit 1 ;;
       *"id -u postgres"*) echo 70 ;;
+      *pg_dump*) [ -z "${FAKE_DUMP_FAILS:-}" ] || exit 1; echo "PGDMP $RANDOM" ;;
       *pg_basebackup*)
         tmp="$(mktemp -d)"
         printf '{ "PostgreSQL-Backup-Manifest-Version": 1,\n"WAL-Ranges": [\n{ "Timeline": 1, "Start-LSN": "0/3000028", "End-LSN": "0/3000120" }\n] }\n' >"$tmp/backup_manifest"
@@ -85,6 +86,10 @@ pass "--installeren refuses without a master key and leaves .env unchanged"
 
 key_input kort
 if run hub-test --sleutel-zetten; then fail "short key"; fi
+mkdir -p "$STACK_DIR/secrets"; echo base64:app-sleutel-van-minstens-tweeendertig-tekens >"$STACK_DIR/secrets/app_key"
+key_input base64:app-sleutel-van-minstens-tweeendertig-tekens
+if run hub-test --sleutel-zetten; then fail "app key as master key"; fi
+grep -q 'app-sleutel van hub-test, niet de hoofdsleutel' "$WORK/out" || fail "says which key was pasted"
 cmp -s "$WORK/env.eigen" "$STACK_DIR/.env" && [ ! -e "$KEY" ] || fail "a refused key leaves .env unchanged, so updates go on"
 key_input een-hoofdsleutel-van-minstens-tweeendertig-tekens
 run hub-test --sleutel-zetten || fail "set key"
@@ -172,3 +177,57 @@ printf '"WAL-Ranges": [\n{ "Timeline": 2, "Start-LSN": "1A/FF000028", "End-LSN":
 printf '{}' >"$WORK/manifest"
 if start_segment "$WORK/manifest"; then fail "no range"; fi
 pass "start_segment turns the manifest's start LSN into a WAL file name"
+
+# --- the master key of the other stack (Melding: TAK-0663) ---
+OTHER="$HUB_ROOT/hub-prod"; OTHER_KEY="$OTHER/server/secrets/master-key"
+mkdir -p "$OTHER/server/secrets" "$OTHER/server/backups/postgres" "$OTHER/secrets"
+printf 'STACK_NAME=hub-prod\nDB_MODE=eigen\nBACKUP_HOME=%s/server\n' "$OTHER" >"$OTHER/.env"
+echo base64:app-sleutel-van-de-andere-stack-op-deze-server >"$OTHER/secrets/app_key"
+before() { find "$STACK_DIR/server" "$STACK_DIR/backups" "$STACK_DIR/fysiek" -type f ! -name .lock -exec sha256sum {} + | sort; }
+refused() { # <what> <message>
+  local was; was="$(before)"
+  if run hub-test --sleutel-overnemen hub-prod; then fail "$1"; fi
+  grep -q "$2" "$WORK/out" || fail "$1: message"
+  [ "$(before)" = "$was" ] || fail "$1: nothing may change"
+}
+refused "no key there" 'hub-prod heeft geen hoofdsleutel'
+cp "$OTHER/secrets/app_key" "$OTHER_KEY"; refused "the other key is an app key" 'in werkelijkheid de app-sleutel van hub-prod'
+echo de-goede-hoofdsleutel-van-de-andere-stack-op-de-server >"$OTHER_KEY"
+refused "no backup to prove the key" 'past niet op de nieuwste back-up'
+echo dump >"$OTHER/server/backups/postgres/hub-20260101-010000.dump.enc"; echo 00 >"$OTHER/server/backups/postgres/hub-20260101-010000.dump.enc.hmac"
+refused "the key does not open the backup" 'past niet op de nieuwste back-up'
+(KEY_FILE="$OTHER_KEY"; mac_of "$OTHER/server/backups/postgres/hub-20260101-010000.dump.enc" >"$OTHER/server/backups/postgres/hub-20260101-010000.dump.enc.hmac")
+for bad in "" hub-test ../hub-prod onbekend; do
+  if run hub-test --sleutel-overnemen "$bad"; then fail "stack '$bad' refused"; fi
+done
+(flock 9; KEY_LOCK_WAIT_SEC=0 refused "a backup is running" 'er loopt nog een update of back-up') 9>"$STACK_DIR/.back-up.lock" || exit 1
+pass "--sleutel-overnemen refuses a key that is missing, is an app key or does not open the other stack's backup, and changes nothing"
+
+echo oud >"$DUMP_DIR/hub-20260101-010000.dump.enc"; echo 00 >"$DUMP_DIR/hub-20260101-010000.dump.enc.hmac"
+ln "$DUMP_DIR/hub-20260101-010000.dump.enc" "$STACK_DIR/backups/hub-20260101-010000.dump.enc"
+old_key="$(sha256sum <"$KEY")"; old_base="$(newest_physical)"; cp "$WORK/segment" "$SPOOL/000000010000000000000007"
+if FAKE_DUMP_FAILS=1 run hub-test --sleutel-overnemen hub-prod; then fail "a failed dump is an error"; fi
+grep -q 'de nieuwe dump mislukte; draai dit commando opnieuw' "$WORK/out" || fail "failed dump: message"
+run hub-test --sleutel-overnemen hub-prod || fail "take over after a failed first run"
+cmp -s "$KEY" "$OTHER_KEY" && [ "$(stat -c %a "$KEY")" = 400 ] || fail "the key of the other stack, 0400"
+aside="$(echo "$STACK_DIR"/server/oude-sleutel-*)"
+[ -d "$aside" ] && [ "$(stat -c %a "$aside")" = 700 ] && [ "$(sha256sum <"$aside/master-key")" = "$old_key" ] || fail "previous key kept, root only"
+[ -d "$aside/fysiek/${old_base%%/*}" ] && [ -f "$aside/postgres/hub-20260101-010000.dump.enc" ] && [ -n "$(ls "$aside/wal")" ] && [ -n "$(ls "$aside/base")" ] || fail "every kind of old backup out of use"
+[ ! -e "$STACK_DIR/backups/hub-20260101-010000.dump.enc" ] || fail "old dump gone from the list in the app"
+count=0
+while read -r file; do
+  count=$((count + 1)); check_mac "$file" && decrypt_file "$file" >/dev/null 2>&1 || fail "$file opens with the new key"
+done < <(find "$STACK_DIR/server/backups" "$STACK_DIR/fysiek" "$STACK_DIR/backups" -type f -name '*.enc')
+[ "$count" = 5 ] || fail "dump with its mirror, full backup, base backup and WAL ($count)"
+[ -s "$STACK_DIR/backups/wal/wal-000000010000000000000007.gz.enc" ] || fail "waiting WAL shipped with the new key"
+grep -q "\"master_key\":\"$(sha256sum "$OTHER_KEY" | cut -c1-12)\"" "$STATUS_DIR/back-ups.json" || fail "fingerprint for the app"
+grep -q "is nu $(sha256sum "$OTHER_KEY" | cut -c1-12)" "$WORK/out" || fail "fingerprint shown"
+if grep -q -e de-goede-hoofdsleutel "$WORK/out" "$FAKE_STATE/calls"; then fail "a key was shown"; fi
+pass "--sleutel-overnemen puts the right key in place and every backup in use opens with it, also after a run that failed halfway"
+
+was="$(before | grep -v laatste-geslaagd)"
+run hub-test --sleutel-overnemen hub-prod || fail "second run"
+[ "$(before | grep -v laatste-geslaagd)" = "$was" ] || fail "a second run changes nothing"
+touch -d '16 days ago' "$aside"; run hub-test --timer || fail "timer after two weeks"
+[ ! -e "$aside" ] || fail "old backups removed after 14 days"
+pass "a second run changes nothing; the old backups go after 14 days"
