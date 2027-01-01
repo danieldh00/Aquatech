@@ -76,7 +76,7 @@ final class WebsiteContentAdminTest extends TestCase
         $this->getJson($url)->assertNotFound();
         $this->assertSame(
             ['website.content_added', 'website.content_changed', 'website.content_changed', 'website.content_deleted'],
-            DB::table('audit_log')->where('event', 'like', 'website.%')->orderBy('occurred_at')->pluck('event')->all(),
+            DB::table('audit_log')->where('event', 'like', 'website.%')->orderBy('id')->pluck('event')->all(),
         );
     }
 

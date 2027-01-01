@@ -30,6 +30,10 @@ final class PendingDocuments
                 report($error);
                 $problem = ArticleMedia::NOT_FINISHED;
             }
+            if ($problem === ArticleMedia::CHOSEN_BY_HAND) {
+                // That choice has its own line in the audit log.
+                continue;
+            }
             $published += $problem === null ? 1 : 0;
             $this->audit->record($problem === null ? 'articles.document_published' : 'articles.document_kept_hidden', null, [
                 'article' => Article::query()->whereKey($document->article_id)->first(['id', 'code'])?->code,

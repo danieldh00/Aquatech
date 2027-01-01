@@ -28,6 +28,9 @@ final class ArticleMedia
     /** The reason at a PDF while it is being made visible, and after that was cut off. */
     public const string NOT_FINISHED = 'Het zichtbaar maken is niet gelukt. Zet de PDF zelf aan om het opnieuw te proberen.';
 
+    /** Answer to PendingDocuments when someone switched the PDF on or off, or removed it, during the work. */
+    public const string CHOSEN_BY_HAND = 'Iemand heeft de PDF intussen zelf aan- of uitgezet.';
+
     /**
      * Pictures (the main one first) and PDFs of an article, without bytes. `inherited` has the pictures of the main
      * product when a variant has none of its own: the shop shows those (Melding: TAK-0634).
@@ -276,9 +279,9 @@ final class ArticleMedia
             default => null,
         };
         if ($clean === null || $problem !== null) {
-            $row()->update(['publish_pending' => false, 'public_problem' => $problem]);
+            $kept = $row()->update(['publish_pending' => false, 'public_problem' => $problem]);
 
-            return $problem;
+            return $claimed && $kept === 0 ? self::CHOSEN_BY_HAND : $problem;
         }
         $stored = $row()->update([
             'public' => true,
@@ -289,7 +292,7 @@ final class ArticleMedia
             'data' => Crypt::encryptString($clean),
         ]);
 
-        return $stored > 0 ? null : 'Iemand heeft de PDF intussen zelf aan- of uitgezet.';
+        return $stored > 0 ? null : self::CHOSEN_BY_HAND;
     }
 
     /** @return array{bytes?: string, pages?: int, error?: string} The PDF as the shop may offer it, or why not. */
