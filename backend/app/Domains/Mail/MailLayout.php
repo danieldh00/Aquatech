@@ -15,7 +15,7 @@ use App\Support\Pdf\PngImage;
  * the theme, so a mail always matches the documents of the organisation.
  *
  * @phpstan-type Layout array{logoMode: string, logo: string, logoPosition: string, logoHeight: int, headerStyle: string, headerColor: string, buttonColor: string, accentColor: string, showCompanyInFooter: bool, footerText: string}
- * @phpstan-type Style array{headerStyle: string, headerColor: string, buttonColor: string, accentColor: string, logo: array{data_url: string, hash: string, width: int, height: int}|null, logoPosition: string, showCompanyInFooter: bool, footerText: string}
+ * @phpstan-type Style array{headerStyle: string, headerColor: string, buttonColor: string, accentColor: string, logo: array{data_url: string, hash: string, width: int, height: int}|null, logoPosition: string, logoHeight: int, showCompanyInFooter: bool, footerText: string}
  */
 final class MailLayout
 {
@@ -122,6 +122,7 @@ final class MailLayout
             'accentColor' => $layout['accentColor'] !== '' ? $layout['accentColor'] : (Colors::hex($document['accentColor']) ?? $theme['teal']),
             'logo' => $logo === null ? null : ['data_url' => $logo['data_url'], 'hash' => $logo['hash'], 'height' => $layout['logoHeight'], 'width' => (int) round($layout['logoHeight'] * $logo['ratio'])],
             'logoPosition' => $layout['logoPosition'],
+            'logoHeight' => $layout['logoHeight'],
             'showCompanyInFooter' => $layout['showCompanyInFooter'],
             'footerText' => $layout['footerText'],
         ];
