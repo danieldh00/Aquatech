@@ -6,6 +6,7 @@ import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /** Same limit as the server (SubItemRowsRequest). */
 const MAX_ROWS = 200
+const TOO_MANY = `Plak hoogstens ${String(MAX_ROWS)} nummers tegelijk. Er is niets ingevuld.`
 const CHECK_DELAY_MS = 400
 
 type SubRow = Article['sub_items'][number]
@@ -24,6 +25,8 @@ export interface AddedRow {
   thread: string
   linkId: string | null
   confirmed: boolean
+  /** From the empty field below the list and not changed since: it leaves again when its article is in the list already. */
+  loose: boolean
 }
 
 /** The parts of a text that tell one type from another: "4/9" as a whole, and every number. */
@@ -52,6 +55,8 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
   const proposed = ref<Record<string, string>>({})
   const checks = ref<Record<string, SubItemRowCheck>>({})
   const error = ref<string | null>(null)
+  /** What the empty field below the list did not add, because it is in the list already. */
+  const skipped = ref<string[]>([])
   const saving = ref(false)
   let sequence = 0
   let asked = 0
@@ -62,7 +67,7 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
   /** What goes to the server: only changed and new rows, in list order. `key` finds the row of an answer. */
   const pending: ComputedRef<{ key: string; input: SubItemRowInput }[]> = computed(() => [
     ...rows.value.filter((row) => numberOf(row).trim() !== row.manufacturer_code).map((row) => ({ key: row.id, input: { id: row.id, number: numberOf(row) } })),
-    ...added.value.map(({ key, linkId, ...row }) => ({ key, input: { id: null, ...row, link_id: linkId } })),
+    ...added.value.map(({ key, number, code, name, value, diameter, thread, linkId, confirmed }) => ({ key, input: { id: null, number, code, name, value, diameter, thread, link_id: linkId, confirmed } })),
   ])
   const block = useDirtyBlock('Subartikelen', () => pending.value.map((row) => row.input))
   block.markClean()
@@ -73,11 +78,23 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     proposed.value = {}
     checks.value = {}
     error.value = null
+    skipped.value = []
   }
 
   function messageOf(caught: unknown): string {
     if (caught instanceof ApiValidationError) return caught.fieldErrors.rows?.join(' ') ?? 'Er is niets opgeslagen. Los eerst de meldingen in de lijst op.'
     return caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+  }
+
+  /** A number of a supplier can belong to a sub-article of this list too; only the server knows. */
+  function dropListed(): void {
+    const listed = new Map(rows.value.map((row) => [row.id, row.code]))
+    for (const row of added.value.filter((item) => item.loose)) {
+      const code = listed.get(checks.value[row.key]?.article?.id ?? '')
+      if (code === undefined || checks.value[row.key]?.action !== 'refuse') continue
+      remove(row)
+      skipped.value = [...skipped.value, `${row.number} (${code})`]
+    }
   }
 
   /** Only the answer to the last question counts: an older one may come in later. */
@@ -92,6 +109,7 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
       const answers = await checkSubItemRows(group().id, list.map((row) => row.input))
       if (question !== asked) return
       checks.value = Object.fromEntries(list.flatMap((row, index) => (answers[index] === undefined ? [] : [[row.key, answers[index]]])))
+      dropListed()
     } catch (caught) {
       if (question === asked) error.value = messageOf(caught)
     }
@@ -137,19 +155,50 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
   /** Changes a new row; an earlier choice for it no longer holds. Not while saving, because that empties the draft. */
   function change(row: AddedRow, fields: Partial<AddedRow>): void {
     if (saving.value) return
-    Object.assign(row, { confirmed: false, ...(fields.number === undefined ? {} : { linkId: null }), ...fields })
+    Object.assign(row, { confirmed: false, loose: false, ...(fields.number === undefined ? {} : { linkId: null }), ...fields })
   }
 
   function remove(row: AddedRow): void {
     added.value = added.value.filter((item) => item.key !== row.key)
   }
 
-  function newRow(number: string, value = ''): AddedRow {
-    return { key: `nieuw-${String(++sequence)}`, number, code: '', name: '', value, diameter: '', thread: '', linkId: null, confirmed: false }
+  function newRow(number: string, value = '', loose = false): AddedRow {
+    return { key: `nieuw-${String(++sequence)}`, number, code: '', name: '', value, diameter: '', thread: '', linkId: null, confirmed: false, loose }
   }
 
   function addRow(number: string, value: string): void {
     added.value = [...added.value, newRow(number, value)]
+  }
+
+  /** The empty field below the list: one new row per number that is not in the list yet; the rows that are there stay as they are. */
+  function addNumbers(numbers: readonly string[]): void {
+    if (saving.value) return
+    const listed = new Map([...added.value.map((row) => [numberKey(row.number), 'nieuwe rij'] as const), ...rows.value.map((row) => [numberKey(numberOf(row)), row.code] as const)])
+    const fresh: AddedRow[] = []
+    const known: string[] = []
+    for (const number of numbers) {
+      const key = numberKey(number)
+      if (number.trim() === '') continue
+      const place = key === '' ? undefined : listed.get(key)
+      if (place !== undefined) {
+        known.push(`${number} (${place})`)
+        continue
+      }
+      listed.set(key, 'nieuwe rij')
+      fresh.push(newRow(number, '', true))
+    }
+    if (pending.value.length + fresh.length > MAX_ROWS) {
+      error.value = TOO_MANY
+      return
+    }
+    skipped.value = known
+    if (fresh.length > 0) added.value = [...added.value, ...fresh]
+  }
+
+  /** Everything that is pasted in the empty field counts, one number too. */
+  function pasteNew(event: ClipboardEvent): void {
+    event.preventDefault()
+    addNumbers(pastedColumn(event.clipboardData?.getData('text/plain') ?? ''))
   }
 
   /** Fills the numbers from this place in the list down; what is left over becomes new rows. */
@@ -167,7 +216,7 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     })
     const changed = rows.value.filter((row) => (nextDrafts[row.id] ?? row.manufacturer_code) !== row.manufacturer_code).length
     if (changed + nextAdded.length > MAX_ROWS) {
-      error.value = `Plak hoogstens ${String(MAX_ROWS)} nummers tegelijk. Er is niets ingevuld.`
+      error.value = TOO_MANY
       return
     }
     drafts.value = nextDrafts
@@ -200,5 +249,5 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     }
   }
 
-  return { added, checks, error, saving, dirty: block.dirty, numberOf, setNumber, propose, proposeAll, isProposed, addRow, change, remove, paste, save, cancel }
+  return { added, checks, error, saving, dirty: block.dirty, numberOf, setNumber, propose, proposeAll, isProposed, addRow, addNumbers, pasteNew, skipped, change, remove, paste, save, cancel }
 }

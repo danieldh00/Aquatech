@@ -236,7 +236,8 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
   it('shows the variants that only the PDF has in the same list, to add or not to stock (TAK-0639)', async () => {
     const requests = server((row) => answer(row.number === '888' ? { action: 'link', message: 'Bestaat al', article: { id: madeId, code: 'LOS', name: 'Losse pomp' } } : {}))
     const wrapper = await mountIt({ pdf: true, all_read: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '', title: 'DAB S4 4/20 [M of T?]', value: '4/20' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".', title: '', value: '' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }, { number: '888', name: '4/25', article: null }] })
-    expect(wrapper.findAll('tbody tr')).toHaveLength(4)
+    // Two sub-articles, the empty field and two variants.
+    expect(wrapper.findAll('tbody tr')).toHaveLength(5)
     expect(wrapper.text()).toContain('Controleer: Lijkt op "4/15".')
     expect(numbers(wrapper)).toHaveLength(2)
 
@@ -315,5 +316,40 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     await paste(wrapper, 0, Array.from({ length: 201 }, (_, index) => String(index + 1)).join('\n'))
     expect(wrapper.text()).toContain('hoogstens 200')
     expect(numbers(wrapper)).toEqual(['', ''])
+  })
+
+  it('makes only new rows of what is pasted in the empty field below the list', async () => {
+    const requests = server((row) => (row.number === '999' ? answer({ action: 'refuse', message: 'S4.9 DAB S4 4/9 staat al in deze lijst.', article: { id: ids.article, code: 'S4.9', name: 'DAB S4 4/9' } }) : answer({ action: 'incomplete', message: 'Nieuw.' })))
+    const wrapper = await mountIt()
+    const field = () => wrapper.get<HTMLInputElement>('[data-new-number-input]')
+    const pasteNew = async (text: string) => {
+      await field().trigger('paste', { clipboardData: { getData: () => text } })
+      await vi.advanceTimersByTimeAsync(500)
+      await flushPromises()
+    }
+    await paste(wrapper, 0, '100\n')
+
+    // 0100 is the number of S4.9, 201 is in it twice and 999 is the number of a supplier of S4.9.
+    await pasteNew('201\r\n0100\r\n\r\n 201\r\n202\r\n999\r\n')
+    expect(numbers(wrapper)).toEqual(['100', '', '201', '202'])
+    expect(wrapper.text()).toContain('Staat al in de lijst en is niet toegevoegd: 0100 (S4.9), 201 (nieuwe rij), 999 (S4.9).')
+    expect(wrapper.findAll('tbody tr').at(-1)?.find('[data-new-number-input]').exists()).toBe(true)
+
+    await pasteNew('203')
+    expect(numbers(wrapper)).toEqual(['100', '', '201', '202', '203'])
+    await field().setValue('204')
+    await field().trigger('keydown', { key: 'Enter' })
+    await field().trigger('blur')
+    expect(numbers(wrapper)).toEqual(['100', '', '201', '202', '203', '204'])
+    expect(field().element.value).toBe('')
+    expect(requests.every((request) => request.method === 'POST')).toBe(true)
+
+    await pasteNew(Array.from({ length: 200 }, (_, index) => String(index + 1000)).join('\n'))
+    expect(wrapper.text()).toContain('hoogstens 200')
+    expect(numbers(wrapper)).toHaveLength(6)
+
+    await button(wrapper, 'Annuleren')?.trigger('click')
+    expect(numbers(wrapper)).toEqual(['', ''])
+    expect(wrapper.text()).not.toContain('niet toegevoegd')
   })
 })
