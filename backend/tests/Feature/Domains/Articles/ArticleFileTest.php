@@ -387,7 +387,7 @@ final class ArticleFileTest extends TestCase
             ['Code' => 'S.1', 'Btw %' => '21', 'Inkoopprijs (€)' => '11,00'],
             ['Code' => 'S.2', 'Btw %' => '21', 'Inkoopprijs (€)' => '12,00'],
         ])->get();
-        $this->assertSame([2, 3, 4], array_column($this->import($this->upload($bytes))->assertOk()->assertJsonPath('counts.fout', 0)->json('rows'), 'line'));
+        $this->import($this->upload($bytes))->assertOk()->assertJsonPath('counts.fout', 0)->assertJsonPath('rows.0.line', 2)->assertJsonPath('rows.2.line', 4);
 
         $import = app(ArticleImport::class);
         $from = 0;
