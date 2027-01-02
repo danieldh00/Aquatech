@@ -36,10 +36,11 @@ final class StockExportTest extends TestCase
         $table = (new XlsxReader)->read((string) $response->getContent());
         $this->assertSame(ExportStockController::HEADER, $table['headers']);
         $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Locatie', 'Op voorraad', 'Gereserveerd', 'Beschikbaar', 'Minimum', 'Bestellen tot', 'Bijbestellen', 'Waarde', 'Gearchiveerd', 'Geteld aantal'], $table['headers']);
-        $this->assertCount(2, $table['rows']);
+        $this->assertCount(3, $table['rows']);
+        $this->assertSame('Totaal', $table['rows'][2]['cells'][1]);
 
         $only = (new XlsxReader)->read((string) $this->get('/api/stock/export?show=met-voorraad')->assertOk()->getContent());
-        $this->assertCount(1, $only['rows']);
+        $this->assertCount(2, $only['rows']);
         $this->assertSame('A.1', $only['rows'][0]['cells'][0]);
         $this->assertEquals(5, $only['rows'][0]['cells'][4]);
         $this->assertEquals(5, $only['rows'][0]['cells'][6]);
@@ -54,6 +55,6 @@ final class StockExportTest extends TestCase
         DB::table('articles')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
 
         $table = (new XlsxReader)->read((string) $this->get('/api/stock/export')->assertOk()->getContent());
-        $this->assertSame([$own->code], array_map(fn (array $row): mixed => $row['cells'][0], $table['rows']));
+        $this->assertSame([$own->code, ''], array_map(fn (array $row): string => (string) $row['cells'][0], $table['rows']));
     }
 }

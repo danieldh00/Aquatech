@@ -536,11 +536,12 @@ final class ArticleDirectory
      * $onlyIds limits to the ids a subquery of the calling domain selects (for example "below the minimum").
      *
      * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>|QueryBuilder|null  $onlyIds
+     * @param  list<string>|null  $categoryIds  also a sub-article without a category of its own whose article group is in one of these
      * @return array{data: list<ArticleBrief>, total: int}
      */
-    public function stockPage(string $search, Builder|QueryBuilder|null $onlyIds, bool $withArchived, int $page, int $perPage): array
+    public function stockPage(string $search, Builder|QueryBuilder|null $onlyIds, bool $withArchived, int $page, int $perPage, ?array $categoryIds = null): array
     {
-        $query = $this->stockArticles($search, $onlyIds, $withArchived);
+        $query = $this->stockArticles($search, $onlyIds, $withArchived, $categoryIds);
         /** @var LengthAwarePaginator<int, Article> $result */
         $result = $query->orderBy('code')->orderBy('id')->paginate(perPage: $perPage, page: $page);
         $data = [];
@@ -555,11 +556,24 @@ final class ArticleDirectory
      * The ids of all articles of stockPage().
      *
      * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>|QueryBuilder|null  $onlyIds
+     * @param  list<string>|null  $categoryIds  also a sub-article without a category of its own whose article group is in one of these
      * @return list<string>
      */
-    public function stockIds(string $search, Builder|QueryBuilder|null $onlyIds, bool $withArchived): array
+    public function stockIds(string $search, Builder|QueryBuilder|null $onlyIds, bool $withArchived, ?array $categoryIds = null): array
     {
-        return array_values(array_filter($this->stockArticles($search, $onlyIds, $withArchived)->pluck('id')->all(), is_string(...)));
+        return array_values(array_filter($this->stockArticles($search, $onlyIds, $withArchived, $categoryIds)->pluck('id')->all(), is_string(...)));
+    }
+
+    /**
+     * The articles of stockPage() as a subquery of ids.
+     *
+     * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>|QueryBuilder|null  $onlyIds
+     * @param  list<string>|null  $categoryIds  also a sub-article without a category of its own whose article group is in one of these
+     * @return Builder<Article>
+     */
+    public function stockSelection(string $search, Builder|QueryBuilder|null $onlyIds, bool $withArchived, ?array $categoryIds = null): Builder
+    {
+        return $this->stockArticles($search, $onlyIds, $withArchived, $categoryIds)->select('id');
     }
 
     /** The number of active articles (no article groups), stock-managed or not: the "artikelen op voorraad" tile, like the old list. */
@@ -706,9 +720,10 @@ final class ArticleDirectory
 
     /**
      * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>|QueryBuilder|null  $onlyIds
+     * @param  list<string>|null  $categoryIds  also a sub-article without a category of its own whose article group is in one of these
      * @return Builder<Article>
      */
-    private function stockArticles(string $search, Builder|QueryBuilder|null $onlyIds, bool $withArchived): Builder
+    private function stockArticles(string $search, Builder|QueryBuilder|null $onlyIds, bool $withArchived, ?array $categoryIds = null): Builder
     {
         $query = Article::query()->select(self::COLUMNS)->where('is_group', false);
         if (! $withArchived) {
@@ -719,6 +734,9 @@ final class ArticleDirectory
             $aliases = ArticleAlias::query()->select('article_id')->whereLike('alias', $pattern);
             $query->where(fn (Builder $match) => $match->whereLike('code', $pattern)->orWhereLike('name', $pattern)
                 ->orWhereIn('ean', Ean::forms($search))->orWhereIn('id', $aliases));
+        }
+        if ($categoryIds !== null) {
+            $query->ownOrOfGroup('category_id', $categoryIds);
         }
         if ($onlyIds !== null) {
             $query->whereIn('id', $onlyIds);

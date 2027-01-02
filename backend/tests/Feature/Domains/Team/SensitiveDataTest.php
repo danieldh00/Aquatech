@@ -195,7 +195,7 @@ final class SensitiveDataTest extends TestCase
     public function test_exports_leave_the_columns_out(): void
     {
         $this->records();
-        foreach (['/api/stock/export' => ['Waarde'], '/api/stock/count-sheet' => ['Inkoopprijs'], '/api/stock/book-sheet' => ['Inkoopprijs', 'Kostprijs', 'Waarde'], '/api/webshop/orders.xlsx' => ['Totaal incl. btw', 'E-mail', 'Telefoon']] as $uri => $columns) {
+        foreach (['/api/stock/export' => ['Waarde'], '/api/stock/count-sheet' => ['Inkoopprijs'], '/api/stock/book-sheet' => ['Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs (alleen info)', 'Waarde (alleen info)'], '/api/webshop/orders.xlsx' => ['Totaal incl. btw', 'E-mail', 'Telefoon']] as $uri => $columns) {
             $full = $this->header($this->admin, $uri);
             $seen = $this->header($this->viewer, $uri);
             foreach ($columns as $column) {

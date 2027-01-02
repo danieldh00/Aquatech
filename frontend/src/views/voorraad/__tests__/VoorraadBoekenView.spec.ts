@@ -265,6 +265,35 @@ describe('VoorraadBoekenView', () => {
     expect(wrapper.find('[data-test="book-apply"]').exists()).toBe(false)
   })
 
+  it('adds freight to booked receipts from the file only, and shows the freight of the whole file (TAK-0679)', async () => {
+    const calls = stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], [bookLinesPath]: [200, { data: lines }], 'POST /api/stock/bulk-book': [200, { ...preview, totals: { ...preview.totals, freight_cents: 41500 } }] })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.findAll('select').find((select) => select.text().includes('Kies een categorie'))?.setValue(category)
+    await flushPromises()
+    await wrapper.get('[data-test="qty-14-1"]').setValue('50')
+    await wrapper.get('[data-test="book-kind"]').setValue('transport')
+    expect(wrapper.get('[data-test="book-transport-note"]').text()).toContain('hetzelfde bestand')
+    expect(wrapper.find('[data-test="qty-14-1"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="book-check"]').attributes('disabled')).toBeDefined()
+
+    const field = wrapper.get<HTMLInputElement>('[data-test="book-file"]')
+    Object.defineProperty(field.element, 'files', { configurable: true, value: [new File(['x'], 'ontvangst.xlsx')] })
+    await field.trigger('change')
+    await wrapper.get('[data-test="book-check"]').trigger('click')
+    await flushPromises()
+    expect(calls).toContain('POST /api/stock/bulk-book')
+    expect(wrapper.get('[data-test="book-freight"]').text().replace(/\s/g, ' ')).toContain('415,00')
+  })
+
+  it('offers freight for booked receipts only to whoever sees purchase prices (TAK-0679)', async () => {
+    await signIn('voorraad.bewerken', 'voorraad.correctie')
+    stubFetch({ 'GET /api/articles/catalogue': [200, catalogue] })
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.get('[data-test="book-kind"]').findAll('option').map((option) => option.attributes('value'))).toEqual(['ontvangst', 'afboeken', 'telling'])
+  })
+
   describe('typed quantities (TAK-0530)', () => {
     const third = { ...lines[1], article_id: '0193a1c2-7d4e-7f00-8a00-0000000e0003', code: '15-1', group_code: '15', group_name: 'Kraan' }
     const other = '0193a1c2-7d4e-7f00-8a00-0000000c0002'

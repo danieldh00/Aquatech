@@ -15,9 +15,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Response;
 
 /**
- * GET /api/stock/export?q=&show=: the stock list as Excel with the same filters as the screen, all matching rows (not
+ * GET /api/stock/export?q=&category=&show=: the stock list as Excel with the same filters as the screen, all matching rows (not
  * one page), at most MAX_ROWS. The old application had this list with quantities, reserved, minimum and value.
- * With `date` it is the stock and its value at the end of that day (Melding: TAK-0543), for the year figures.
+ * The last row is the total value of these rows (Melding: TAK-0678). With `date` it is the stock and its value at the end of that day (Melding: TAK-0543), for the year figures.
  */
 final class ExportStockController
 {
@@ -42,13 +42,15 @@ final class ExportStockController
             ListStockRequest::SHORTAGE => $stock->shortage(),
             default => null,
         };
+        $categoryIds = $request->categoryIds();
         $withArchived = $request->show() === ListStockRequest::ALL;
 
         /** @var list<list<bool|float|int|string|null>> $rows */
         $rows = [];
         $truncated = false;
+        $sum = 0;
         for ($page = 1; ; $page++) {
-            $result = $articles->stockPage($request->search(), $onlyIds, $withArchived, $page, self::CHUNK);
+            $result = $articles->stockPage($request->search(), $onlyIds, $withArchived, $page, self::CHUNK, $categoryIds);
             $ids = array_map(static fn (array $article): string => $article['id'], $result['data']);
             $levels = $ids === [] ? collect() : StockLevel::query()->select(['article_id', 'on_hand', 'min_qty', 'reorder_qty', 'location'])->whereIn('article_id', $ids)->get()->keyBy('article_id');
             $reserved = $ledger->reserved($ids);
@@ -65,6 +67,7 @@ final class ExportStockController
                 $held = $reserved[$article['id']] ?? 0;
                 $available = $onHand - $held;
                 $value = $values[$article['id']]['value_cents'] ?? 0;
+                $sum += $value;
                 $rows[] = [
                     $article['code'], $article['name'], $article['unit'], $level instanceof StockLevel ? $level->location : '',
                     $onHand / Quantity::SCALE, $held / Quantity::SCALE, $available / Quantity::SCALE, $minimum / Quantity::SCALE, $reorder,
@@ -77,6 +80,9 @@ final class ExportStockController
         }
         if ($truncated) {
             $rows[] = ['Let op: alleen de eerste '.self::MAX_ROWS.' artikelen staan in dit bestand. Filter op een kleinere selectie.', ...array_fill(0, count(self::HEADER) - 1, null)];
+        } elseif ($rows !== []) {
+            // No article code, so this file can still be used to read in counted quantities.
+            $rows[] = [null, 'Totaal', ...array_fill(0, 8, null), $sum / 100, null, null];
         }
 
         return $this->file($writer, SensitiveData::sheets([['name' => 'Voorraad', 'header' => self::HEADER, 'rows' => $rows]], [SensitiveData::PURCHASE => ['Waarde']], $request->user()), now()->timezone('Europe/Amsterdam')->format('Y-m-d'));
@@ -86,10 +92,11 @@ final class ExportStockController
     {
         $until = StockOnDate::endOf($day);
         $values = $onDate->values($until);
+        $categoryIds = $request->categoryIds();
         $rows = [];
         $sum = 0;
         for ($page = 1; ; $page++) {
-            $result = $articles->stockPage($request->search(), $onDate->withStock($until), true, $page, self::CHUNK);
+            $result = $articles->stockPage($request->search(), $onDate->withStock($until), true, $page, self::CHUNK, $categoryIds);
             $quantities = $onDate->quantities(array_column($result['data'], 'id'), $until);
             foreach ($result['data'] as $article) {
                 $value = $values[$article['id']] ?? ['value_cents' => 0, 'unknown' => 0];
