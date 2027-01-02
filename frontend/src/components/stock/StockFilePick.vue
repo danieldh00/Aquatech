@@ -8,7 +8,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 
 /**
  * Chooses files for one block (Melding: TAK-0677): with the button or dragged onto the box, each with what it is. Nothing is
- * sent here; the screen uploads them when there is a receipt or freight invoice to keep them with.
+ * sent here (dragging is an extra for the mouse; the button does the same); the screen uploads them when there is a receipt or freight invoice to keep them with.
  */
 const props = defineProps<{ block: FileBlock; label: string; disabled?: boolean }>()
 const files = defineModel<PendingFile[]>({ default: () => [] })
@@ -48,6 +48,7 @@ function remove(key: string): void {
 <template>
   <div
     class="pick"
+    role="presentation"
     :class="{ 'pick--over': dragging }"
     :data-test="`files-pick-${block}`"
     @dragover.prevent="dragging = true"
@@ -124,8 +125,8 @@ function remove(key: string): void {
 }
 
 .pick--over {
-  border-color: var(--color-primary);
-  background: var(--color-background);
+  border-color: var(--color-accent);
+  background: var(--color-column);
 }
 
 .pick__head {

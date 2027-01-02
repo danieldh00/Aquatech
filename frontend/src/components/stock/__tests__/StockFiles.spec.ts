@@ -20,7 +20,7 @@ const row = (suffix: string, extra: Record<string, unknown> = {}) => ({
 })
 const pdf = (name = 'pakbon.pdf') => new File(['%PDF-1.4'], name, { type: 'application/pdf' })
 
-async function choose(input: DOMWrapper<Element>, files: File[]): Promise<void> {
+async function choose(input: Pick<DOMWrapper<Element>, 'element' | 'trigger'>, files: File[]): Promise<void> {
   Object.defineProperty(input.element, 'files', { value: files, configurable: true })
   await input.trigger('change')
 }

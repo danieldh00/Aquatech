@@ -89,7 +89,7 @@ async function book(): Promise<void> {
     result.order = booked.order
     if (readFile === null || !can('voorraad.bewerken')) return
     const [failed] = await uploadStockFiles({ type: 'freight-invoices', id: booked.invoiceId }, [pendingFile(readFile, 'vracht', 'vrachtfactuur')])
-    if (failed) fileProblem.value = `De vrachtfactuur is geboekt, maar het bestand is niet bewaard: ${failed.error ?? ''} Voeg het toe bij Voorraad > Vracht.`
+    if (failed) fileProblem.value = `De vrachtfactuur is geboekt, maar het bestand is niet bewaard: ${failed.error ?? ''} Voeg het toe bij Inkoop > Vracht.`
   })
   if (ok && result.order) {
     notice.value = 'De vrachtfactuur is geboekt; de kostprijs is bijgewerkt.'
