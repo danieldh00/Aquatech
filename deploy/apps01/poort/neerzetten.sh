@@ -16,6 +16,8 @@ GATE_HOME=/var/lib/servertaken-poort
 GATE_BIN=/usr/local/sbin/servertaken-poort
 CONFIG_DIR=/etc/servertaken-poort
 SUDOERS=/etc/sudoers.d/servertaken-poort
+HUB_ROOT=/opt/aquatech-hub
+APPS01_DIR=/opt/apps/aquatech
 
 die() { echo "FOUT: $*" >&2; exit 1; }
 [[ "$(id -u)" -eq 0 ]] || die "de poort neerzetten kan alleen root."
@@ -33,8 +35,11 @@ fi
 
 if [[ "${1:-}" == --vps ]]; then
   shift
-  ! command -v pveversion >/dev/null && [[ ! -d /opt/apps/aquatech ]] || die "dit is de Proxmox-host of apps01, niet de VPS."
-  [[ -d /opt/aquatech-hub && -x /usr/local/sbin/aquatech-servertaken ]] || die "op deze server staat geen AquaTech Hub met aquatech-servertaken."
+  ! command -v pveversion >/dev/null || die "dit is een Proxmox-host (pveversion bestaat hier), niet de VPS."
+  # apps01 is recognised by its database, as in deploy/vps/servertaken.sh: the directory alone can also be on the VPS, with a master key
+  # from an early server task 0021.
+  [[ ! -d "$APPS01_DIR/pgdata" && ! -f "$APPS01_DIR/compose.yml" ]] || die "dit is apps01 (de database staat in $APPS01_DIR), niet de VPS."
+  [[ -d "$HUB_ROOT" && -x /usr/local/sbin/aquatech-servertaken ]] || die "op deze server staat geen AquaTech Hub met aquatech-servertaken."
 fi
 ADDRESS="${1:-}"; PUBLIC_KEY="${2:-}"
 [[ "$ADDRESS" =~ ^[0-9a-fA-F.:]+$ ]] || die "geen geldig adres voor de sleutel."
@@ -51,7 +56,8 @@ if ! command -v sudo >/dev/null; then
 fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-printf '%s\n' "Defaults:$GATE_USER env_reset, !requiretty" "$GATE_USER ALL=(root) NOPASSWD: $GATE_BIN verzoek" >"$WORK/sudoers"
+# Only settings that sudo-rs (Ubuntu on the VPS) knows as well; `requiretty` is off by itself and sudo-rs refuses the word.
+printf '%s\n' "Defaults:$GATE_USER env_reset" "$GATE_USER ALL=(root) NOPASSWD: $GATE_BIN verzoek" >"$WORK/sudoers"
 visudo -cqf "$WORK/sudoers" || die "de sudo-regel is niet geldig; er is niets veranderd."
 
 id "$GATE_USER" >/dev/null 2>&1 || useradd --system --user-group --home-dir "$GATE_HOME" --no-create-home --shell /bin/sh "$GATE_USER"
