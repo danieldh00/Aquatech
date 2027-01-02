@@ -166,6 +166,8 @@ final class ArticleDataTakeoverTest extends TestCase
 
         $this->takeOver($theirs);
         $this->assertEquals($before, $value($yesterday));
+        // Freight leaves with the same sign as the quantity, as in CostLayers::record().
+        $this->assertSame(-333, DB::table('stock_cost_entries')->where('layer_id', $layer)->where('quantity', '<', 0)->orderByDesc('id')->value('freight_cents'));
         $moved = $value(CarbonImmutable::now()->addDay());
         $this->assertArrayNotHasKey($this->article, $moved);
         $this->assertNotEquals($before[$this->second], $moved[$this->second]);

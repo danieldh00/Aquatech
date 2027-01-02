@@ -173,7 +173,7 @@ final class StockTakeover
     {
         $lines = [];
         foreach (DB::table('stock_layers')->where('tenant_id', $this->tenancy->id())->whereIn('article_id', $articles)->where('remaining', '>', 0)
-            ->selectRaw('id, article_id, -remaining as quantity, unit_cost_cents, round(freight_cents * remaining / quantity)::bigint as freight_cents')->get() as $layer) {
+            ->selectRaw('id, article_id, -remaining as quantity, unit_cost_cents, -round(freight_cents * remaining / quantity)::bigint as freight_cents')->get() as $layer) {
             /** @var object{id: string, article_id: string, quantity: string, unit_cost_cents: int|null, freight_cents: int|null} $layer */
             $lines[] = ['id' => Str::uuid7()->toString(), 'movement_id' => $movements[$layer->article_id], 'article_id' => $layer->article_id, 'layer_id' => $layer->id,
                 'quantity' => $layer->quantity, 'unit_cost_cents' => $layer->unit_cost_cents, 'freight_cents' => $layer->freight_cents, 'created_at' => $now];
