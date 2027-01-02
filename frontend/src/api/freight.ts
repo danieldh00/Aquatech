@@ -83,6 +83,8 @@ export const freightInvoiceSchema = z.object({
   created_by: z.string(),
   created_at: z.string(),
   layers: z.int(),
+  /** Number of files kept with the invoice (Melding: TAK-0677). */
+  files: z._default(z.int(), 0),
 })
 export type FreightInvoice = z.infer<typeof freightInvoiceSchema>
 
@@ -154,14 +156,14 @@ export function previewFreightInvoice(layerIds: string[], amountCents: number, c
 }
 
 /** Books a freight invoice on the chosen receipts; their cost price follows at once. */
-export function bookFreightInvoice(input: FreightInvoiceInput, client: ApiClient = api): Promise<FreightPlan> {
+export function bookFreightInvoice(input: FreightInvoiceInput, client: ApiClient = api): Promise<FreightPlan & { id: string }> {
   return client.request('/api/stock/freight/invoices', { method: 'POST', body: input, schema: z.extend(freightPlanSchema, { id: z.guid() }) })
 }
 
-/** Books a freight invoice on everything a purchase order received. */
-export async function bookOrderFreightInvoice(orderId: string, input: Omit<FreightInvoiceInput, 'layer_ids'>, client: ApiClient = api): Promise<Order> {
-  const result = await client.request(`/api/purchasing/orders/${encodeURIComponent(orderId)}/freight-invoices`, { method: 'POST', body: input, schema: z.object({ order: orderSchema }) })
-  return result.order
+/** Books a freight invoice on everything a purchase order received; gives the order and the id of the invoice. */
+export async function bookOrderFreightInvoice(orderId: string, input: Omit<FreightInvoiceInput, 'layer_ids'>, client: ApiClient = api): Promise<{ order: Order; invoiceId: string }> {
+  const result = await client.request(`/api/purchasing/orders/${encodeURIComponent(orderId)}/freight-invoices`, { method: 'POST', body: input, schema: z.object({ order: orderSchema, invoice: z.object({ id: z.guid() }) }) })
+  return { order: result.order, invoiceId: result.invoice.id }
 }
 
 const freightReadSchema = z.object({

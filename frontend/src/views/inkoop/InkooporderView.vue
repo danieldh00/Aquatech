@@ -26,14 +26,15 @@ import {
   type Order,
   type OrderInput,
   type ReceiveLineInput,
-  uploadOrderDocument,
 } from '@/api/purchasing'
+import { pendingFile, type PendingFile } from '@/api/stockFiles'
 import { allMessages } from '@/components/articles/submit-errors'
 import OrderFreightPanel from '@/components/purchasing/OrderFreightPanel.vue'
 import OrderShipmentsBlock from '@/components/purchasing/OrderShipmentsBlock.vue'
 import OrderInvoiceCard from '@/components/purchasing/OrderInvoiceCard.vue'
 import SupplierOrderPanel from '@/components/purchasing/SupplierOrderPanel.vue'
 import ReadyOrders from '@/components/stock/ReadyOrders.vue'
+import StockFiles from '@/components/stock/StockFiles.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -91,11 +92,13 @@ const freight = ref('')
 const freightNote = ref('')
 const documentNotice = ref<string | null>(null)
 const reading = useSubmit()
-const storing = useSubmit()
 /** One key per opened form: saving again after a lost answer returns the first order instead of booking a second one. */
 let attemptKey = crypto.randomUUID()
-/** The PDF that was read for a new receipt: it is kept with the order once that is saved. */
-const pendingFile = ref<File | null>(null)
+/** The PDF that was read for a new receipt: the files card keeps it with the order once that is saved. */
+const readFile = ref<PendingFile | null>(null)
+const startFiles = ref<PendingFile[]>([])
+const filesCard = useTemplateRef('filesCard')
+const seesFiles = can('voorraad.inzien') && can('gegevens.inkoopprijzen')
 
 const saving = useSubmit()
 const guard = provideUnsavedGuard()
@@ -202,6 +205,12 @@ function refresh(next: Order): void {
   }
 }
 
+/** A booked freight invoice brings its file along. */
+function refreshWithFiles(next: Order): void {
+  refresh(next)
+  void filesCard.value?.load()
+}
+
 function resetForm(): void {
   attemptKey = crypto.randomUUID()
   order.value = null
@@ -218,6 +227,7 @@ const leaveSignal = useLeaveSignal()
 
 async function load(): Promise<void> {
   localError.value = null
+  startFiles.value = []
   saving.error.value = null
   saving.fieldErrors.value = {}
   if (isNew.value) {
@@ -278,7 +288,7 @@ async function readDocument(file: File): Promise<void> {
   })
   const proposal = result.proposal
   if (!ok || proposal === null) return
-  pendingFile.value = file
+  readFile.value = pendingFile(file, 'inkoop', proposal.kind)
   if (proposal.supplier_id !== null && supplierId.value === '') supplierId.value = proposal.supplier_id
   if (proposal.document_number !== '' && reference.value === '') reference.value = proposal.document_number
   if (direct.value && proposal.freight_cents !== null) freight.value = centsToInput(proposal.freight_cents)
@@ -373,23 +383,6 @@ async function save(): Promise<Order | null> {
   return result.saved
 }
 
-/** Keeps a supplier PDF with the saved order and shows it on the order. */
-async function keepDocument(orderId: string, file: File): Promise<void> {
-  const result: { document: Awaited<ReturnType<typeof uploadOrderDocument>> | null } = { document: null }
-  const ok = await storing.run(async () => {
-    result.document = await uploadOrderDocument(orderId, file)
-  })
-  if (ok && result.document !== null && order.value !== null && order.value.id === orderId) order.value = { ...order.value, document: result.document }
-}
-
-async function onKeepDocument(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (file === undefined || order.value === null) return
-  await keepDocument(order.value.id, file)
-}
-
 async function onSave(): Promise<void> {
   const wasNew = order.value === null
   const saved = await save()
@@ -402,8 +395,8 @@ async function onSave(): Promise<void> {
 
 /** After the first save: keeps the document that was read with the order and moves the page from 'nieuw' to the order. */
 async function openCreated(id: string): Promise<void> {
-  if (pendingFile.value !== null) await keepDocument(id, pendingFile.value)
-  pendingFile.value = null
+  startFiles.value = readFile.value === null ? [] : [readFile.value]
+  readFile.value = null
   await router.replace({ name: 'purchase-order', params: { id } })
 }
 
@@ -620,14 +613,10 @@ onMounted(() => {
             v-model:freight="freight"
             v-model:freight-note="freightNote"
             :direct="direct"
-            :order="order"
             :reading-busy="reading.busy.value"
             :reading-error="reading.error.value"
-            :storing-busy="storing.busy.value"
-            :storing-error="storing.error.value"
             :document-notice="documentNotice"
             @document="onDocument"
-            @keep="onKeepDocument"
           />
         </UiCard>
       </UiEditArea>
@@ -724,10 +713,23 @@ onMounted(() => {
         :order-id="order.id"
       />
 
+      <UiCard
+        v-if="order && !isNew && seesFiles"
+        title="Bestanden"
+        data-test="order-files"
+      >
+        <StockFiles
+          ref="filesCard"
+          :key="order.id"
+          :owner="{ type: 'orders', id: order.id }"
+          :start="startFiles"
+        />
+      </UiCard>
+
       <UiEditArea v-if="order && !isNew && can('gegevens.inkoopprijzen')" right="inkoop.bewerken">
         <OrderFreightPanel
           :order="order"
-          @changed="refresh"
+          @changed="refreshWithFiles"
         />
       </UiEditArea>
 
@@ -741,6 +743,7 @@ onMounted(() => {
       <UiEditArea v-if="(order && !isNew && (order.status === 'ontvangen' || order.status === 'deels_ontvangen')) && can('gegevens.inkoopprijzen')" right="inkoop.bewerken">
         <OrderInvoiceCard
           :order="order"
+          @kept="filesCard?.load()"
           @changed="refresh"
         />
       </UiEditArea>

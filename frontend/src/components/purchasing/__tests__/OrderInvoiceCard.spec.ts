@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { signIn, stubFetch } from '@/__tests__/fake-api'
 import { lineId, orderDetail, orderId } from '@/__tests__/purchasing-fixtures'
 import { orderSchema } from '@/api/purchasing'
 
@@ -91,5 +91,21 @@ describe('OrderInvoiceCard', () => {
     stubFetch({ [`POST /api/purchasing/orders/${orderId}/invoice/read`]: [409, { code: 'disabled', message: 'Inlezen met AI staat uit.' }] })
     await choose(wrapper)
     expect(wrapper.text()).toContain('Inlezen met AI staat uit.')
+  })
+
+  it('keeps the invoice with the order, but not one without a line of this order (TAK-0677)', async () => {
+    await signIn()
+    const files = `POST /api/stock/files/orders/${orderId}`
+    const read = `POST /api/purchasing/orders/${orderId}/invoice/read`
+    const calls = stubFetch({ [read]: [200, comparison()], [files]: [201, { data: [] }] })
+    const wrapper = mount(OrderInvoiceCard, { props: { order: received } })
+    await choose(wrapper)
+    expect(calls.sent(files)).toMatchObject({ block: 'inkoop', kind: 'factuur' })
+    expect(wrapper.emitted('kept')).toHaveLength(1)
+
+    const other = stubFetch({ [read]: [200, comparison({ rows: [] })], [files]: [201, { data: [] }] })
+    const second = mount(OrderInvoiceCard, { props: { order: received } })
+    await choose(second)
+    expect(other).not.toContain(files)
   })
 })

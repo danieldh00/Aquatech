@@ -1,0 +1,11 @@
+# Bestanden bij ontvangsten en vracht
+Files (PDF, photo, Excel) kept with a receipt, a purchase order or a freight invoice, in two separate blocks: Inkoop and Vracht.
+Where: backend/app/Domains/Stock/Files/, frontend/src/components/stock/StockFiles.vue (panel), StockFilesDialog.vue, StockFilePick.vue, frontend/src/api/stockFiles.ts
+Melding: TAK-0677
+
+- Screens: Voorraad boeken (chosen before booking, uploaded to the booking once it is booked), Mutaties (column Bestanden at a receipt, also receipts of before this feature), Vracht (at booking and in the list of booked invoices) and the purchase order (card Bestanden). Several files at once, by button or dragged, each with a kind that is guessed from the name. A file is always optional.
+- Owner of a file (`StockFileOwner`): a booking (`bulk-boeken:<batch>`), a loose receipt (movement), an order or a freight invoice. A receipt of an order opens the files of that order. A receipt or order also shows the files of the freight invoices booked on it; those are deleted at the invoice.
+- Kept automatically: the PDF read for a receipt without order ("Document inlezen"), an invoice read at "Factuur inlezen" when it has a line of the order, and the PDF of "Vrachtfactuur inlezen" once the invoice is booked. When keeping fails the booking stands and the screen says so.
+- API: `GET|POST /api/stock/files/{movements|bookings|orders|freight-invoices}/{id}`, `GET|DELETE /api/stock/files/{file}`. Every route needs `gegevens.inkoopprijzen` (Beheerder) next to `voorraad`; adding needs `voorraad.bewerken`, deleting `voorraad.volledig`. Uploads: 60 per 10 minutes per user.
+- Checks (`StockFileCheck`): on content, not on name. PDF without active parts (`PdfCheck`, which also refuses attachments, so an e-invoice with XML inside has to be printed to PDF first), images without EXIF (`ImageCleaner`), except which way is up (`PhotoOrientation`), xlsx without macros. 10 MB a file, 20 files per owner. The same file twice in one block is kept once.
+- Storage: table `stock_files`, encrypted in the database, RLS per organisation, download only (attachment, nosniff, CSP sandbox), adding and deleting in the audit log. Migration 0710 took over the single document per order (`purchase_order_documents`); that table is no longer used.

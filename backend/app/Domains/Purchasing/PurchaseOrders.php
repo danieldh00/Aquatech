@@ -48,6 +48,12 @@ final class PurchaseOrders
         return $ids;
     }
 
+    /** The number of an order; null when it does not exist here. */
+    public function numberOf(string $id): ?string
+    {
+        return PurchaseOrder::query()->select(['id', 'number'])->find($id)?->number;
+    }
+
     /**
      * Creates an order with its lines; it goes to the own location of its supplier, else the default (Melding: TAK-0651).
      *

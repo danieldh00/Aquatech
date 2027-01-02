@@ -63,8 +63,8 @@ final class SensitiveDataTest extends TestCase
         'api/portal/invoices/{id}/pdf', 'api/portal/locations/{key}', 'api/portal/quotes/{id}', 'api/portal/quotes/{id}/pdf', 'api/portal/quotes/{id}/terms', 'api/portal/requests/{id}', 'api/portal/requests/{id}/photos/{photo}', 'api/portal/workorders/{id}', 'api/portal/workorders/{id}/photos/{photo}',
         // Asks an outside service.
         'api/address-lookup', 'api/customers/vat-lookup', 'api/visma/options',
-        // A picture, a stylesheet or an uploaded file.
-        'api/articles/{article}/image', 'api/articles/{article}/documents/{document}', 'api/mail-logo/{hash}.png', 'api/notes/{note}/photo', 'api/inquiries/{inquiry}/photo', 'api/inquiries/{inquiry}/files/{file}', 'api/purchasing/orders/{order}/photos/{photo}', 'api/orderpick/receipts/{order}/photos/{photo}', 'api/purchasing/shipment-documents/{document}', 'api/quotes/terms-files/{file}', 'api/service-requests/{id}/photos/{photo}', 'api/theme.css', 'api/webshop/content/images/{image}', 'api/workorders/{workOrder}/photos/{photo}',
+        // A picture, a stylesheet or an uploaded file, and the list of files of a receipt (only names, closed without gegevens.inkoopprijzen).
+        'api/articles/{article}/image', 'api/articles/{article}/documents/{document}', 'api/mail-logo/{hash}.png', 'api/notes/{note}/photo', 'api/inquiries/{inquiry}/photo', 'api/inquiries/{inquiry}/files/{file}', 'api/purchasing/orders/{order}/photos/{photo}', 'api/orderpick/receipts/{order}/photos/{photo}', 'api/purchasing/shipment-documents/{document}', 'api/quotes/terms-files/{file}', 'api/stock/files/{file}', 'api/stock/files/{owner}/{id}', 'api/service-requests/{id}/photos/{photo}', 'api/theme.css', 'api/webshop/content/images/{image}', 'api/workorders/{workOrder}/photos/{photo}',
         // Only after a step the test data does not take: a restore test, a packing slip of a sent parcel, a changed plan, a
         // plan behind the quote, terms agreed to at the checkout, a free article code, a guest named by address. Someone
         // else's plan answers 404 without the right to see it; the person with every right does read it.

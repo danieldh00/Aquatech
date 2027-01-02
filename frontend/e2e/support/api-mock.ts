@@ -883,7 +883,11 @@ const stockLine = {
 
 const movement = {
   id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', kind: 'ontvangst',
-  quantity: '12', balance: '12', source: 'handmatig', note: null, user_name: 'Daan Beheer', created_at: '2026-12-10T09:30:00+01:00',
+  quantity: '12', balance: '12', source: 'handmatig', note: null, user_name: 'Daan Beheer', created_at: '2026-12-10T09:30:00+01:00', files: 2,
+}
+
+const stockFile = {
+  id: '0193a1c2-7d4e-7f00-8a00-000000130001', block: 'inkoop', kind: 'pakbon', name: 'Pakbon 2026-4411 levering koppelingen.pdf', size: 84213, created_at: '2026-12-10T09:31:00+01:00', by: 'Daan Beheer', freight_invoice: null,
 }
 
 const count = {
@@ -902,6 +906,8 @@ async function mockStock(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/stock'), (route) =>
     route.fulfill({ json: { data: [stockLine], total: 1, page: 1, per_page: 50, kpis: { in_stock: 1, below_minimum: 1, shortage: 0, value_cents: 1440, unknown_quantity: '0', unknown_articles: 0 } } }),
   )
+  await page.route((url) => url.pathname.includes('/api/stock/files/'), (route) =>
+    route.fulfill({ json: { data: [stockFile, { ...stockFile, id: '0193a1c2-7d4e-7f00-8a00-000000130002', block: 'vracht', kind: 'vrachtfactuur', name: 'VF-2026-118.pdf', freight_invoice: 'VF-2026-118' }] } }))
   await page.route((url) => url.pathname.endsWith('/api/stock/movements'), (route) => route.fulfill({ json: { data: [movement], total: 1, page: 1, per_page: 50 } }))
   await page.route((url) => url.pathname.endsWith('/api/stock/reservations'), (route) =>
     route.fulfill({ json: { data: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0004', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', owner: 'werkorder', owner_id: '0193a1c2-7d4e-7f00-8a00-0000000f0005', quantity: '2', updated_at: '2026-12-11T10:00:00+01:00' }], total: 1, page: 1, per_page: 50 } }),
