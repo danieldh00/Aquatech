@@ -10,6 +10,7 @@ use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\ServiceRequests\ServiceRequest;
 use App\Domains\Team\Rights;
+use App\Domains\Website\Models\Page;
 use App\Models\User;
 use App\Support\Http\OwnThrottle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -335,6 +336,8 @@ final class SensitiveDataTest extends TestCase
         $request = new ServiceRequest;
         $request->forceFill(['number' => 'M-1', 'customer_id' => self::first('customers'), 'kind' => 'storing', 'subject' => 'Lek', 'description' => 'De pomp lekt.', 'phone' => '0612345678'])->save();
         $inquiry = app(Inquiries::class)->receive(Inquiry::SHOP, ['kind' => 'advies', 'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'phone' => '0612345678', 'reference' => null, 'message' => 'Hoeveel sproeiers?']);
+        $page = new Page;
+        $page->forceFill(['name' => 'about', 'title' => 'Over ons'])->save();
         $purchaseOrder = $this->made('/api/purchasing/orders', ['supplier_id' => $supplier, 'lines' => [['article_id' => $article, 'quantity' => '5', 'unit_cost_cents' => 500]]]);
         DB::table('purchase_orders')->where('id', $purchaseOrder)->update(['status' => PurchaseOrder::ORDERED]);
 
@@ -348,6 +351,7 @@ final class SensitiveDataTest extends TestCase
             'purchaseOrder' => $purchaseOrder,
             'count' => $this->made('/api/stock-counts', ['kind' => 'tussentijds', 'name' => 'Telling', 'reference_date' => now()->toDateString(), 'scope' => 'alles']),
             'shipment' => $shipment,
+            'kind' => 'paginas', 'item' => $page->id, 'page' => $page->id,
         ];
     }
 

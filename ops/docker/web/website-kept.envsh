@@ -1,0 +1,18 @@
+# Sourced before the templates are rendered (/docker-entrypoint.d/). The folder for big answers and for earlier builds of the website
+# is the volume /srv/kept (ADR 0196). A server whose compose.yaml does not have that volume yet must be able to start this image too
+# (its server files only follow with a server task), and its root is read-only. Such a server does not show the website, so an
+# empty folder in /tmp is enough there. A volume that is there but cannot be written is a fault: then the container stops here with a
+# message, instead of quietly keeping uploads in memory. An update does not switch to a set that does not start (ADR 0190).
+WEBSITE_KEPT=/srv/kept
+if ! grep -q " $WEBSITE_KEPT " /proc/mounts; then
+  WEBSITE_KEPT=/tmp/kept
+  echo 'website-kept: no volume on /srv/kept, earlier builds of the website are not kept' >&2
+fi
+# mkdir says nothing about folders that were there already, so really write in them.
+if ! { mkdir -p "$WEBSITE_KEPT/build" "$WEBSITE_KEPT/upload" "$WEBSITE_KEPT/answer" \
+  && touch "$WEBSITE_KEPT/build/.writable" "$WEBSITE_KEPT/upload/.writable" "$WEBSITE_KEPT/answer/.writable" \
+  && rm -f "$WEBSITE_KEPT/build/.writable" "$WEBSITE_KEPT/upload/.writable" "$WEBSITE_KEPT/answer/.writable"; }; then
+  echo "website-kept: cannot write in $WEBSITE_KEPT" >&2
+  exit 1
+fi
+export WEBSITE_KEPT

@@ -69,6 +69,7 @@ const beheerScreens: [string, BeheerScreenName, string][] = [
   ['/beheer/prijsafspraken', 'price-agreements', 'instellingen.inzien'],
   ['/beheer/locaties', 'warehouse-locations', 'voorraad.volledig'],
   ['/beheer/specificaties', 'spec-attributes', 'artikelen.volledig'],
+  ['/website/:part?/:id?/:tool?', 'website', 'website.inzien'],
   ['/klanten/aanmeldingen', 'customer-sign-ups', 'instellingen.inzien'],
   ['/beheer/webshop/verzenden', 'webshop-shipping', 'instellingen.inzien'],
   ['/beheer/webshop/betalen', 'webshop-payment', 'instellingen.inzien'],
@@ -83,10 +84,10 @@ const beheerRoutes: RouteRecordRaw[] = beheerScreens.map(([path, name, right]) =
 }))
 
 /**
- * Screens as [path, route name, screen key, right], or [path, name, right] when the screen key equals
- * the name. A right may hold `a|b` (one of them) and `a+b` (both), see `can` in session.ts. The router ranks paths itself, so the order is free.
+ * Screens as [path, name, right]; the name is also the key in screens.ts. A right may hold `a|b` (one of them) and `a+b` (both), see
+ * `can` in session.ts. The router ranks paths itself, so the order is free.
  */
-const rightScreens: ([string, ScreenName, string] | [string, string, ScreenName, string])[] = [
+const rightScreens: [string, ScreenName, string][] = [
   ['/klanten', 'customers', 'klanten.inzien'],
   ['/klanten/importeren', 'customer-import', 'klanten.volledig'],
   ['/klanten/notities', 'customer-notes', 'klanten.inzien'],
@@ -102,11 +103,11 @@ const rightScreens: ([string, ScreenName, string] | [string, string, ScreenName,
   ['/klantdossiers', 'klantdossiers', 'werkorders.inzien'],
   ['/klantdossiers/:key', 'klantdossier', 'werkorders.inzien'],
   ['/installatie', 'installation', 'werkorders.inzien|planning.inzien|plannen.inzien'],
-  ['/werkorders', 'workorders', 'workOrders', 'werkorders.inzien'],
+  ['/werkorders', 'workorders', 'werkorders.inzien'],
   ['/werkorders/urenstaat', 'timesheet', 'werkorders.inzien'],
   ['/werkorders/resultaten', 'project-results', 'gegevens.nacalculatie'],
   ['/meldingen', 'meldingen', 'werkorders.inzien'],
-  ['/werkorders/:id', 'workorder', 'workOrder', 'werkorders.inzien'],
+  ['/werkorders/:id', 'workorder', 'werkorders.inzien'],
   ['/debiteuren', 'debtors', 'facturen.inzien'],
   ['/facturen', 'invoices', 'facturen.inzien'],
   ['/facturen/instellingen', 'invoice-settings', 'facturen.inzien'],
@@ -144,10 +145,7 @@ const rightScreens: ([string, ScreenName, string] | [string, string, ScreenName,
   ['/zendingen/:id', 'shipment', 'inkoop.inzien|verkooporders.inzien'],
   ['/bestelvoorstel', 'purchase-proposal', 'inkoop.inzien'],
 ]
-const rightRoutes: RouteRecordRaw[] = rightScreens.map((entry) => {
-  const screen = entry.length === 4 ? entry[2] : entry[1]
-  return { path: entry[0], name: entry[1], component: screenLoader(screen), meta: { right: entry.length === 4 ? entry[3] : entry[2] } }
-})
+const rightRoutes: RouteRecordRaw[] = rightScreens.map(([path, name, right]) => ({ path, name, component: screenLoader(name), meta: { right } }))
 
 /** All routes of the app, apart from the router itself so the planner page can resolve paths without the guards. */
 export const routes: RouteRecordRaw[] = [

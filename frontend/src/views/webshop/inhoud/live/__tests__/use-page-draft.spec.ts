@@ -5,7 +5,7 @@ import { shallowRef } from 'vue'
 import { stubFetch, type Routes } from '@/__tests__/fake-api'
 import type { ContentView } from '@/api/webshop-content'
 
-import { MAX_BLOCKS } from '../editor-blocks'
+import { MAX_BLOCKS } from '@/page-builder/blocks'
 import { usePageDraft, type PageDraft } from '../use-page-draft'
 
 const part = (over: Record<string, unknown>) => ({ draft: null, published: null, has_draft: false, can_revert: false, is_default: false, updated_at: '2026-12-01T09:00:00Z', published_at: '2026-12-01T09:00:00Z', ...over })
@@ -19,7 +19,7 @@ function contentView(home: Record<string, unknown> = {}): ContentView {
 }
 
 /** The answer of the preview: the shop shows the second block in capitals, so that it is recognisable. */
-const preview = (blocks: Record<string, unknown>[]) => ({ component: 'home', model: { page: { kind: 'home', empty: false, blocks } } })
+const preview = (blocks: Record<string, unknown>[]) => ({ component: 'home', model: { layout: { version: '1' }, page: { kind: 'home', empty: false, blocks } } })
 const SHOWN = [{ type: 'cta', title: 'Een', text: '', link: '', button: '' }, { type: 'quote', head: 'TWEE', last: '' }, { type: 'quote', head: 'Drie', last: '' }]
 
 function start(): PageDraft {

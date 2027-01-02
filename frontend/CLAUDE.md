@@ -2,7 +2,7 @@
 
 Frontend of AquaTech Hub (ADR 0010): Vue 3 + TypeScript strict + Vite as SPA.
 The app runs under `/app/` (build with base `/app/`, ADR 0012) and sits only behind the login. The webshop pages are in
-`src/shop/`: Vue rendered on the server through Inertia SSR (`vite.shop.config.ts`).
+`src/shop/`: Vue rendered on the server through Inertia SSR (`vite.shop.config.ts`). `src/website/`: the same for aquatechservice.nl, with hydration (`vite.website.config.ts`, `docs/features/website.md`).
 Talks to the API on the same origin (`/api`, `/sanctum`). In development Vite proxies those paths to
 `php artisan serve` on port 8000.
 

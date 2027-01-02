@@ -27,6 +27,8 @@ The old app is gone (Melding: TAK-0201); its compose project on apps01 (`/opt/ap
   uses `app_migrate` (DDL). Never rights on schema `aquatech`.
 - Migrations are backward compatible with the previous image (add first, remove later), so
   rolling back images is always possible.
+- Images work with the server files of before too: the timer brings a new image by itself, `compose.yaml` only follows with a
+  server task. A new volume, variable or network needs a fallback in the image (example: `docker/web/website-kept.envsh`).
 - Base images pinned by digest. Containers run as non-root, `read_only`, `cap_drop: [ALL]`,
   `no-new-privileges` (exception: `db`, see `compose.db.yaml`). No ports on the host.
 - Script comments and docs in English (since 2026-12-13; existing Dutch docs are translated when touched). No model names.

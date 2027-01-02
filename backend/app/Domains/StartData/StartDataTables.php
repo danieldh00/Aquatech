@@ -88,6 +88,9 @@ final class StartDataTables
         'stock_cost_entries', 'stock_count_entries', 'stock_count_lines', 'stock_counts', 'stock_layers', 'stock_movements', 'stock_reservations',
         // Content and figures of the new shop: taken over at its go-live.
         'shop_content', 'shop_images', 'shop_redirects', 'shop_terms_versions', 'shop_funnel_days', 'shop_search_misses',
+        // The website aquatechservice.nl: taken over from the website itself (ADR 0196).
+        'site_pages', 'site_page_layouts', 'site_services', 'site_service_photos', 'site_projects', 'site_project_photos', 'site_steps', 'site_reviews',
+        'site_files', 'site_lighter_photos', 'site_settings', 'site_page_views', 'site_cookie_answers', 'site_contact_clicks', 'site_clarity_days',
         // The stack's own records.
         'ai_usage', 'app_logs', 'audit_log', 'category_tree_imports', 'fk_orphans', 'health_log_entries', 'monitor_incidents', 'news', 'release_notes',
     ];

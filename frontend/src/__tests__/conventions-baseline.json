@@ -16,6 +16,11 @@
     "src/views/portaal/PortalDossier.vue": 3,
     "src/views/portaal/PortalLocation.vue": 2,
     "src/views/webshop/OrderEditBlock.vue": 1,
-    "src/views/webshop/OrderShipLines.vue": 1
+    "src/views/webshop/OrderShipLines.vue": 1,
+    "src/website/components/BlockBody.vue": 3,
+    "src/website/components/HeroBanner.vue": 1,
+    "src/website/components/ImageBlocks.vue": 1,
+    "src/website/components/ReviewSlider.vue": 1,
+    "src/website/components/WorkSteps.vue": 1
   }
 }

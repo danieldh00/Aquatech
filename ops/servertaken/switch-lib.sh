@@ -172,7 +172,7 @@ write_downtime() {
   chmod 644 "$tmp"; mv -f "$tmp" "$dir/stilstand.json"
 }
 
-# Two versions run at the same time for a minute or two: 140 MB more when quiet (measured), 832 MB at most (mem_limit).
+# Two versions run at the same time for a minute or two: 140 MB more when quiet (measured), 1152 MB at most (mem_limit).
 require_memory() {
   local free min="${UPDATE_MIN_MEMORY_MB:-500}"
   free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}" 2>/dev/null)"

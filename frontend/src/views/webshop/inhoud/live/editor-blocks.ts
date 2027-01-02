@@ -1,55 +1,13 @@
 import type { ContentView } from '@/api/webshop-content'
-import type { BlockContent, BlockLook } from '@/shop/model'
+import { asItems, asText, newBlock, storedBlocks, type BlockField, type BlockKind, type BlockSet, type EditorBlock, type Loose } from '@/page-builder/blocks'
+import type { BlockContent } from '@/shop/model'
 
-import { asCodes, bodyForServer } from '../content-model'
-import type { IconName } from './icons'
+import { bodyForServer } from '../content-model'
 
-/**
- * The blocks of the live page editor (ADR 0177): per kind its name, its place in the list, the fields of the settings
- * panel and what a new one starts with. The server cleans every block again (BlockSanitizer), with the same limits.
- */
+/** The blocks of the webshop for the page builder (ADR 0177). The server cleans every block again (BlockSanitizer), with the same limits. */
 
-export type Loose = Record<string, unknown>
-
-export type BlockType =
-  | 'text' | 'image' | 'products' | 'faq' | 'cta'
-  | 'hero' | 'assortment' | 'planner' | 'popular' | 'banners' | 'product-columns' | 'benefits' | 'brands' | 'quote' | 'business'
-  | 'split' | 'columns' | 'space'
-  | 'place-text'
-
-/** The look of a block with every choice filled in; an empty text is the normal look. */
-export interface EditorLook { bg: '' | 'wit' | 'groen' | 'navy', space: '' | 'klein' | 'ruim', pc: boolean, phone: boolean }
-
-export interface EditorBlock { uid: number, type: BlockType, data: Loose, look: EditorLook }
-
-/** One field of the settings panel; `key` is the field in the block. */
-export type BlockField =
-  | { kind: 'text' | 'area', key: string, label: string, max: number, hint?: string }
-  | { kind: 'link', key: string, label: string, hint?: string }
-  | { kind: 'image', key: string, label: string, optional?: boolean }
-  | { kind: 'check', key: string, label: string }
-  | { kind: 'choice', key: string, label: string, options: [value: string, label: string][] }
-  | { kind: 'number', key: string, label: string, min: number, max: number, when?: (data: Loose) => boolean }
-  | { kind: 'products', key: string, label: string, max: number, hint?: string, when?: (data: Loose) => boolean }
-  | { kind: 'category' | 'group', key: string, label: string, when?: (data: Loose) => boolean }
-  | { kind: 'hint', key: string, label: string }
-  | { kind: 'items', key: string, label: string, one: string, max: number, fields: BlockField[], start: Loose }
-
-export type BlockGroup = 'Sjabloon' | 'Basis' | 'Van de startpagina' | 'Nieuw'
 /** The group `Sjabloon` only shows for the template of the place pages. */
-export const BLOCK_GROUPS: readonly BlockGroup[] = ['Sjabloon', 'Basis', 'Van de startpagina', 'Nieuw']
-
-interface BlockKind {
-  label: string
-  group: BlockGroup
-  icon: IconName
-  /** May get a background. */
-  band?: boolean
-  /** A page has it at most once. */
-  once?: boolean
-  fields: BlockField[]
-  start: Loose
-}
+export const TEMPLATE_GROUP = 'Sjabloon'
 
 const title = (max = 120): BlockField => ({ kind: 'text', key: 'title', label: 'Kop', max })
 const text = (max: number): BlockField => ({ kind: 'area', key: 'text', label: 'Tekst', max })
@@ -57,7 +15,7 @@ const button = (max: number, hint?: string): BlockField => ({ kind: 'text', key:
 const link = (label = 'Knop gaat naar', hint?: string): BlockField => ({ kind: 'link', key: 'link', label, hint })
 const image = (label = 'Afbeelding', optional = true): BlockField => ({ kind: 'image', key: 'image', label, optional })
 
-export const BLOCK_KINDS: Record<BlockType, BlockKind> = {
+const KINDS = {
   'place-text': {
     label: 'Eigen tekst van de plaats', group: 'Sjabloon', icon: 'pencil', once: true, start: {},
     fields: [{ kind: 'hint', key: '', label: 'Op deze plek staan de eigen blokken van elke plaats. Je vult ze in door een plaats te bewerken.' }],
@@ -174,110 +132,23 @@ export const BLOCK_KINDS: Record<BlockType, BlockKind> = {
     label: 'Witruimte', group: 'Basis', icon: 'space', start: { size: 'normaal' },
     fields: [{ kind: 'choice', key: 'size', label: 'Hoogte', options: [['klein', 'Klein'], ['normaal', 'Normaal'], ['ruim', 'Ruim'], ['extra', 'Extra']] }],
   },
-}
+} satisfies Record<string, BlockKind>
 
-export const BLOCK_TYPES = Object.keys(BLOCK_KINDS) as BlockType[]
-
-/** At most this many blocks on a page, as on the server. */
-export const MAX_BLOCKS = 40
-
-/* ---------- small helpers for loose data ---------- */
-
-export const asText = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
-export const asObject = (value: unknown): Loose => (value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Loose : {})
-export const asItems = (value: unknown): Loose[] => (Array.isArray(value) ? value.map(asObject) : [])
-
-export { asCodes }
-
-/** A copy without any link to the original (blocks are plain JSON). */
-export function copyOf<Value>(value: Value): Value {
-  return JSON.parse(JSON.stringify(value)) as Value
-}
-
-/** The value at a path such as `title` or `items.2.text`; undefined when it is not there. */
-export function valueAt(data: unknown, path: string): unknown {
-  let value = data
-  for (const step of path.split('.')) {
-    if (value === null || typeof value !== 'object') return undefined
-    value = (value as Loose)[step]
-  }
-  return value
-}
-
-/** Sets the value at a path; a path that does not exist is left alone. */
-export function setAt(data: unknown, path: string, next: unknown): void {
-  const steps = path.split('.')
-  const last = steps.pop() ?? ''
-  const owner = steps.length === 0 ? data : valueAt(data, steps.join('.'))
-  if (owner !== null && typeof owner === 'object') (owner as Loose)[last] = next
-}
-
-/* ---------- blocks ---------- */
-
-let lastUid = 0
-
-function lookFrom(value: unknown): EditorLook {
-  const look = asObject(value)
-  return {
-    bg: look.bg === 'wit' || look.bg === 'groen' || look.bg === 'navy' ? look.bg : '',
-    space: look.space === 'klein' || look.space === 'ruim' ? look.space : '',
-    pc: look.pc !== false,
-    phone: look.phone !== false,
-  }
-}
-
-/** Only what differs from the normal look, as it is stored; undefined when nothing does. */
-export function lookOf(look: EditorLook): BlockLook | undefined {
-  const stored: BlockLook = {}
-  if (look.bg !== '') stored.bg = look.bg
-  if (look.space !== '') stored.space = look.space
-  if (!look.pc) stored.pc = false
-  if (!look.phone) stored.phone = false
-  return Object.keys(stored).length === 0 ? undefined : stored
-}
-
-/** The stored blocks for the editor; a kind this version does not know is left out. */
-export function blocksFrom(value: unknown): EditorBlock[] {
-  return asItems(value).flatMap((stored) => {
-    const { type, look, ...data } = stored
-    if (typeof type !== 'string' || !(type in BLOCK_KINDS)) return []
-    const kind = type as BlockType
-    return [{ uid: ++lastUid, type: kind, data: { ...emptyData(kind), ...copyOf(data) }, look: lookFrom(look) }]
-  })
-}
-
-/** Every field of a kind, empty: a stored block may lack a field that came later. */
-function emptyData(type: BlockType): Loose {
-  const data: Loose = {}
-  for (const [key, value] of Object.entries(BLOCK_KINDS[type].start)) data[key] = Array.isArray(value) ? [] : typeof value === 'string' ? '' : value
-  return data
+export const SHOP_BLOCKS: BlockSet = {
+  kinds: KINDS,
+  groups: [TEMPLATE_GROUP, 'Basis', 'Van de startpagina', 'Nieuw'],
+  backgrounds: [['', 'Geen'], ['wit', 'Wit'], ['groen', 'Groen'], ['navy', 'Navy']],
 }
 
 /** A new block: a section of the start page begins with the standard content of the shop, the rest with an example. */
-export function newBlock(type: BlockType, view: Pick<ContentView, 'defaults' | 'assets'>): EditorBlock {
+export function newShopBlock(type: string, view: Pick<ContentView, 'defaults' | 'assets'>): EditorBlock {
   const standard = asItems(view.defaults.home.blocks).find((block) => block.type === type)
-  const fields = Object.fromEntries(Object.entries(standard ?? {}).filter(([key]) => key !== 'type' && key !== 'look'))
-  return { uid: ++lastUid, type, data: copyOf({ ...BLOCK_KINDS[type].start, ...fields }), look: lookFrom({}) }
-}
-
-/** The same block once more. */
-export function duplicate(block: EditorBlock): EditorBlock {
-  return { ...copyOf(block), uid: ++lastUid }
+  return newBlock(SHOP_BLOCKS, type, Object.fromEntries(Object.entries(standard ?? {}).filter(([key]) => key !== 'type' && key !== 'look')))
 }
 
 /** The blocks as the server expects them. */
 export function blocksForServer(blocks: readonly EditorBlock[]): Loose[] {
-  return blocks.map(({ type, data, look }) => ({
-    type,
-    ...data,
-    ...(type === 'text' ? { html: bodyForServer(asText(data.html)) } : {}),
-    look: lookOf(look) ?? {},
-  }))
-}
-
-/** What a block is called in the list: its own heading, else its kind. */
-export function blockName(block: EditorBlock): string {
-  return asText(block.data.title).trim() || BLOCK_KINDS[block.type].label
+  return storedBlocks(blocks).map((block) => (block.type === 'text' ? { ...block, html: bodyForServer(asText(block.html)) } : block))
 }
 
 /**

@@ -8,12 +8,25 @@ import vue from '@vitejs/plugin-vue'
 // share one origin. That keeps Sanctum's cookie-based SPA authentication working (ADR 0010).
 const backendUrl = process.env.VITE_BACKEND_URL ?? 'http://localhost:8000'
 
+// The components of the website and all others, with the parts of a file (`?vue&type=style`) too: the plugin below only looks at
+// `exclude` for those, and a style that both handle is scoped twice.
+const WEBSITE = /[\\/]src[\\/]website[\\/].*\.vue(?:\?|$)/
+const NOT_WEBSITE = /^(?!.*[\\/]src[\\/]website[\\/]).*\.vue(?:\?|$)/
+
 export default defineConfig({
   // The SPA lives under /app/ next to the old app (ADR 0012). Hashed files go to /app/spa-assets/,
   // which the web server serves as immutable (ADR 0014).
   base: '/app/',
   plugins: [
-    vue(),
+    vue({ exclude: [WEBSITE, /node_modules/] }),
+    // The page builder draws pages of the website with the website's own components, compiled as in vite.website.config.ts. Their styles
+    // are in the frame of the page only (SiteStyles.php): in the app itself they would change its fields and headings.
+    vue({ include: [WEBSITE], exclude: [NOT_WEBSITE], template: { compilerOptions: { whitespace: 'preserve' }, transformAssetUrls: false } }),
+    {
+      name: 'website-styles-in-frame',
+      enforce: 'pre',
+      load: (id: string): string | undefined => (/[\\/]src[\\/]website[\\/].*\.vue\?vue&type=style/.test(id) ? '' : undefined),
+    },
     {
       // The mobile app's manifest and icons are served at /pwa/ (nginx), but Vite puts the base in front of every
       // public file in the HTML: /app/pwa/… goes to the old app, so the phone found no icon (Melding: TAK-0036).

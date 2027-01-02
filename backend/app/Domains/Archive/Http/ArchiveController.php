@@ -3,6 +3,7 @@
 namespace App\Domains\Archive\Http;
 
 use App\Domains\Archive\ArchiveKind;
+use App\Domains\Archive\ConfirmIdentity;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Planner\PlanStore;
 use App\Models\User;
@@ -12,10 +13,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
-use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
-use Throwable;
 
 /**
  * Beheer > Systeem > Archief (right `systeem`, ADR 0134): counts per kind, a preview and bulk archiving by filter, the
@@ -117,7 +115,7 @@ final class ArchiveController
         if ($request->string('confirm')->toString() !== 'VERWIJDEREN') {
             throw ValidationException::withMessages(['confirm' => 'Typ VERWIJDEREN om te bevestigen.']);
         }
-        $this->confirmIdentity($user, $request->string('password')->toString(), $request->string('code')->toString());
+        ConfirmIdentity::check($user, $request->string('password')->toString(), $request->string('code')->toString());
 
         $kind = $request->string('kind')->toString();
         $ids = $this->ids($request);
@@ -166,29 +164,5 @@ final class ArchiveController
     private function ids(Request $request): array
     {
         return array_values(array_unique(array_map(static fn (mixed $id): string => is_string($id) ? $id : '', $request->array('ids'))));
-    }
-
-    /**
-     * Checks the password and the code of the authenticator app; without confirmed two-factor authentication nothing is removed.
-     *
-     * @throws ValidationException
-     */
-    private function confirmIdentity(User $user, string $password, string $code): void
-    {
-        if (! Hash::check($password, $user->password)) {
-            throw ValidationException::withMessages(['password' => 'Het wachtwoord klopt niet.']);
-        }
-        if ($user->two_factor_confirmed_at === null || $user->two_factor_secret === null) {
-            throw ValidationException::withMessages(['code' => 'Zet eerst tweestapsverificatie aan in Mijn profiel om definitief te verwijderen.']);
-        }
-        try {
-            $secret = decrypt($user->two_factor_secret);
-            $valid = $code !== '' && is_string($secret) && app(TwoFactorAuthenticationProvider::class)->verify($secret, $code);
-        } catch (Throwable) {
-            $valid = false;
-        }
-        if (! $valid) {
-            throw ValidationException::withMessages(['code' => 'De code klopt niet.']);
-        }
     }
 }

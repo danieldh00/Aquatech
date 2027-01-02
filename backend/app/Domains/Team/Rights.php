@@ -103,6 +103,9 @@ final class Rights
         'webshop' => ['group' => 'webshop', 'label' => 'Webshop-inhoud', 'description' => 'Pagina\'s, menu, SEO en media.', 'mobile' => false, 'actions' => [
             'publiceren' => ['Publiceren', 'Wijzigingen op de webshop live zetten.'],
         ]],
+        'website' => ['group' => 'webshop', 'label' => 'Website aquatechservice.nl', 'description' => 'Pagina\'s, diensten, projecten, reviews en foto\'s van de website.', 'mobile' => false, 'actions' => [
+            'publiceren' => ['Publiceren', 'Pagina\'s uit de paginabouwer live zetten.'],
+        ]],
         'nieuws' => ['group' => 'webshop', 'label' => 'Nieuws', 'description' => 'Berichten voor collega\'s en klanten.', 'mobile' => false, 'actions' => []],
         'instellingen' => ['group' => 'beheer', 'label' => 'Instellingen & koppelingen', 'description' => 'Beheer > Instellingen en Beheer > Koppelingen.', 'mobile' => false, 'actions' => []],
         'systeem' => ['group' => 'beheer', 'label' => 'Systeem', 'description' => 'Back-ups, bewaking, updates, logboek en audit.', 'mobile' => false, 'actions' => []],
@@ -366,7 +369,9 @@ final class Rights
         $rights['offertes.klant'] = self::right('Eigen offertes (klant)', 'De offertes die voor dit account klaarstaan inzien en accorderen of afwijzen.', $customer, [], 'klant', null);
         $rights['portaal'] = self::right('Klantportaal', 'Mijn portaal: offertes, afspraken, voortgang en het opleverdossier.', $customer, [], 'klant', null);
         foreach (self::DATA_NEEDS as $key => $needs) {
-            array_push($rights[$key]['needs'], ...$needs);
+            if (isset($rights[$key])) {
+                $rights[$key] = [...$rights[$key], 'needs' => [...$rights[$key]['needs'], ...$needs]];
+            }
         }
         foreach ($rights as $key => $info) {
             $rights[$key] = [...$info, 'locked' => self::isAdminOnly($key, $rights)];

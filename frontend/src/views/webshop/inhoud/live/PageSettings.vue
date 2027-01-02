@@ -3,11 +3,11 @@ import { computed, inject } from 'vue'
 
 import UiButton from '@/components/ui/UiButton.vue'
 
-import CheckField from '../CheckField.vue'
+import CheckField from '@/page-builder/CheckField.vue'
+import TextField from '@/page-builder/TextField.vue'
 import { asCodes, CHOOSABLE_TYPES, COLUMN_LABELS, MAX_LINKED_CATEGORIES, MAX_LINKED_PRODUCTS, PAGE_TYPE_LABELS, RUBRIEK_LABELS, pagePath } from '../content-model'
 import ImagePicker from '../ImagePicker.vue'
-import TextField from '../TextField.vue'
-import { EDITOR_KEY } from './editor-key'
+import { SHOP_KEY } from './shop-key'
 import ProductPicker from './ProductPicker.vue'
 import type { PageMeta } from './use-page-draft'
 
@@ -18,8 +18,8 @@ import type { PageMeta } from './use-page-draft'
 const props = defineProps<{ slug: string | null, meta: PageMeta, seo: { title: string, description: string }, hasDraft: boolean, canRevert: boolean, mayPublish: boolean, status: string }>()
 const emit = defineEmits<{ change: [key: keyof PageMeta, value: string | number | boolean], act: [action: 'discard' | 'revert' | 'open'] }>()
 
-const editor = inject(EDITOR_KEY)
-if (editor === undefined) throw new Error('PageSettings stands outside the page editor')
+const editor = inject(SHOP_KEY)
+if (editor === undefined) throw new Error('PageSettings stands outside the page builder of the shop')
 const { view, setImages, fail, categories } = editor
 
 const path = computed(() => (props.slug === null ? '' : pagePath(props.slug, props.meta.type, props.meta.rubriek)))

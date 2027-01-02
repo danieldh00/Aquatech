@@ -35,6 +35,7 @@ function makeRouter() {
       { path: '/aanvragen/aquatechshop', name: 'inquiries-shop', component: { template: '<div />' } },
       { path: '/aanvragen/geleerd', name: 'lessons', component: { template: '<div />' } },
       { path: '/aanvragen/aquatechservice', name: 'inquiries-service', component: { template: '<div />' } },
+      { path: '/website/:part?/:id?/:tool?', name: 'website', component: { template: '<div />' } },
       { path: '/debiteuren', name: 'debtors', component: { template: '<div />' } },
       { path: '/bestellingen', name: 'orders', component: { template: '<div />' } },
       { path: '/retouren', name: 'returns', component: { template: '<div />' } },
@@ -245,7 +246,7 @@ describe('AppHeader rights', () => {
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
     expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Aanvragen', 'Installatie', 'Verkoop'])
-    expect(wrapper.findAll('.at-nav-single a').map((link) => link.text())).toEqual(['Bestellingen', 'Beheer'])
+    expect(wrapper.findAll('.at-nav-single a').map((link) => link.text())).toEqual(['Bestellingen', 'Website', 'Beheer'])
     expect(wrapper.text()).not.toContain('Gebruikers')
     expect(wrapper.text()).not.toContain('Rollen')
 
