@@ -6,7 +6,7 @@
 #            running website. Visitors notice nothing: they go to the old containers until the address is switched in Cloudflare.
 # Gebruik:   sudo ops/servertaken/0031-website-overnemen.sh <hub-prod|hub-test> [--overnemen|--aanvragen|--vergelijken]
 #              --overnemen    (default) the above. Run it again just before the switch: it replaces what came over before. After the first
-#                             change of the website in the Hub it refuses.
+#                             change of the website in the Hub, or once visitors come here, it refuses: the Hub then has newer data.
 #              --aanvragen    what visitors asked, with their photos. Each one comes in once, so run it again after the switch for what
 #                             arrived in between. Personal data: only with the approval of the owner, and not on a test stand.
 #              --vergelijken  only compare the pages; changes nothing
@@ -24,7 +24,7 @@ source "$(dirname "$0")/website-lib.sh"
 MODE="${2:---overnemen}"
 [[ "$MODE" =~ ^--(overnemen|aanvragen|vergelijken)$ ]] || die "onbekende optie: $MODE (--overnemen, --aanvragen of --vergelijken)"
 [ "$(id -u)" = 0 ] || die "draai als root"
-require_cmd docker flock
+require_cmd docker flock curl
 [ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt; draai eerst 0001 en 0002"
 [ "$MODE" != --aanvragen ] || [ "$STACK" = hub-prod ] || die "aanvragen van echte bezoekers gaan alleen naar hub-prod"
 
@@ -58,6 +58,12 @@ if [ "$MODE" = --aanvragen ]; then
 fi
 
 if [ "$MODE" = --overnemen ]; then
+  # The Hub counts the visits itself from the switch on; the old figures would replace them.
+  for name in $(site_names); do
+    to_hub=0; leads_to_hub "$name" || to_hub=$?
+    [ "$to_hub" != 0 ] || die "$name komt al uit bij deze Hub; overnemen zou nieuwere cijfers overschrijven. Alleen --aanvragen en --vergelijken kunnen nog"
+    [ "$to_hub" = 1 ] || die "$name geeft geen bruikbaar antwoord, dus niet te zien of bezoekers al bij deze Hub komen; er is niets overgenomen"
+  done
   require_command website:exporteren website:inlezen
   docker exec "$(site_container app)" php artisan website:exporteren </dev/null | artisan website:inlezen \
     || die "overnemen mislukt; er is niets ingelezen (zie de melding hierboven)"
@@ -71,5 +77,10 @@ if [ "$MODE" = --overnemen ]; then
   fi
 fi
 
+if [ "$MODE" = --vergelijken ]; then
+  compare_pages "$HOST" || die "de website in de Hub is niet gelijk aan die in de oude containers"
+  log "klaar: de pagina's van $HOST zijn in de Hub gelijk"
+  exit 0
+fi
 compare_pages "$HOST" || die "de website in de Hub is niet gelijk aan de huidige; schakel nog niet om"
 log "klaar: alles van $HOST staat in de Hub en is gelijk. Bezoekers zien nog de oude containers, tot het adres in Cloudflare is omgezet"

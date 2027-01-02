@@ -19,7 +19,12 @@ printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_STATE/calls"\n' >"$WOR
 # The public address: who answers is in the file `public`.
 cat >"$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
-case "$*" in *redirect_url*) [ "$(cat "$FAKE_STATE/public")" = hub ] && printf 'https://hub.example.test/app' || printf 'https://aquatechservice.nl/inloggen' ;; *) printf 200 ;; esac
+case "$*" in
+  *redirect_url*) case "$(cat "$FAKE_STATE/public")" in
+    hub) printf '302 https://hub.example.test/app' ;; timeout) printf '000 '; exit 28 ;; broken) printf '502 ' ;; *) printf '302 https://aquatechservice.nl/inloggen' ;;
+  esac ;;
+  *) printf 200 ;;
+esac
 SH
 # The pages come from the files `old` and `new`; an import writes down how many lines it got.
 cat >"$WORK/bin/docker" <<'SH'
@@ -85,6 +90,18 @@ printf '/ aaa\n/contact xxx\n' >"$FAKE_STATE/new"; if take hub-prod --vergelijke
 : >"$FAKE_STATE/old"; if take hub-prod --vergelijken; then fail "nothing to compare"; fi
 called inlezen && fail "comparing changes nothing"
 pass "a page that differs or is missing stops the switch"
+
+reset; echo hub >"$FAKE_STATE/public"; if take hub-prod; then fail "take over after the switch"; fi
+[ ! -e "$FAKE_STATE/received" ] || fail "after the switch the figures of the Hub stay"
+grep -q 'komt al uit bij deze Hub' "$WORK/out" || fail "says why"
+take hub-prod --aanvragen && take hub-prod --vergelijken || fail "requests and comparing still work after the switch"
+grep -q 'oude containers' "$WORK/out" && fail "comparing says nothing about where visitors are"
+for answer in timeout broken; do
+  reset; echo "$answer" >"$FAKE_STATE/public"; if take hub-prod; then fail "take over while the address gives: $answer"; fi
+  [ ! -e "$FAKE_STATE/received" ] && grep -q 'geen bruikbaar antwoord' "$WORK/out" || fail "$answer: nothing goes over, with the reason"
+  if clean --stoppen; then fail "0032 while the address gives: $answer"; fi
+done
+pass "once visitors come to the Hub, nothing overwrites what it counted"
 
 # The real comparison of one page, with a `docker exec` that runs here and a `wget` that reads the file `page`.
 mkdir "$WORK/page"
