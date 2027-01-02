@@ -13,6 +13,43 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.151.6',
+      date: '2027-01-02',
+      title: 'Aanvragen van de oude website in de Hub',
+      items: [
+        { text: 'Aanvragen van de oude website aquatechservice.nl komen in de Hub bij Aanvragen > Aquatechservice, met hun foto\'s.', for: ['klanten.inzien'] },
+      ],
+    },
+    {
+      version: '1.151.5',
+      date: '2027-01-02',
+      title: 'Overal dezelfde namen voor de drie codes van een artikel',
+      items: [
+        { text: 'De codes van een artikel heten nu op de schermen en in de Excel-bestanden hetzelfde: EAN-code (streepjescode), Fabrikantcode (van de fabrikant) en Leverancierscode (van een leverancier). Achter het vraagteken staat wat elke code is.', for: ['artikelen.inzien'] },
+        { text: 'In een prijslijst wordt een kolom "Fabrikantcode" niet meer gelezen als de code van de leverancier. Noem die kolom "Leverancierscode". Ook "Leveranciersnummer" wordt niet meer vanzelf gelezen, want dat is het nummer van de leverancier zelf.', for: ['artikelen.importexport'] },
+        { text: 'In het voorbeeldbestand voor nieuwe artikelen heten de kolommen nu "Leverancier (nummer)" en "Leverancierscode". Een ouder bestand werkt ook nog.', for: ['artikelen.importexport'] },
+        { text: 'In het Excel-bestand van "Voorraad boeken" heet de kolom met de code van de leverancier nu "Leverancierscode". Een kolom "Fabrikantcode" uit een ouder bestand verandert niets; de controle zegt dat erbij.', for: ['voorraad.inzien'] },
+        { text: 'Kies je een categorie in de artikellijst of bij het exporteren, dan komen ook de subartikelen mee die hun categorie van de artikelgroep hebben.', for: ['artikelen.inzien'] },
+      ],
+    },
+    {
+      version: '1.151.4',
+      date: '2027-01-02',
+      title: 'Facturen, pakbonnen en vrachtpapieren bij je voorraad bewaren',
+      items: [
+        { text: 'Bewaar facturen, pakbonnen en foto\'s bij een ontvangst, met inkoop en vracht apart. Dat kan bij Voorraad boeken, of later via de kolom "Bestanden" bij Voorraad > Mutaties. Ook bij ontvangsten van eerder.', for: ['gegevens.inkoopprijzen'] },
+        { text: 'Bij een vrachtfactuur en een inkooporder kun je nu meer bestanden bewaren. Een factuur die je laat inlezen, blijft vanzelf bij de order of de vrachtfactuur staan.', for: ['gegevens.inkoopprijzen'] },
+      ],
+    },
+    {
+      version: '1.151.3',
+      date: '2027-01-02',
+      title: 'Cijfers van de website blijven staan na de overgang',
+      items: [
+        { text: 'Onder Websitecijfers in de mobiele app staan nu ook de cijfers van Clarity, zodra de website in de Hub draait.', for: ['mobiel.rapportages'] },
+      ],
+    },
+    {
       version: '1.151.2',
       date: '2027-01-02',
       title: 'Codes van nieuwe subartikelen bovenaan plakken',
