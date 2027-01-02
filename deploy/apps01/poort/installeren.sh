@@ -99,14 +99,18 @@ if [[ "$MODE" == verwijderen && -n "$VPS" ]]; then
   fetch poort/neerzetten.sh
   mkdir "$WORK/naar-vps"; cp "$WORK/neerzetten.sh" "$WORK/naar-vps/"
   # apps01 first: from then on Claude cannot reach the VPS, also when nobody can sign in there any more.
-  on_apps01 "$REMOTE_DIR" <<'REMOTE' || die "de MCP-server op apps01 kent de VPS nog; er is niets weggehaald."
+  # When that fails the VPS still gets its turn: without the gate there, apps01 can do nothing either.
+  apps01_failed=""
+  on_apps01 "$REMOTE_DIR" <<'REMOTE' || apps01_failed=1
 set -euo pipefail
 cd "$1"
 sed -i '/^VPS_GATE_/d' .env
 docker compose up -d --wait --wait-timeout 120 </dev/null
 REMOTE
+  [[ -z "$apps01_failed" ]] || log "LET OP: de MCP-server op apps01 is niet goed bijgewerkt; draai dit straks opnieuw. Eerst gaat de poort op de VPS weg."
   vps_connect
-  vps_root --weg || die "Claude kan niet meer bij de VPS, maar de poort staat daar nog."
+  vps_root --weg || die "de poort staat nog op de VPS. Sluit hem daar met: sudo servertaken-poort uit"
+  [[ -z "$apps01_failed" ]] || die "de poort op de VPS is weg, maar de MCP-server op apps01 is niet goed bijgewerkt; draai dit opnieuw."
   rm -f "$CONFIG_DIR/vps"
   log "klaar: Claude kan niets meer op de VPS. De poort voor apps01 is gebleven."
   exit 0

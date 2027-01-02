@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const GATE = path.join(ROOT, 'deploy/apps01/poort/servertaken-poort.py');
@@ -154,4 +154,42 @@ test('the fixed jobs exist on the VPS and none of them deletes for good or asks 
       assert.ok(fs.readFileSync(path.join(ROOT, 'ops/servertaken', task), 'utf8').includes(words[2]), `${job}: ${task} does not know ${words[2]}`);
     }
   }
+});
+
+test('taking the VPS away goes on when apps01 fails, and says which side is left', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'poort-vps-weg-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const inside = (name) => path.join(directory, name);
+  const raw = `raw/danieldh00/Aquatech/${'a'.repeat(40)}/deploy/apps01/poort`;
+  for (const name of ['bin', 'etc', raw]) fs.mkdirSync(inside(name), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'deploy/apps01/poort/neerzetten.sh'), inside(`${raw}/neerzetten.sh`));
+  const ssh = `case "$*" in
+  *daniel@apps01*) cat >/dev/null; exit "$APPS01_EXIT" ;;
+  *SSH_CONNECTION*) echo "192.0.2.1 50000 192.0.2.2 22" ;;
+  *mktemp*) cat >/dev/null; echo /tmp/x ;;
+  *neerzetten.sh*) echo "$*" >>"${inside('vps')}"; exit "$VPS_EXIT" ;;
+esac`;
+  for (const [name, body] of [['id', 'echo 0'], ['pveversion', ''], ['ssh', ssh]]) fs.writeFileSync(inside(`bin/${name}`), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+  const script = fs.readFileSync(path.join(ROOT, 'deploy/apps01/poort/installeren.sh'), 'utf8').replace('CONFIG_DIR=/etc/servertaken-poort', `CONFIG_DIR=${inside('etc')}`);
+  fs.writeFileSync(inside('installeren.sh'), script);
+  const remove = (apps01, vps) => {
+    fs.writeFileSync(inside('etc/apps01'), 'daniel@apps01');
+    fs.writeFileSync(inside('etc/vps'), 'beheer@vps.example');
+    fs.rmSync(inside('vps'), { force: true });
+    const result = spawnSync('bash', [inside('installeren.sh'), 'a'.repeat(40), '--vps', '--verwijderen'], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${inside('bin')}:${process.env.PATH}`, AQUATECH_RAW_BASE: `file://${inside('raw')}`, APPS01_SSH: 'daniel@apps01', VPS_SSH: 'beheer@vps.example', APPS01_EXIT: apps01, VPS_EXIT: vps },
+    });
+    assert.match(fs.readFileSync(inside('vps'), 'utf8'), /neerzetten\.sh --weg/, result.stderr);
+    return { ...result, kept: fs.existsSync(inside('etc/vps')) };
+  };
+  const good = remove('0', '0');
+  assert.deepStrictEqual([good.status, good.kept], [0, false], good.stderr);
+  const half = remove('1', '0');
+  assert.deepStrictEqual([half.status, half.kept], [1, true]);
+  assert.match(half.stderr, /op de VPS is weg, maar de MCP-server op apps01/);
+  const both = remove('1', '1');
+  assert.deepStrictEqual([both.status, both.kept], [1, true]);
+  assert.match(both.stdout, /LET OP: de MCP-server op apps01/);
+  assert.match(both.stderr, /staat nog op de VPS/);
 });
