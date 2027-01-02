@@ -11,12 +11,14 @@ const large = '0193a1c2-7d4e-7f00-8a00-0000000a0003'
 const missing = '0193a1c2-7d4e-7f00-8a00-0000000a0004'
 
 type Point = { flow: number; head: number }
-const block = (points: Point[] = []) => ({
+type Extra = { points?: Point[]; note?: string; pending?: boolean }
+/** `first` and `second` change the first two pumps. */
+const block = (points: Point[] = [], first: Extra = {}, second: Extra = {}) => ({
   on: true,
   rows: [
-    { id: small, code: 'S4-9', name: 'Pomp', label: '4/9', points },
-    { id: large, code: 'S4-14', name: 'Pomp', label: '4/14', points: [] as Point[] },
-    { id: missing, code: 'S4-27', name: 'Pomp', label: '4/27', points: [] as Point[] },
+    { id: small, code: 'S4-9', name: 'Pomp', label: '4/9', points, note: '', pending: false, ...first },
+    { id: large, code: 'S4-14', name: 'Pomp', label: '4/14', points: [] as Point[], note: '', pending: false, ...second },
+    { id: missing, code: 'S4-27', name: 'Pomp', label: '4/27', points: [] as Point[], note: '', pending: false },
   ],
 })
 const proposal = (article: string, extra: Record<string, unknown> = {}) => ({ article, status: 'found', points: [{ flow: 0, head: 96 }, { flow: 1.8, head: 87 }], source: 'serie.pdf', row: 'S4 4/14', doubt: '', ...extra })
@@ -47,7 +49,48 @@ const READ = `POST /api/articles/${groupId}/documents/pump-curves`
 describe('ArticlePumpCurve', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.useRealTimers()
     document.body.innerHTML = ''
+  })
+
+  it('waits for the points of a new sub-article and keeps what was typed meanwhile (TAK-0668)', async () => {
+    vi.useFakeTimers()
+    const { wrapper } = await open({ [SHOW]: [200, block([], {}, { pending: true })] })
+    expect(wrapper.text()).toContain('De punten worden uit de PDF van het hoofdproduct gelezen.')
+    await wrapper.findAll('button').filter((button) => button.text() === '+ Punt toevoegen')[0]?.trigger('click')
+    await wrapper.findAll('.pump-curve')[0]?.find('input').setValue('7')
+    const ready = block([{ flow: 0, head: 62 }], {}, { points: [{ flow: 0, head: 96 }, { flow: 1.8, head: 87 }] })
+    stubFetch({ [SHOW]: [200, ready] })
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
+    expect(values(wrapper, 0)).toEqual(['7', ''])
+    expect(values(wrapper, 1)).toEqual(['0', '96', '1,8', '87'])
+    expect(wrapper.text()).not.toContain('gelezen.')
+    // Nobody waits any more.
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('looks again when a sub-article was added (TAK-0668)', async () => {
+    const { wrapper } = await open({ [SHOW]: [200, block()] })
+    stubFetch({ [SHOW]: [200, block([{ flow: 0, head: 62 }, { flow: 1.8, head: 56 }])] })
+    await wrapper.setProps({ variants: 4 })
+    await flushPromises()
+    expect(values(wrapper, 0)).toEqual(['0', '62', '1,8', '56'])
+  })
+
+  it('saves only the pump whose points are right, and shows why one is empty (TAK-0668)', async () => {
+    const doubtful = block([{ flow: 0, head: 62 }, { flow: 1.8, head: 56 }], { note: 'Gelezen uit een grafiek.' }, { note: 'Niet duidelijk welke rij.' })
+    const { wrapper, sent } = await open({ [SHOW]: [200, doubtful], [SAVE]: [200, block([{ flow: 0, head: 62 }, { flow: 1.8, head: 56 }])] })
+    expect(wrapper.text()).toContain('Gelezen uit een grafiek.')
+    expect(wrapper.text()).toContain('Niet duidelijk welke rij.')
+    expect(wrapper.findAll('button').filter((button) => button.text() === 'Klopt')).toHaveLength(1)
+    await wrapper.findAll('.pump-curve')[2]?.findAll('button').slice(-1)[0]?.trigger('click')
+    await wrapper.findAll('.pump-curve')[2]?.find('input').setValue('5')
+    await press(wrapper, 'Klopt')
+    expect(sent).toEqual([{ url: `/api/articles/${groupId}/pump-curves`, body: { curves: { [small]: [{ flow: '0', head: '62' }, { flow: '1.8', head: '56' }] } } }])
+    expect(wrapper.text()).toContain('De pompcurve van 4/9 is opgeslagen.')
+    expect(wrapper.text()).not.toContain('Controleer')
+    expect(values(wrapper, 2)).toEqual(['5', ''])
   })
 
   it('shows nothing when the category does not have the switch on', async () => {

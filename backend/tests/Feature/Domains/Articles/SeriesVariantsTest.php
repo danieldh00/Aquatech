@@ -79,7 +79,7 @@ final class SeriesVariantsTest extends TestCase
         {
             public function __construct(private readonly SeriesVariantsTest $test) {}
 
-            public function readVariants(string $apiKey, string $model, array $files, array $articles): array
+            public function readVariants(string $apiKey, string $model, array $files, array $articles, bool $withCurves = false): array
             {
                 $this->test->asked = ['files' => $files, 'articles' => $articles];
                 ($this->test->meanwhile ?? static fn () => null)();

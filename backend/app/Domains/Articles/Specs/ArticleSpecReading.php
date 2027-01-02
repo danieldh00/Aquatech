@@ -11,6 +11,7 @@ use App\Domains\Articles\Media\ArticleMedia;
 use App\Domains\Articles\PumpCurves\PumpCurveProposals;
 use App\Domains\Articles\PumpCurves\PumpCurveReader;
 use App\Domains\Articles\PumpCurves\PumpCurves;
+use App\Domains\Articles\PumpCurves\SeriesCurves;
 use App\Domains\Articles\SeriesVariants\MissingVariants;
 use App\Domains\Articles\SeriesVariants\PdfNumbers;
 use App\Domains\Articles\SeriesVariants\SeriesReading;
@@ -21,6 +22,7 @@ use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Articles\Specifications\SpecSchema;
 use App\Domains\Articles\Specifications\SpecValues;
+use App\Domains\Articles\SubItems\ManufacturerNumber;
 use App\Domains\Articles\SubItems\SubItemLinks;
 use App\Domains\Planner\Recognition\AiDailyQuota;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
@@ -161,7 +163,7 @@ final class ArticleSpecReading
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
         $started = now();
         $files = $this->files($article, [], withPictures: false);
-        $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets));
+        $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets, $this->curves->isOn($article)));
         $this->usage->record('varianten_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
         $reading = SeriesReading::query()->updateOrCreate(['group_id' => $article->id], ['answer' => $read['answer'], 'files' => array_column($files, 'name', 'key'), 'documents' => array_column($files, 'document', 'key'), 'articles' => $articles, 'read_at' => $started]);
 
@@ -184,6 +186,34 @@ final class ArticleSpecReading
         $files = array_intersect_key($reading->files, array_filter($reading->documents, static fn (string $id): bool => $documents->contains('id', $id)));
 
         return $files === [] ? null : [...$this->variantsNow($article, $reading, $files), 'all_read' => $documents->every(static fn (ArticleDocument $document): bool => $document->created_at <= $reading->read_at)];
+    }
+
+    /**
+     * The pump curve of a new sub-article in the last reading of the PDFs of its main product, without a request (Melding: TAK-0668).
+     *
+     * @param  bool  $mustBeComplete  false right after a reading: a PDF that was added during it does not count
+     * @return array{curve: CurveProposal|null}|null null when the PDFs have not been read with their curves, or not all of them; without `curve` the right row is not sure
+     */
+    public function curveOf(Article $group, Article $sub, bool $mustBeComplete = true): ?array
+    {
+        $reading = SeriesReading::query()->where('group_id', $group->id)->first();
+        $tables = $reading->answer['tables'] ?? null;
+        $documents = ArticleDocument::query()->select(['id', 'created_at'])->where('article_id', $group->id)->get();
+        if ($reading === null || ! is_array($tables) || ($mustBeComplete && $documents->contains(static fn (ArticleDocument $document): bool => $document->created_at > $reading->read_at))) {
+            return null;
+        }
+        $files = array_intersect_key($reading->files, array_filter($reading->documents, static fn (string $id): bool => $documents->contains('id', $id)));
+        $names = array_values(SeriesVariant::query()->where('article_id', $sub->id)->get(['name'])->map(static fn (SeriesVariant $variant): string => $variant->name)->all());
+        $number = ManufacturerNumber::key($sub->manufacturer_code);
+        foreach ($number === '' ? [] : PdfNumbers::from($reading->answer, $files, $reading->articles) as $row) {
+            if (ManufacturerNumber::key($row['number']) === $number) {
+                $names[] = $row['name'];
+            }
+        }
+        $brand = $group->main_group_id === null ? null : Brand::query()->whereKey($group->main_group_id)->value('name');
+        $text = implode(' ', [$sub->name, ...array_map('strval', array_values($sub->sub_values)), ...$names]);
+
+        return ['curve' => SeriesCurves::of($tables, $files, $names, $text, $group->name.' '.(is_string($brand) ? $brand : ''))];
     }
 
     /**

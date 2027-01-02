@@ -17,10 +17,11 @@ import { rowKey } from '@/utils/row-key'
 /**
  * Card "Pompcurve" of an article (Melding: TAK-0637): the measuring points of the pump, per sub-article for an article group.
  * Only there when the category has the switch on. "Uit PDF lezen" fills the pumps that have no points yet with a proposal
- * and marks what needs a look; nothing is stored until "Opslaan".
+ * and marks what needs a look; nothing is stored until "Opslaan". A new sub-article gets its points by itself (Melding:
+ * TAK-0668): the block waits for that, and what is not sure has "Klopt".
  */
 
-const props = defineProps<{ articleId: string }>()
+const props = defineProps<{ articleId: string; /** How many sub-articles there are: a new one gets its points by itself. */ variants?: number }>()
 
 interface PointText {
   flow: string
@@ -42,14 +43,20 @@ const reading = useSubmit()
 const block = useDirtyBlock('Pompcurve', () => texts.value)
 /** The user left the article: a reading in parts stops, every part takes one AI request of the day. */
 let left = false
+let timer: ReturnType<typeof setTimeout> | undefined
 onBeforeUnmount(() => {
   left = true
+  clearTimeout(timer)
 })
 
 const FIELDS = [
   { name: 'flow', label: 'Capaciteit (m³ per uur)' },
   { name: 'head', label: 'Opvoerhoogte (m)' },
 ] as const
+
+/** How often the block looks again while the PDF is being read for a new sub-article: every 5 seconds, for 5 minutes. */
+const LOOKS = 60
+const LOOK_EVERY = 5000
 
 /** At most this many pumps per reading (the limit of the server). */
 const PUMPS_PER_READ = 25
@@ -58,14 +65,42 @@ const rows = computed(() => data.value?.rows ?? [])
 const changedIds = computed(() => rows.value.map(({ id }) => id).filter((id) => JSON.stringify(filled(id)) !== original.value[id]))
 
 watch(() => props.articleId, load, { immediate: true })
+watch(() => props.variants, () => { void refresh(LOOKS) })
 
 async function load(): Promise<void> {
   loadError.value = null
   try {
     fill(await fetchPumpCurves(props.articleId))
+    lookAgain(LOOKS)
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
+}
+
+/** As long as a pump waits for its points. */
+function lookAgain(looks: number): void {
+  clearTimeout(timer)
+  if (left || looks === 0 || !rows.value.some((row) => row.pending)) return
+  timer = setTimeout(() => { void refresh(looks - 1) }, LOOK_EVERY)
+}
+
+/** Takes over what the server filled in; what was typed or read here and is not saved yet stays. */
+async function refresh(looks: number): Promise<void> {
+  const articleId = props.articleId
+  const next = await fetchPumpCurves(articleId).catch(() => null)
+  if (next !== null && articleId === props.articleId && !saving.busy.value) merge(next)
+  lookAgain(looks)
+}
+
+function merge(next: PumpCurves): void {
+  const typed = new Set(changedIds.value)
+  data.value = next
+  for (const row of next.rows) {
+    if (typed.has(row.id)) continue
+    texts.value[row.id] = row.points.map(asText)
+    original.value[row.id] = JSON.stringify(filled(row.id))
+  }
+  if (typed.size === 0) block.markClean()
 }
 
 function fill(next: PumpCurves): void {
@@ -142,6 +177,15 @@ async function readPdf(): Promise<void> {
   notFound.value = asked.filter(({ id }) => proposals.value[id] === undefined && filled(id).length === 0).map(pumpName)
 }
 
+/** The points that were filled in by themselves are right: only that pump is saved, the rest of the block stays as it is. */
+async function confirm(row: PumpCurves['rows'][number]): Promise<void> {
+  notice.value = null
+  const ok = await saving.run(async () => {
+    merge(await savePumpCurves(props.articleId, { [row.id]: row.points.map(({ flow, head }) => ({ flow: String(flow), head: String(head) })) }))
+  })
+  if (ok) notice.value = `De pompcurve van ${pumpName(row)} is opgeslagen.`
+}
+
 async function save(): Promise<void> {
   // The answer of a save replaces every point, so also what a reading is still filling in.
   if (reading.busy.value) return
@@ -174,7 +218,7 @@ async function save(): Promise<void> {
   <UiCard
     v-if="loadError !== null || data?.on"
     title="Pompcurve"
-    help="Hoeveel water de pomp geeft bij welke hoogte, volgens de fabrikant. De webshop tekent er een grafiek van. Een PDF gaat vaak over de hele serie: één keer lezen vult alle varianten die nog leeg zijn. Zonder punten staat er geen grafiek in de webshop."
+    help="Hoeveel water de pomp geeft bij welke hoogte, volgens de fabrikant. De webshop tekent er een grafiek van. Een PDF gaat vaak over de hele serie: één keer lezen vult alle varianten die nog leeg zijn. Een nieuw subartikel krijgt de punten vanzelf uit de PDF van het hoofdproduct. Zonder punten staat er geen grafiek in de webshop."
   >
     <UiAlert
       v-if="loadError !== null"
@@ -246,6 +290,30 @@ async function save(): Promise<void> {
             </UiPill>
             <span>Uit PDF {{ proposalOf(row.id)?.source }}<template v-if="proposalOf(row.id)?.row"> ({{ proposalOf(row.id)?.row }})</template>.</span>
             <span>{{ remark(proposalOf(row.id)!) }}</span>
+          </small>
+          <small
+            v-else-if="row.pending && filled(row.id).length === 0"
+            class="pump-curve__source"
+            role="status"
+          >
+            De punten worden uit de PDF van het hoofdproduct gelezen. Dit kan een minuut duren.
+          </small>
+          <small
+            v-else-if="row.note !== '' && !changedIds.includes(row.id)"
+            class="pump-curve__source"
+          >
+            <UiPill tone="warning">Controleer</UiPill>
+            <span>{{ row.note }}</span>
+            <template v-if="row.points.length > 0">
+              <span>Nog niet in de webshop.</span>
+              <UiButton
+                :aria-label="`De punten van ${pumpName(row)} kloppen`"
+                :disabled="saving.busy.value || reading.busy.value"
+                @click="confirm(row)"
+              >
+                Klopt
+              </UiButton>
+            </template>
           </small>
           <div
             v-if="(texts[row.id] ?? []).length > 0"

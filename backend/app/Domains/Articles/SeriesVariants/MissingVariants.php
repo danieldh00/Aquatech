@@ -66,10 +66,8 @@ final class MissingVariants
                 continue;
             }
             $parts = self::without($row['name'], $unused);
-            // One short number alone ("2") also stands in a power or a voltage, so that proves nothing.
-            $telling = count($parts) > 1 || preg_match('/^\d{1,2}$/', $parts[0] ?? '') !== 1;
             $same = array_filter($known, static fn (array $variant): bool => array_diff($parts, $variant['parts']) === []);
-            if ($same !== [] && $telling) {
+            if ($same !== [] && self::isTelling($parts)) {
                 continue;
             }
             $like = reset($same) ?: $known[$row['like']] ?? self::similar(self::without($row['name'], $common), $known);
@@ -77,6 +75,37 @@ final class MissingVariants
         }
 
         return array_slice(array_values($missing), 0, self::MAX);
+    }
+
+    /**
+     * Which of these names from a PDF stand as a whole at an article ("S4 4/9" at "Bronpomp 4/9 M KIT"), without the words that
+     * tell no variants apart (Melding: TAK-0668).
+     *
+     * @param  list<string>  $names
+     * @param  string  $text  everything that names the article
+     * @return list<string>
+     */
+    public static function standingAt(array $names, string $text, string $series): array
+    {
+        $words = array_values(array_filter(self::parts($series), self::isWord(...)));
+        $common = [...$words, ...self::shared(array_map(static fn (string $name): array => array_values(array_diff(self::parts($name), $words)), $names))];
+        $own = self::parts($text);
+
+        return array_values(array_filter($names, static function (string $name) use ($common, $own): bool {
+            $parts = array_values(array_diff(self::parts($name), $common));
+
+            return $parts !== [] && self::isTelling($parts) && array_diff($parts, $own) === [];
+        }));
+    }
+
+    /**
+     * One short number alone ("2") also stands in a power or a voltage, so that proves nothing.
+     *
+     * @param  list<string>  $parts
+     */
+    private static function isTelling(array $parts): bool
+    {
+        return count($parts) > 1 || preg_match('/^\d{1,2}$/', $parts[0] ?? '') !== 1;
     }
 
     /**

@@ -11,9 +11,13 @@ import { api, type ApiClient } from './http'
 const pointSchema = z.object({ flow: z.number(), head: z.number() })
 export type PumpPoint = z.infer<typeof pointSchema>
 
+/**
+ * `note`: why somebody has to look at the points that were filled in by themselves, or why there are none; the shop shows
+ * them only after a save. `pending`: the PDF of the main product is being read for this one (Melding: TAK-0668).
+ */
 const curvesSchema = z.object({
   on: z.boolean(),
-  rows: z.array(z.object({ id: z.guid(), code: z.string(), name: z.string(), label: z.string(), points: z.array(pointSchema) })),
+  rows: z.array(z.object({ id: z.guid(), code: z.string(), name: z.string(), label: z.string(), points: z.array(pointSchema), note: z.string(), pending: z.boolean() })),
 })
 export type PumpCurves = z.infer<typeof curvesSchema>
 

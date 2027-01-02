@@ -2,7 +2,6 @@
 
 namespace App\Domains\Articles\PumpCurves;
 
-use App\Domains\Articles\Specs\ArticleSpecReader;
 use App\Domains\Articles\Specs\SpecUnit;
 
 /**
@@ -10,7 +9,6 @@ use App\Domains\Articles\Specs\SpecUnit;
  * were asked, converted here to m³ per hour and metres, and every number must stand in the quoted rows of the table. What
  * needs a look gets a reason in `doubt`: points from a drawn graph always do. Nothing is stored.
  *
- * @phpstan-import-type SpecFile from ArticleSpecReader
  * @phpstan-import-type Point from PumpCurves
  *
  * @phpstan-type CurveProposal array{article: string, status: string, points: list<Point>, source: string, row: string, doubt: string}
@@ -24,7 +22,7 @@ final class PumpCurveProposals
 
     /**
      * @param  array<mixed>  $answer  ['curves' => [...]] as in AnthropicArticleSpecReader::curveSchema()
-     * @param  list<SpecFile>  $files
+     * @param  list<array{key: string, name: string, article: string, ...}>  $files
      * @param  list<string>  $articles  the keys that were asked
      * @return list<CurveProposal> at most one per article, with the keys of the question
      */

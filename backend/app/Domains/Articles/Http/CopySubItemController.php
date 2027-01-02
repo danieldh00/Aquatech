@@ -8,6 +8,7 @@ use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Articles\PriceFactors;
+use App\Domains\Articles\PumpCurves\NewSubItemCurves;
 use App\Domains\Articles\SubItems\SubItemLinks;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Webshop\ShopArticleTerms;
@@ -31,7 +32,7 @@ final class CopySubItemController
         'created_at', 'updated_at', 'specs_looked_up_at', 'related_looked_up_at',
     ];
 
-    public function __invoke(CopySubItemRequest $request, Article $article, PriceFactors $prices, SubItemLinks $links, Compositions $compositions, AuditLog $audit, ArticleResponse $response): JsonResponse
+    public function __invoke(CopySubItemRequest $request, Article $article, PriceFactors $prices, SubItemLinks $links, Compositions $compositions, NewSubItemCurves $curves, AuditLog $audit, ArticleResponse $response): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
@@ -49,7 +50,7 @@ final class CopySubItemController
             'business_price_cents' => null,
         ]);
         // The locks in the same order as saving an article: first the compositions, then the article rows.
-        DB::transaction(function () use ($copy, $article, $group, $request, $prices, $links, $compositions, $actor): void {
+        DB::transaction(function () use ($copy, $article, $group, $request, $prices, $links, $compositions, $curves, $actor): void {
             $compositions->lock();
             // Re-read the group under a lock, so copies made at once keep each other's new values.
             $locked = Article::query()->lockForUpdate()->findOrFail($group->id);
@@ -61,6 +62,7 @@ final class CopySubItemController
             ArticleCostHistory::note($copy->id, null, $copy->cost_price_cents, 'artikel', $actor->id);
             $prices->reprice($actor->id, 'artikel', [$copy->id], direct: true);
             $links->placeAfter($group, $copy, $article);
+            $curves->fillLater($group, $copy->id);
         });
 
         $audit->record('articles.sub_item_copied', $actor->id, ['article' => $copy->code, 'from' => $article->code, 'group' => $group->code]);

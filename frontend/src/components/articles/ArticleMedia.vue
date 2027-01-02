@@ -27,7 +27,7 @@ import { allMessages } from './submit-errors'
  * Card "Afbeelding en PDF's": the pictures of the article (ArticleImages) and up to five PDFs. A PDF is a download on the product page unless it is switched off (Melding: TAK-0644). Loaded lazily with the article screen.
  */
 
-const props = defineProps<{ articleId: string; specifications?: ReadonlyArray<{ name: string; value: string }> }>()
+const props = defineProps<{ articleId: string; groupId?: string | null; specifications?: ReadonlyArray<{ name: string; value: string }> }>()
 const emit = defineEmits<{ image: [has: boolean] }>()
 
 const media = ref<ArticleMediaState | null>(null)
@@ -100,9 +100,9 @@ async function removeDocument(documentId: string): Promise<void> {
   })
 }
 
-async function open(documentId: string): Promise<void> {
+async function open(documentId: string, articleId = props.articleId): Promise<void> {
   await submit.run(async () => {
-    const result = await downloadDocument(props.articleId, documentId)
+    const result = await downloadDocument(articleId, documentId)
     saveFile(result.blob, result.filename)
   })
 }
@@ -181,8 +181,32 @@ function size(bytes: number): string {
           v-else
           class="media__empty"
         >
-          Nog geen PDF's.
+          Nog geen {{ media && media.group_documents.length > 0 ? 'eigen ' : '' }}PDF's.
         </p>
+        <template v-if="groupId && media && media.group_documents.length > 0">
+          <p class="media__empty">
+            PDF's van het hoofdproduct. Die horen ook bij dit subartikel; je wijzigt ze bij het hoofdproduct.
+          </p>
+          <ul class="media__documents">
+            <li
+              v-for="document in media.group_documents"
+              :key="document.id"
+              class="media__document media__document--group"
+            >
+              <a
+                href="#"
+                class="media__link"
+                @click.prevent="open(document.id, groupId)"
+              >
+                {{ document.name }}
+              </a>
+              <span class="media__size">{{ size(document.size_bytes) }}</span>
+              <UiPill :tone="document.public ? 'success' : 'neutral'">
+                {{ document.public ? 'Zichtbaar' : 'Verborgen' }}
+              </UiPill>
+            </li>
+          </ul>
+        </template>
         <label class="media__check">
           <input
             v-model="showNew"

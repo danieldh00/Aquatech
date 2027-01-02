@@ -4,15 +4,16 @@ namespace App\Domains\Articles\SubItems;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\PriceFactors;
+use App\Domains\Articles\PumpCurves\NewSubItemCurves;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Makes a sub-article of an article group: it takes over unit, VAT, revenue group, category, kind and price mode of the
- * group, and a copy of its webshop text (TAK-0159).
+ * group, and a copy of its webshop text (TAK-0159). A pump also gets its curve from the PDF of the group (TAK-0668).
  */
 final class NewSubItem
 {
-    public function __construct(private readonly PriceFactors $prices, private readonly SubItemInheritance $inheritance) {}
+    public function __construct(private readonly PriceFactors $prices, private readonly SubItemInheritance $inheritance, private readonly NewSubItemCurves $curves) {}
 
     /**
      * @param  array{code: string, name: string, sub_values: array<string, string>, cost_price_cents?: int|null, sale_price_cents?: int|null}  $own  what is its own
@@ -49,6 +50,7 @@ final class NewSubItem
             $sub->save();
             $this->inheritance->apply($group, $sub);
             $this->prices->reprice($actorId, 'artikel', [$sub->id], direct: true);
+            $this->curves->fillLater($group, $sub->id);
         });
 
         return $sub;
