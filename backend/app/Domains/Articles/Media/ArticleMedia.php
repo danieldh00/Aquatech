@@ -34,8 +34,9 @@ final class ArticleMedia
     /**
      * Pictures (the main one first) and PDFs of an article, without bytes. `inherited` has the pictures of the main
      * product when a variant has none of its own: the shop shows those (Melding: TAK-0634).
+     * `group_documents` has the PDFs of the main product of a variant: the shop shows them at every variant, so there is no copy (Melding: TAK-0668).
      *
-     * @return array{images: list<array<string, mixed>>, inherited: array{article_id: string, images: list<array<string, mixed>>}|null, documents: list<array<string, mixed>>}
+     * @return array{images: list<array<string, mixed>>, inherited: array{article_id: string, images: list<array<string, mixed>>}|null, documents: list<array<string, mixed>>, group_documents: list<array{id: string, name: string, size_bytes: int, public: bool}>}
      */
     public function describe(Article $article): array
     {
@@ -47,6 +48,8 @@ final class ArticleMedia
             'images' => $images,
             'inherited' => $fromGroup === [] ? null : ['article_id' => (string) $article->group_id, 'images' => $fromGroup],
             'documents' => array_values($documents->map(fn (ArticleDocument $document): array => $this->documentData($document))->all()),
+            'group_documents' => $article->group_id === null ? [] : array_values(ArticleDocument::query()->where('article_id', $article->group_id)->orderBy('created_at')->get(ArticleDocument::DESCRIPTION)
+                ->map(static fn (ArticleDocument $document): array => ['id' => $document->id, 'name' => $document->name, 'size_bytes' => $document->size_bytes, 'public' => $document->public])->all()),
         ];
     }
 

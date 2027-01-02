@@ -18,7 +18,7 @@ function stubLocks(free: boolean): void {
 }
 
 function stubServer(uploadStatus = 200) {
-  const media = { images: [], inherited: null, documents: [] }
+  const media = { images: [], group_documents: [], inherited: null, documents: [] }
   return stubFetch({
     'GET /api/articles/image-thumbs': [200, { pending: 2, images: [{ article_id: article, hash }, { article_id: other, hash }], next: null }],
     [`GET /api/articles/${article}/image?v=${hash}`]: [200, {}],

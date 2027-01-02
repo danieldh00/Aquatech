@@ -43,6 +43,8 @@ const mediaSchema = z.object({
   /** The pictures of the main product, which the shop shows for a variant without its own (Melding: TAK-0634). */
   inherited: z.nullable(z.object({ article_id: z.guid(), images: z.array(imageSchema) })),
   documents: z.array(documentSchema),
+  /** The PDFs of the main product, which the shop shows at every variant (Melding: TAK-0668). */
+  group_documents: z.array(z.pick(documentSchema, { id: true, name: true, size_bytes: true, public: true })),
 })
 export type ArticleMediaState = z.infer<typeof mediaSchema>
 

@@ -352,4 +352,45 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     expect(numbers(wrapper)).toEqual(['', ''])
     expect(wrapper.text()).not.toContain('niet toegevoegd')
   })
+
+  it('fills nothing in at the existing rows when the PDF is read for new codes', async () => {
+    const row = group().sub_items[0]
+    const pdf: SeriesVariants = { pdf: true, all_read: true, missing: [], unstocked: [], numbers: [{ number: '777', name: '4/9', article: row?.id ?? '' }] }
+    server(() => answer({ action: 'incomplete', message: 'Nieuw.' }), undefined, pdf)
+    const wrapper = await mountIt()
+    await wrapper.get('[data-new-number-input]').trigger('paste', { clipboardData: { getData: () => '888' } })
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(readings).toHaveLength(1)
+    expect(numbers(wrapper)).toEqual(['', '', '888'])
+    // A reading that was not for new codes still proposes.
+    await wrapper.setProps({ variants: { ...pdf, read_at: 2 } })
+    await flushPromises()
+    expect(numbers(wrapper)[0]).toBe('777')
+  })
+
+  it('takes the typed code along with Opslaan, and the press on a button does not move the list', async () => {
+    const requests = server(() => answer())
+    const wrapper = await mountIt()
+    await wrapper.get('[data-new-number-input]').trigger('paste', { clipboardData: { getData: () => '888' } })
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    const press = (text: string): boolean => button(wrapper, text)?.element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })) ?? true
+    await wrapper.get('[data-new-number-input]').setValue('889')
+    expect([press('Opslaan'), press('Annuleren')]).toEqual([false, false])
+    await button(wrapper, 'Opslaan')?.trigger('click')
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(requests.slice(-1)[0]?.rows.map((item) => item.number)).toEqual(['888', '889'])
+  })
+
+  it('throws the typed code away with Annuleren', async () => {
+    server(() => answer())
+    const wrapper = await mountIt()
+    await paste(wrapper, 0, '100\n')
+    await wrapper.get('[data-new-number-input]').setValue('889')
+    await button(wrapper, 'Annuleren')?.trigger('click')
+    await wrapper.get('[data-new-number-input]').trigger('blur')
+    expect(numbers(wrapper)).toEqual(['', ''])
+  })
 })

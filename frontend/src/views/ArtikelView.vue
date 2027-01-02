@@ -987,6 +987,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             <component
               :is="mediaCard"
               :article-id="article.id"
+              :group-id="article.group_id"
               :specifications="article.specifications"
               @image="hasImage = $event"
             />
@@ -1047,6 +1048,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         <ArticlePumpCurve
           :key="`${article.id}-${article.category_id ?? ''}`"
           :article-id="article.id"
+          :variants="article.sub_items.length"
         />
       </UiEditArea>
       <UiEditArea v-if="hasId" right="artikelen.bewerken">

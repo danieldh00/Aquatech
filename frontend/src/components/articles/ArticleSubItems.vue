@@ -101,9 +101,12 @@ const series = useSeriesVariants(() => props.group.id, variants, {
   },
 })
 
+/** Codes were pasted in the empty field below the list: a PDF that is read for those fills nothing in at the existing rows. */
+let onlyNewRows = false
+
 /** A PDF that was read just now: its numbers go in the empty fields as a proposal. */
 watch(() => variants.value?.read_at, (readAt) => {
-  if (readAt !== undefined) sheet.proposeAll(variants.value?.numbers ?? [])
+  if (readAt !== undefined && !onlyNewRows) sheet.proposeAll(variants.value?.numbers ?? [])
 }, { immediate: true })
 const noNumbers = computed(() => variants.value?.read_at !== undefined && variants.value.pdf && variants.value.numbers.length === 0)
 
@@ -114,7 +117,9 @@ async function afterNumbers(groupId: string, articleIds: string[]): Promise<void
 }
 
 function paste(row: ListRow, event: ClipboardEvent): void {
-  if (sheet.paste(listRows.value.indexOf(row), event)) void series.compare()
+  if (!sheet.paste(listRows.value.indexOf(row), event)) return
+  onlyNewRows = false
+  void series.compare()
 }
 
 /** What is typed in the empty field below the list. */
@@ -126,10 +131,26 @@ function addTyped(): void {
   if (number.trim() !== '') sheet.addNumbers([number])
 }
 
-function pasteNew(event: ClipboardEvent): void {
+async function pasteNew(event: ClipboardEvent): Promise<void> {
   newNumber.value = ''
   sheet.pasteNew(event)
-  if (sheet.added.value.length > 0) void series.compare()
+  if (sheet.added.value.length === 0) return
+  onlyNewRows = true
+  await series.compare()
+  // The list comes back through the screen around this block.
+  await nextTick()
+  onlyNewRows = false
+}
+
+/** The buttons below the field keep the focus where it is: a row that is added on blur would move them away under the mouse. */
+function save(): void {
+  addTyped()
+  void sheet.save()
+}
+
+function cancelSheet(): void {
+  newNumber.value = ''
+  sheet.cancel()
 }
 
 /** The sub-articles, below them the new rows that are not saved yet, the empty field for more, and then the variants that only the PDF has. */
@@ -679,6 +700,7 @@ watch(previewOptions, (options) => {
               :aria-label="`${row.missing.name} toevoegen`"
               :busy="series.busy.value && series.busyWith.value === row.missing.name"
               :disabled="series.busy.value || sheet.saving.value"
+              @mousedown.prevent
               @click="series.start(row.missing)"
             >
               Toevoegen
@@ -687,6 +709,7 @@ watch(previewOptions, (options) => {
               variant="ghost"
               :aria-label="`${row.missing.name} niet voeren`"
               :disabled="series.busy.value"
+              @mousedown.prevent
               @click="series.skip(row.missing)"
             >
               Niet voeren
@@ -772,13 +795,15 @@ watch(previewOptions, (options) => {
         <UiButton
           variant="primary"
           :busy="sheet.saving.value"
-          @click="sheet.save"
+          @mousedown.prevent
+          @click="save"
         >
           Opslaan
         </UiButton>
         <UiButton
           :disabled="sheet.saving.value"
-          @click="sheet.cancel"
+          @mousedown.prevent
+          @click="cancelSheet"
         >
           Annuleren
         </UiButton>

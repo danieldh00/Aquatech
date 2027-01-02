@@ -20,9 +20,10 @@ interface SeriesVariantReader
     /**
      * @param  list<SpecFile>  $files
      * @param  list<SpecTarget>  $articles  every variant that the main product has already
+     * @param  bool  $withCurves  also the pump curves of the whole series, as `tables` in the answer (Melding: TAK-0668)
      * @return array{answer: array<mixed>, model: string, usage?: array{input: int, output: int, cache_read: int, cache_write: int}}
      *
      * @throws OrderDocumentFailed
      */
-    public function readVariants(string $apiKey, string $model, array $files, array $articles): array;
+    public function readVariants(string $apiKey, string $model, array $files, array $articles, bool $withCurves = false): array;
 }

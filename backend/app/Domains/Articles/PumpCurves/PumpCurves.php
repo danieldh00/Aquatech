@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  * goes off; then they show nowhere.
  *
  * @phpstan-type Point array{flow: float, head: float}
- * @phpstan-type CurveRow array{id: string, code: string, name: string, label: string, points: list<Point>}
+ * @phpstan-type CurveRow array{id: string, code: string, name: string, label: string, points: list<Point>, note: string, pending: bool}
  */
 final class PumpCurves
 {
@@ -70,15 +70,18 @@ final class PumpCurves
         $rows = $article->group_id === null ? $grid['rows'] : array_values(array_filter($grid['rows'], static fn (array $row): bool => $row['id'] === $article->id));
         // An archived sub-article is not in the list of its group, but its own screen shows it.
         $rows = $rows === [] && ! $article->is_group ? [['id' => $article->id, 'code' => $article->code, 'name' => $article->name, 'label' => '']] : $rows;
-        $points = $this->points(array_column($rows, 'id'));
+        $ids = array_column($rows, 'id');
+        $points = $this->points($ids);
+        $filledIn = PumpCurve::query()->select(['article_id', 'points', 'note', 'pending'])->whereIn('article_id', $ids)->where(static fn ($query) => $query->where('note', '!=', '')->orWhere('pending', true))->get()->keyBy('article_id');
 
         return array_map(static fn (array $row): array => [
-            'id' => $row['id'], 'code' => $row['code'], 'name' => $row['name'], 'label' => $row['label'], 'points' => $points[$row['id']] ?? [],
+            'id' => $row['id'], 'code' => $row['code'], 'name' => $row['name'], 'label' => $row['label'], 'points' => $points[$row['id']] ?? self::numbers($filledIn->get($row['id'])->points ?? []),
+            'note' => $filledIn->get($row['id'])->note ?? '', 'pending' => $filledIn->get($row['id'])->pending ?? false,
         ], $rows);
     }
 
     /**
-     * The stored points of these articles; an article without points is left out.
+     * The stored points of these articles; an article without points, or with points that somebody still has to check, is left out.
      *
      * @param  list<string>  $articleIds
      * @return array<string, list<Point>>
@@ -87,8 +90,8 @@ final class PumpCurves
     {
         $result = [];
         foreach (array_chunk(array_values(array_unique($articleIds)), 1000) as $chunk) {
-            foreach (PumpCurve::query()->select(['article_id', 'points'])->whereIn('article_id', $chunk)->get() as $curve) {
-                $result[$curve->article_id] = array_map(static fn (array $point): array => ['flow' => (float) $point['flow'], 'head' => (float) $point['head']], $curve->points);
+            foreach (PumpCurve::query()->select(['article_id', 'points'])->whereIn('article_id', $chunk)->where('note', '')->where('pending', false)->get() as $curve) {
+                $result[$curve->article_id] = self::numbers($curve->points);
             }
         }
 
@@ -96,7 +99,16 @@ final class PumpCurves
     }
 
     /**
-     * Stores the points per article, sorted by flow; an empty list removes them.
+     * @param  list<array{flow: int|float, head: int|float}>  $points
+     * @return list<Point>
+     */
+    private static function numbers(array $points): array
+    {
+        return array_map(static fn (array $point): array => ['flow' => (float) $point['flow'], 'head' => (float) $point['head']], $points);
+    }
+
+    /**
+     * Stores the points per article, sorted by flow; an empty list removes them. A user saved them, so they need no check any more.
      *
      * @param  array<string, list<Point>>  $curves
      */
@@ -110,7 +122,7 @@ final class PumpCurves
                     continue;
                 }
                 usort($points, static fn (array $left, array $right): int => $left['flow'] <=> $right['flow']);
-                PumpCurve::query()->updateOrCreate(['article_id' => $articleId], ['points' => $points]);
+                PumpCurve::query()->updateOrCreate(['article_id' => $articleId], ['points' => $points, 'note' => '', 'pending' => false]);
             }
         });
     }
