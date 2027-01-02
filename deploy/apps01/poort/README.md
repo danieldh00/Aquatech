@@ -32,7 +32,7 @@ gate on this host and the MCP server.
 - Close only the VPS, on the VPS: `sudo servertaken-poort uit` (open again: `aan`). Take it away there: the same command with `--vps --verwijderen`.
 - Order for a release: `hub-test`, look at `server_status`, then `hub-prod`.
 - `wpshop` moves the server files of `hub-test` to a commit of `develop`. First check that no unreleased change in `ops/` or `deploy/` comes along.
-- Before `plugins-proef` or `plugins-bijwerken`: run `plugins-status`. An update that was cut off is undone on the live shop by the next one.
+- Before `plugins-proef`, `plugins-bijwerken` or `plugins-terug`: run `plugins-status`. An update that was cut off is undone on the live shop by the next one of these.
 - `shop-bijwerken` shows a new status token in the log of the run when the live shop has none yet; then make another by hand (`taak 0024 --status-token`).
 - Another job: an entry under `jobs` in `projecten-vps.json` and in the test that guards that list; then this installation again. Never a job that deletes for good.
 

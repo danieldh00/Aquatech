@@ -33,7 +33,7 @@
       "plugins-status": { "arguments": ["taak", "0028", "--status"], "what": "shows the plugin versions of the shop and whether an earlier update was cut off; the shop stays as it is. Also moves the server files of hub-test to this commit (server task 0028)" },
       "plugins-proef": { "arguments": ["taak", "0028", "--proef"], "what": "tries the plugin updates on a closed copy of the shop and removes the copy. The shop stays as it is, unless an earlier update was cut off: that one is first undone on the LIVE shop, behind the maintenance page. Also moves the server files of hub-test to this commit (server task 0028)" },
       "plugins-bijwerken": { "arguments": ["taak", "0028", "--groot"], "what": "LIVE: updates the free plugins of the shop after a trial that passed; 1 to 5 minutes of maintenance page. An earlier update that was cut off is first undone. Also moves the server files of hub-test to this commit (server task 0028)" },
-      "plugins-terug": { "arguments": ["taak", "0028", "--terug"], "what": "LIVE: puts back the plugins of before the last update; orders stay. Also moves the server files of hub-test to this commit (server task 0028)" }
+      "plugins-terug": { "arguments": ["taak", "0028", "--terug"], "what": "LIVE: puts back the plugins of before the last update, behind the maintenance page; orders stay. An earlier update that was cut off is first undone. Also moves the server files of hub-test to this commit (server task 0028)" }
     }
   }
 }

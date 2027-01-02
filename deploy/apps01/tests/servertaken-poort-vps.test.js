@@ -148,6 +148,7 @@ test('the fixed jobs exist on the VPS and none of them deletes for good or asks 
       assert.ok(what.length > 20);
       if (words[0] !== 'taak') continue;
       if (project.stack === 'hub-test') assert.match(what, /moves the server files of hub-test/, `${job}: the yes of the owner rests on this text`);
+      if (words[1] === '0028' && words[2] !== '--status') assert.match(what, /cut off.* first undone/, `${job}: 0028 first undoes a cut-off update on the live shop`);
       assert.match(script, new RegExp(`^TAAK_WITH(OUT)?_STACK=.* ${words[1]} `, 'm'));
       const task = fs.readdirSync(path.join(ROOT, 'ops/servertaken')).find((file) => file.startsWith(`${words[1]}-`));
       assert.ok(fs.readFileSync(path.join(ROOT, 'ops/servertaken', task), 'utf8').includes(words[2]), `${job}: ${task} does not know ${words[2]}`);
