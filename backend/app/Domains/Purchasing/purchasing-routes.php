@@ -13,6 +13,7 @@ use App\Domains\Purchasing\Http\ExportOrdersController;
 use App\Domains\Purchasing\Http\ExportProposalController;
 use App\Domains\Purchasing\Http\GenerateCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListCustomerOrdersController;
+use App\Domains\Purchasing\Http\ListOrderQuantitiesController;
 use App\Domains\Purchasing\Http\ListOrdersController;
 use App\Domains\Purchasing\Http\ListProposalsController;
 use App\Domains\Purchasing\Http\ListReceiptsController;
@@ -93,6 +94,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:inkoop'])
     Route::get('/articles/{article}/incoming', ShowArticleIncomingController::class)->whereUuid('article')->middleware('right:mobiel.artikelen')->withoutMiddleware('right:inkoop')->middleware('right:inkoop|artikelen')->name('purchasing.articles.incoming');
     // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
     Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
+    // "Bestellen per" of articles at a supplier, to warn about a quantity that is no full box (Melding: TAK-0672).
+    Route::get('/suppliers/{supplier}/order-quantities', ListOrderQuantitiesController::class)->whereUuid('supplier')->name('purchasing.suppliers.order-quantities');
     // Prices of a later invoice on a received order (Melding: TAK-0021).
     Route::post('/orders/{order}/invoice/apply', ApplyOrderInvoiceController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.invoice.apply');
 

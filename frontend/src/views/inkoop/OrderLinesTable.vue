@@ -7,12 +7,20 @@ import { formatQuantity } from '@/api/purchasing'
 import { formatCents } from '@/utils/money'
 
 import { backupText } from './order-status'
+import { boxAdvice } from './order-quantities'
 import { choosePack, documentText, packOptions, packText, type LineRow } from './order-lines'
 
 /** The lines of one purchase order: editable inputs for a concept, received columns for an ordered order. */
-defineProps<{ columns: { key: string; label: string; align?: 'right' }[] }>()
+/** `orderQty` gives "Bestellen per" of an article at the chosen supplier; 1 = per piece. */
+const props = defineProps<{ columns: { key: string; label: string; align?: 'right' }[]; orderQty: (articleId: string) => number }>()
 const emit = defineEmits<{ remove: [row: LineRow] }>()
 const rows = defineModel<LineRow[]>('rows', { required: true })
+
+/** The warning of a line as a list of at most one, so the template reads it once. */
+function advices(row: LineRow) {
+  const advice = boxAdvice(row, props.orderQty(row.articleId))
+  return advice === null ? [] : [advice]
+}
 </script>
 
 <template>
@@ -97,6 +105,20 @@ const rows = defineModel<LineRow[]>('rows', { required: true })
           :aria-label="`Aantal ${row.code}`"
           autocomplete="off"
         />
+        <div
+          v-for="advice in advices(row)"
+          :key="advice.per"
+          class="box"
+          role="status"
+        >
+          <div>Gaat per {{ advice.per }}.</div>
+          <UiButton
+            :aria-label="`Maak er ${String(advice.roundTo)} van bij ${row.code}`"
+            @click="row.quantity = String(advice.roundTo)"
+          >
+            Maak er {{ advice.roundTo }} van
+          </UiButton>
+        </div>
       </div>
     </template>
     <template #cell-price="{ row }">
@@ -174,6 +196,13 @@ const rows = defineModel<LineRow[]>('rows', { required: true })
   margin: 4px 0 0;
   color: var(--color-text);
   font-size: 0.875rem;
+}
+
+.box {
+  margin-top: 4px;
+  color: var(--color-warn-text);
+  font-size: 0.875rem;
+  white-space: nowrap;
 }
 
 .cell-input {

@@ -253,6 +253,50 @@ describe('InkooporderView', () => {
     })
   })
 
+  it('warns about a quantity that is no full box and rounds it up with one click (TAK-0672)', async () => {
+    const other = '0193a1c2-7d4e-7f00-8a00-0000000000ee'
+    const concept = orderDetail({ status: 'concept' }, { quantity: '25', open_quantity: '25' })
+    const perBox = (supplier: string): string => `GET /api/purchasing/suppliers/${supplier}/order-quantities?article_ids[]=${articleId}`
+    const { wrapper, bodies, calls } = await mountAt(orderId, {
+      'GET /api/suppliers?page=1&per_page=200': [200, { ...suppliers, data: [...suppliers.data, { ...suppliers.data[0], id: other, name: 'Ander' }] }],
+      [show]: [200, concept],
+      [perBox(supplierId)]: [200, { order_quantities: [{ article_id: articleId, order_qty: 20 }] }],
+      [perBox(other)]: [200, { order_quantities: [] }],
+      [`PUT /api/purchasing/orders/${orderId}`]: [200, concept],
+    })
+    const quantity = wrapper.get('input[aria-label="Aantal UD.KBI.20.12"]')
+    expect(wrapper.text()).toContain('Gaat per 20.')
+    // The typed number can still be saved.
+    await button(wrapper, 'Opslaan').trigger('click')
+    await flushPromises()
+    expect(bodies[bodies.length - 1]).toMatchObject({ lines: [{ quantity: '25' }] })
+    await button(wrapper, 'Maak er 40 van').trigger('click')
+    expect((quantity.element as HTMLInputElement).value).toBe('40')
+    for (const [typed, warned] of [['40', false], ['60', false], ['12,5', true], ['', false], ['61', true]] as const) {
+      await quantity.setValue(typed)
+      expect({ typed, warned: wrapper.text().includes('Gaat per 20.') }).toEqual({ typed, warned })
+    }
+    const supplier = wrapper.get('select')
+    await supplier.setValue(other)
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Gaat per')
+    await supplier.setValue(supplierId)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Gaat per 20.')
+    expect(calls.filter((call) => call === perBox(supplierId))).toHaveLength(1)
+  })
+
+  it('says nothing about boxes at a receipt or a line in a purchase pack', async () => {
+    const { wrapper, calls } = await mountAt(orderId, { [show]: [200, orderDetail()] })
+    expect(calls.some((call) => call.includes('order-quantities'))).toBe(false)
+    wrapper.unmount()
+    const packed = await mountAt(orderId, {
+      [show]: [200, orderDetail({ status: 'concept' }, { quantity: '10', open_quantity: '10', pack: { name: 'zak', qty: 10, count: '1' } })],
+      [`GET /api/purchasing/suppliers/${supplierId}/order-quantities?article_ids[]=${articleId}`]: [200, { order_quantities: [{ article_id: articleId, order_qty: 20 }] }],
+    })
+    expect(packed.wrapper.text()).not.toContain('Gaat per')
+  })
+
   it('fills a receipt from a supplier document and sends the freight', async () => {
     const proposal = {
       kind: 'orderbevestiging', supplier_id: supplierId, supplier_name: 'Groothandel Noord', document_number: '2026-4411', document_date: '2026-12-01', freight_cents: 8500,
