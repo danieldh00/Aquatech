@@ -79,6 +79,7 @@ const attempt = createAttempt()
 const skipErrors = ref(false)
 /** Files for the receipt that is filled in, and the last booked receipt with the files that go to it. */
 const files = ref<PendingFile[]>([])
+const bookedFiles = useTemplateRef('bookedFiles')
 const filesOf = ref<{ batch: string; start: PendingFile[] } | null>(null)
 const file = ref<File | null>(null)
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
@@ -304,6 +305,8 @@ async function check(): Promise<void> {
 
 async function book(): Promise<void> {
   if (refused()) return
+  // The next receipt takes the place of the files card of the last one.
+  if (picksFiles.value && bookedFiles.value?.waiting() === true && !(await askConfirm({ title: 'Boeken zonder bewaren?', text: 'Bij de vorige ontvangst staan nog bestanden die niet bewaard zijn. Die gaan uit beeld als je nu boekt.', confirm: 'Toch boeken', cancel: 'Terug' }))) return
   await run(async () => {
     const chosen = file.value
     const freight = kind.value === 'transport'
@@ -784,6 +787,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         Bestanden bij deze ontvangst
       </h2>
       <StockFiles
+        ref="bookedFiles"
         :key="filesOf.batch"
         :owner="{ type: 'bookings', id: filesOf.batch }"
         :start="filesOf.start"

@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Checks an uploaded file on its content, never on its name or the type the browser sends (Melding: TAK-0677): a PDF without
- * active content, a photo (place and camera are removed) or an Excel workbook without macros. Everything else is refused.
+ * active content, a photo (place and camera are removed, the way up is kept) or an Excel workbook without macros. Everything else is refused.
  */
 final class StockFileCheck
 {
@@ -49,7 +49,9 @@ final class StockFileCheck
             throw self::refused(StockText::get('file_type'));
         }
 
-        return ['bytes' => $image['bytes'], 'mime' => $image['mime'], 'extension' => match ($image['mime']) {
+        $clean = $image['mime'] === 'image/jpeg' ? PhotoOrientation::keep($bytes, $image['bytes']) : $image['bytes'];
+
+        return ['bytes' => $clean, 'mime' => $image['mime'], 'extension' => match ($image['mime']) {
             'image/jpeg' => 'jpg',
             'image/png' => 'png',
             default => 'webp',
