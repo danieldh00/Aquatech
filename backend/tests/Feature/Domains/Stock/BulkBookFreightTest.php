@@ -105,7 +105,7 @@ final class BulkBookFreightTest extends TestCase
         $this->assertSame('0,1044', $filled, 'not rounded to whole cents');
 
         $this->travel(1)->minutes();
-        $check = $this->send('ontvangst', [['999', '500', '0,81', $filled]])->assertOk()->assertJsonPath('totals.freight_cents', 0);
+        $check = $this->send('ontvangst', [['999', '500', '0,81', $filled]])->assertOk()->assertJsonPath('totals.freight_cents', 0)->assertJsonPath('totals.value_difference_cents', 40500 + 5220);
         $this->assertSame(['Voorraad'], $check->json('rows.0.changes.*.label'));
         $this->send('ontvangst', [['999', '500', '0,81', $filled]], true)->assertOk();
         $last = StockLayer::query()->orderByDesc('received_at')->orderByDesc('id')->firstOrFail();
@@ -114,6 +114,35 @@ final class BulkBookFreightTest extends TestCase
         // An amount typed by hand that only differs after the cents still counts, and is shown.
         $typed = $this->send('ontvangst', [['999', '500', '0,81', '0,10']])->assertOk()->assertJsonPath('totals.freight_cents', 5000);
         $this->assertSame(['label' => 'Transportkosten per eenheid', 'from' => '€ 0,1044', 'to' => '€ 0,10'], $typed->json('rows.0.changes.1'));
+    }
+
+    public function test_the_same_file_as_freight_afterwards_keeps_an_estimate_of_odd_cents(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('999', 81);
+        $this->send('ontvangst', [['999', '1000', '0,81', '0,1044']], true)->assertOk();
+        StockLayer::query()->where('article_id', $article->id)->update(['freight_cents' => 10443]);
+        $this->travel(1)->minutes();
+        $this->send('ontvangst', [['999', '2000', '0,81', '0,1044']], true)->assertOk();
+        $this->assertSame([10443, 20886], $this->freightPerReceipt($article));
+
+        $this->send('transport', [['999', '2000', '0,81', '0,1044']])->assertOk()->assertJsonPath('counts.ongewijzigd', 1);
+    }
+
+    public function test_a_transport_cost_changed_by_hand_on_the_article_is_in_the_file_and_booked(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('999', 100);
+        $this->send('ontvangst', [['999', '10', '1,00', '0,10']], true)->assertOk();
+        $article->refresh()->forceFill(['transport_cost_cents' => 25])->save();
+
+        $sheet = (new XlsxReader)->read((string) $this->get('/api/stock/book-sheet?articles[]='.$article->id)->assertOk()->getContent());
+        $column = array_search('Transportkosten per eenheid', $sheet['headers'], true);
+        $this->assertIsInt($column);
+        $this->assertEquals(0.25, $sheet['rows'][0]['cells'][$column]);
+        $this->travel(1)->minutes();
+        $this->send('ontvangst', [['999', '20', '1,00', '0,25']], true)->assertOk();
+        $this->assertSame([100, 500], $this->freightPerReceipt($article));
     }
 
     public function test_half_a_cent_is_rounded_up(): void

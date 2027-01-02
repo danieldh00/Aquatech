@@ -358,7 +358,10 @@ final class BulkBooking
             }
             if ($delta !== 0) {
                 $unit = $cost ?? $line['cost_price_cents'];
-                $valueCents = $unit === null ? null : intdiv($delta * $unit, Quantity::SCALE) + ($freight ?? 0);
+                // Without an amount in the file the booking estimates the freight of a receipt (CostLayers::estimateFreight()).
+                $last = $kind === self::RECEIPT ? $line['freight_last'] : null;
+                $estimate = $last === null ? 0 : CostLayers::freightShare($last['cents'], $last['quantity'], $quantity);
+                $valueCents = $unit === null ? null : intdiv($delta * $unit, Quantity::SCALE) + ($freight ?? $estimate);
             }
             $booked = $kind === self::RECEIPT ? $receipts?->recent($line['id'], $quantity, $cost ?? $line['cost_price_cents']) : null;
             if ($booked !== null) {
@@ -419,8 +422,10 @@ final class BulkBooking
         if ($layer['freight_source'] === CostLayers::INVOICE) {
             return [...$plan, 'status' => CountImport::UNCHANGED, 'warnings' => [StockText::get('book_freight_invoiced')]];
         }
-        if ($layer['freight_cents'] === $freight) {
-            return [...$plan, 'status' => CountImport::UNCHANGED, 'freight_cents' => $freight];
+        // An estimate that is no whole ten-thousandth per unit stays when the file shows that same rounded amount.
+        $same = $layer['freight_cents'] !== null && BookArticles::freightUnit($layer['freight_cents'], $layer['quantity']) === CountImport::amount(trim($row['transport']));
+        if ($same || $layer['freight_cents'] === $freight) {
+            return [...$plan, 'status' => CountImport::UNCHANGED, 'freight_cents' => $layer['freight_cents']];
         }
         $left = static fn (?int $cents): int => CostLayers::freightShare($cents ?? 0, $layer['quantity'], $layer['remaining']);
 
@@ -649,7 +654,7 @@ final class BulkBooking
     /** Freight of a whole receipt as an amount per unit: two decimals, or up to four when it needs them. */
     private static function perUnit(int $freightCents, int $quantity): string
     {
-        return self::unitAmount((int) round($freightCents * 100 * Quantity::SCALE / $quantity));
+        return self::unitAmount(BookArticles::freightUnit($freightCents, $quantity));
     }
 
     /** Ten-thousandths of a euro: two decimals, or four when it needs them. */
