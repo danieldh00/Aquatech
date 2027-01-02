@@ -80,8 +80,6 @@ final class CatalogueFeed
         $isRelatedOn = $this->modules->isOn('gerelateerde-artikelen');
         $manual = $isRelatedOn ? $this->related->manual($relatedIds, $published) : [];
         $together = $isRelatedOn ? $this->related->together($ids, $published) : [];
-        // Shown on the product page of this article: the articles that list it as "Past bij" (TAK-0134).
-        $fittedBy = $isRelatedOn ? $this->related->fittedBy($relatedIds, $published) : [];
         // Structured specifications (TAK-0160) for the table on the product page, and their values and filter settings for
         // the filters on category and search pages (TAK-0162).
         $specs = $this->specs->build(
@@ -154,7 +152,6 @@ final class CatalogueFeed
                 'documents' => $media[$article['id']]['documents'] ?? [],
                 'related' => $manual[$article['id']] ?? [],
                 'bought_together' => $together[$article['id']] ?? [],
-                'fitted_by' => $fittedBy[$article['id']] ?? [],
                 // Private price; only a lowering is shown as an offer, a raise is invisible.
                 'price' => [
                     'excl_cents' => $applied['price'],
@@ -175,7 +172,7 @@ final class CatalogueFeed
         $groupRows = [];
         foreach ($groups as $group) {
             $ownTerms = $groupTerms->get($group['id']);
-            $groupRows[] = [...$group, 'brand' => $ownTerms?->brand, 'seo_title' => $ownTerms?->seo_title, 'seo_description' => $ownTerms?->seo_description, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($ownTerms?->keywords)], 'image' => $media[$group['id']]['images'][0] ?? null, 'images' => $media[$group['id']]['images'] ?? [], 'documents' => $media[$group['id']]['documents'] ?? [], 'related' => $manual[$group['id']] ?? [], 'fitted_by' => $fittedBy[$group['id']] ?? []];
+            $groupRows[] = [...$group, 'brand' => $ownTerms?->brand, 'seo_title' => $ownTerms?->seo_title, 'seo_description' => $ownTerms?->seo_description, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($ownTerms?->keywords)], 'image' => $media[$group['id']]['images'][0] ?? null, 'images' => $media[$group['id']]['images'] ?? [], 'documents' => $media[$group['id']]['documents'] ?? [], 'related' => $manual[$group['id']] ?? []];
         }
 
         return [

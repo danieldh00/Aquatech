@@ -258,8 +258,8 @@ final class ShopProductFeed
     }
 
     /**
-     * The related articles per code (relatedFromFeed): fits = own list plus the articles that list this one, together =
-     * bought together.
+     * The related articles per code (relatedFromFeed): fits = the own list of the article, together = bought
+     * together.
      *
      * @param  list<array<string, mixed>>  $owners  The articles, then the article groups.
      * @return array<string, Related>
@@ -283,7 +283,7 @@ final class ShopProductFeed
         };
         $result = [];
         foreach ($owners as $owner) {
-            $fits = array_values(array_unique([...$codesOf($owner['related'] ?? null), ...$codesOf($owner['fitted_by'] ?? null)]));
+            $fits = $codesOf($owner['related'] ?? null);
             $together = $codesOf($owner['bought_together'] ?? null);
             if ($fits !== [] || $together !== []) {
                 $result[JsValue::string($owner['code'] ?? null)] = ['fits' => $fits, 'together' => $together];

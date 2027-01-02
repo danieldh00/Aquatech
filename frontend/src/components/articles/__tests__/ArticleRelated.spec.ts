@@ -48,6 +48,8 @@ describe('ArticleRelated', () => {
     const wrapper = mount(ArticleRelated, { props: { articleId: ids.article }, attachTo: document.body })
     await flushPromises()
     expect(wrapper.text()).toContain('(gearchiveerd)')
+    // One way only (TAK-0690): the explanation may not promise the other direction.
+    expect(wrapper.html()).toContain('op de pagina van dit artikel')
     await wrapper.get('button[aria-label="B-1 verwijderen"]').trigger('click')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
