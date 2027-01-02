@@ -333,7 +333,7 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     await pasteNew('201\r\n0100\r\n\r\n 201\r\n202\r\n999\r\n')
     expect(numbers(wrapper)).toEqual(['100', '', '201', '202'])
     expect(wrapper.text()).toContain('Staat al in de lijst en is niet toegevoegd: 0100 (S4.9), 201 (nieuwe rij), 999 (S4.9).')
-    expect(wrapper.findAll('tbody tr').at(-1)?.find('[data-new-number-input]').exists()).toBe(true)
+    expect(wrapper.findAll('tbody tr').slice(-1)[0]?.find('[data-new-number-input]').exists()).toBe(true)
 
     await pasteNew('203')
     expect(numbers(wrapper)).toEqual(['100', '', '201', '202', '203'])
