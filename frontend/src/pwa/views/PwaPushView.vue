@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
-import { ApiError } from '@/api/errors'
+import { ApiError, ApiValidationError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -20,12 +20,15 @@ const failure = ref('')
 const notice = ref('')
 const subscribed = ref(false)
 const busy = ref(false)
+const testing = ref(false)
 const support = pushSupport()
 const denied = ref(pushPermission() === 'denied')
 
 const topics = computed(() => state.value?.topics.filter((topic) => topic.available) ?? [])
 
 function messageOf(error: unknown, fallback: string): string {
+  // Why the server refuses this browser, such as Edge on a pc.
+  if (error instanceof ApiValidationError) return error.fieldErrors.endpoint?.[0] ?? error.userMessage
   return error instanceof ApiError ? error.userMessage : fallback
 }
 
@@ -71,13 +74,20 @@ async function choose(changes: { topics?: Record<string, boolean>; quiet?: boole
 }
 
 async function test(): Promise<void> {
+  if (testing.value) return
+  testing.value = true
+  notice.value = ''
+  failure.value = ''
   try {
-    const { phones } = await sendTestPush()
-    notice.value = phones === 0 ? 'Er is geen telefoon met meldingen aan.' : 'Proefmelding verstuurd. Hij komt binnen een minuut binnen.'
-    failure.value = ''
+    const { phones, problems } = await sendTestPush()
+    if (phones > 0) notice.value = 'Proefmelding verstuurd. Hij komt binnen een minuut binnen.'
+    failure.value = phones === 0 && problems.length === 0 ? 'Er is geen telefoon met meldingen aan.' : problems.join(' ')
+    // A phone that is gone no longer counts.
+    if (problems.length > 0) state.value = await fetchPushState()
   } catch (error) {
     failure.value = messageOf(error, 'De proefmelding kon niet worden verstuurd.')
   }
+  testing.value = false
 }
 
 usePwaActions(() => (state.value?.on === true && support === 'ok' && !denied.value
@@ -140,6 +150,7 @@ onMounted(load)
         </p>
         <UiButton
           v-if="state.devices > 0"
+          :busy="testing"
           @click="test"
         >
           Proefmelding sturen

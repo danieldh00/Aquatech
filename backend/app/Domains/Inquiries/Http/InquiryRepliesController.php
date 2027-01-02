@@ -9,6 +9,7 @@ use App\Domains\Inquiries\InquiryFile;
 use App\Domains\Inquiries\InquiryMessage;
 use App\Domains\Inquiries\Mail\InquiryConversation;
 use App\Models\User;
+use App\Support\Http\Idempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,14 +19,19 @@ final class InquiryRepliesController
 {
     public function __construct(private readonly InquiryConversation $conversation, private readonly AuditLog $audit) {}
 
+    /** With an `Idempotency-Key` a second tap, or a retry after a lost answer, never mails the customer twice. */
     public function store(ReplyInquiryRequest $request, Inquiry $inquiry): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $message = $this->conversation->reply($inquiry, $request->message(), $request->string('status')->toString(), $user);
-        $this->audit->record('aanvraag_beantwoord', $user->id, ['inquiry_id' => $inquiry->id, 'number' => $inquiry->number(), 'message_id' => $message->id]);
+        [$text, $status] = [$request->message(), $request->string('status')->toString()];
 
-        return new JsonResponse(['inquiry' => Inquiries::describe($inquiry->refresh())], 201);
+        return Idempotency::once($request, 'inquiries.replies.store', $user->id, hash('sha256', implode('|', [$inquiry->id, $status, $text])), function () use ($inquiry, $text, $status, $user): JsonResponse {
+            $message = $this->conversation->reply($inquiry, $text, $status, $user);
+            $this->audit->record('aanvraag_beantwoord', $user->id, ['inquiry_id' => $inquiry->id, 'number' => $inquiry->number(), 'message_id' => $message->id]);
+
+            return new JsonResponse(['inquiry' => Inquiries::describe($inquiry->refresh())], 201);
+        });
     }
 
     public function retry(Request $request, Inquiry $inquiry, string $message): JsonResponse

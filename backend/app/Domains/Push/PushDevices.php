@@ -21,8 +21,11 @@ final class PushDevices
 
     public const int MAX_ENDPOINT = 1000;
 
-    /** Hosts of the push services of Chrome/Android, Firefox, Safari/iPhone and Edge; a leading dot = any subdomain. */
-    private const array PUSH_HOSTS = ['fcm.googleapis.com', 'android.googleapis.com', '.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com'];
+    /** Hosts of the push services of Chrome/Android, Firefox and Safari/iPhone; a leading dot = any subdomain. */
+    private const array PUSH_HOSTS = ['fcm.googleapis.com', 'android.googleapis.com', '.push.services.mozilla.com', '.push.apple.com'];
+
+    /** Edge on a pc: each server has a name of its own, so the outgoing filter (egress.conf) cannot let it through (Melding: TAK-0666). */
+    private const string EDGE_HOST = '.notify.windows.com';
 
     /**
      * Whether the address is an https address of a known push service, without user, password or another port.
@@ -53,6 +56,9 @@ final class PushDevices
      */
     public function register(User $user, string $endpoint, string $p256dh, string $auth, string $label): PushSubscription
     {
+        if (str_ends_with(strtolower((string) parse_url($endpoint, PHP_URL_HOST)), self::EDGE_HOST)) {
+            throw ValidationException::withMessages(['endpoint' => 'Meldingen werken niet in Edge op een computer. Gebruik Chrome of Firefox, of zet ze aan op je telefoon.']);
+        }
         if (! self::allowedEndpoint($endpoint)) {
             throw ValidationException::withMessages(['endpoint' => 'Dit adres hoort niet bij een bekende pushdienst.']);
         }

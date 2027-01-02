@@ -326,6 +326,7 @@ HOST_TASK_IDS=(
   044-updates-zonder-wachttijd
   045-servertaken-livegang
   046-updates-zonder-onderbreking
+  051-pushmeldingen-toestaan
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -705,6 +706,12 @@ hosttask_045_servertaken_livegang() {
 # Task 046 (Melding: TAK-0624, ADR 0190): an update starts the new version next to the running one, so visitors do not notice
 # it. Puts hub-prod on the fixed commit and makes that switch once: the same steps as task 036.
 hosttask_046_updates_zonder_onderbreking() {
+  hosttask_036_queue_meer_geheugen
+}
+
+# Task 051 (Melding: TAK-0666): the push services of Apple, Google and Mozilla are new allowed hosts; the aliases are in
+# compose.yaml: the same steps as task 036. Without them no push notification reaches a phone.
+hosttask_051_pushmeldingen_toestaan() {
   hosttask_036_queue_meer_geheugen
 }
 

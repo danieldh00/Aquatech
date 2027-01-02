@@ -6,11 +6,12 @@ import { search, type SearchGroup } from '@/api/search'
 import NavIcon from '@/components/NavIcon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import { can, moduleOn } from '@/session'
+import { can, moduleOn, refreshSession, session } from '@/session'
 
 import { fetchAttention, type AttentionOverview, type RecentItem } from '../api/attention'
 import { fetchPushState } from '../api/push'
 import { TOPIC_LABELS } from '../conversation-text'
+import { useAppReturn } from '../in-pwa'
 import { screensFor } from '../pwa-screens'
 import { enablePush, pushCardLater, pushPermission, pushSupport, showPushCard } from '../push'
 
@@ -22,7 +23,13 @@ import { enablePush, pushCardLater, pushPermission, pushSupport, showPushCard } 
 const MIN_LENGTH = 2
 const PAUSE_MS = 250
 
-const links = computed(() => screensFor(can, moduleOn).filter((screen) => screen.quick))
+const links = computed(() => screensFor(can, moduleOn).filter((screen) => screen.quick).map((screen) => (screen.to === '/aanvragen' && toAnswer.value > 0 ? { ...screen, hint: `${String(toAnswer.value)} te beantwoorden` } : screen)))
+/** Aanvragen that wait for us, on both sites (Melding: TAK-0665). */
+const toAnswer = computed(() => (session.user?.inquiries_shop ?? 0) + (session.user?.inquiries_service ?? 0))
+useAppReturn(() => {
+  // Without a connection the number simply stays.
+  if (can('mobiel.klanten')) refreshSession().catch(() => undefined)
+})
 const text = ref('')
 const groups = ref<SearchGroup[]>([])
 const searched = ref(false)

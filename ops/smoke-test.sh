@@ -57,6 +57,10 @@ for host in $(grep -rhoE 'https://[a-zA-Z0-9.-]+\.[a-z]{2,}' "$ROOT/backend/app"
   case " $not_called " in *" $host "*) continue ;; esac
   grep -qx "$host" <<<"$map_hosts" || fail "backend calls https://$host, which is not in egress.conf + aliases of uitgang"
 done
+# The address of a phone comes from the browser, so the search above does not find these either (PushDevices, Melding: TAK-0666).
+for host in web.push.apple.com fcm.googleapis.com updates.push.services.mozilla.com; do
+  grep -qx "$host" <<<"$map_hosts" || fail "$host is not in egress.conf: no push notification would arrive"
+done
 ok "allowlist: egress.conf and the aliases of uitgang match, and cover every host the backend calls"
 
 # Next to the checks below, because both take minutes and hardly any CPU.

@@ -36,3 +36,4 @@ about 150 lines on top of PHP's own openssl.
 - No dependency to keep up to date; the crypto code is small and pinned by the RFC vector test.
 - iPhone shows push only for the app on the home screen (iOS 16.4+); the screen says so.
 - Rotating `APP_KEY` makes the VAPID key unreadable; it is then renewed and phones re-subscribe by themselves.
+- **Addendum 2027-01-02 (TAK-0666):** the push services were missing in the list of allowed hosts (ADR 0059), so nothing arrived. `web.push.apple.com`, `fcm.googleapis.com` and `updates.push.services.mozilla.com` are in it now; Edge on a pc uses a changing host name and cannot be listed, so registering it is refused with that reason. The test notification is sent during the request, also in quiet hours, and the screen says why one did not go out (`PushOutcome`). A test stand (`EGRESS=test`) sends none.
