@@ -66,7 +66,9 @@ final class CatalogueFeed
         // texts for search engines (Melding: TAK-0462).
         $groupTerms = ShopArticleTerms::query()->select(['article_id', 'keywords', 'brand', 'seo_title', 'seo_description'])->whereIn('article_id', $groupIds)->get()->keyBy('article_id');
         // Pictures (their hashes: the shop fetches the bytes once per hash) and public PDFs (ADR 0060).
-        $media = $this->media->shopMedia([...$ids, ...$groupIds]);
+        // An archived main product shows nothing in the shop, so its sub-articles then keep their own copy of a PDF.
+        $groupOf = array_map(static fn (array $row): ?string => isset($groups[$row['article']['group_id'] ?? '']) ? $row['article']['group_id'] : null, $rows);
+        $media = $this->media->shopMedia([...$ids, ...$groupIds], array_combine($ids, $groupOf));
         // Delivery methods and lead time facts per article (ADR 0093); the shop computes the indicative lead time.
         $delivery = $this->delivery->forArticles($ids);
         $displays = $this->articles->stockDisplays($ids);

@@ -16,3 +16,4 @@
 016-dhl-volgen-toestaan|Volgen van DHL-pakketten toestaan en stack herstarten
 017-pushmeldingen-toestaan|Meldingen op de telefoon toestaan en stack herstarten
 018-oude-aanvragen-ophalen|Aanvragen van de oude website naar de Hub halen
+019-artikelen-proefronde|Proefronde: artikelen en voorraad van de teststand naar de Hub (wijzigt niets)

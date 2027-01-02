@@ -3,6 +3,7 @@
 namespace Tests\Unit\Support;
 
 use App\Domains\Webshop\Orders\OrderSlips;
+use App\Support\Pdf\PdfAscii;
 use App\Support\Pdf\PdfRebuild;
 use PHPUnit\Framework\TestCase;
 
@@ -69,12 +70,98 @@ final class PdfRebuildTest extends TestCase
 
     public function test_filters_that_cannot_be_bounded_are_refused(): void
     {
-        $this->assertSame(['error' => PdfRebuild::UNSUPPORTED], self::check(self::pdf(extra: '/X << /Filter /ASCII#48exDecode >>')));
+        $this->assertSame(['error' => PdfRebuild::UNSUPPORTED], self::check(self::pdf(extra: '/X << /Filter /RunLen#67thDecode >>')));
         $this->assertSame(['error' => PdfRebuild::UNSUPPORTED], self::check(self::pdf(extra: '/X << /Filter [/FlateDecode /LZWDecode] >>')));
         // A filter by reference could point into a compressed object stream.
         $this->assertSame(['error' => PdfRebuild::UNSUPPORTED], self::check(self::pdf(extra: '/X << /Filter 9 0 R >>')));
         $this->assertArrayHasKey('bytes', self::check(self::pdf(extra: '/X << /Filter [ /FlateDecode % tekst
  /DCTDecode ] >>')));
+    }
+
+    /** One page whose contents are this stream. */
+    private static function withContents(string $data, string $dictionary): string
+    {
+        $length = strlen($data);
+
+        return str_replace('trailer', "9 0 obj << /Length {$length} {$dictionary} >>\nstream\n{$data}\nendstream\nendobj\ntrailer", self::pdf(extra: '/Contents 9 0 R'));
+    }
+
+    /** ASCII85 as a PDF writes it, with line breaks and `z`. */
+    private static function ascii85(string $bytes): string
+    {
+        $out = '';
+        foreach (str_split($bytes, 4) as $group) {
+            $missing = 4 - strlen($group);
+            $value = hexdec(bin2hex(str_pad($group, 4, "\0")));
+            $text = '';
+            for ($index = 0; $index < 5; $index++) {
+                $text = chr(((int) ($value % 85) + 33) & 255).$text;
+                $value = intdiv((int) $value, 85);
+            }
+            $out .= $text === '!!!!!' && $missing === 0 ? 'z' : substr($text, 0, 5 - $missing);
+        }
+
+        return chunk_split($out, 72, "\n").'~>';
+    }
+
+    public function test_a_text_encoding_is_taken_off_and_the_content_stays_the_same(): void
+    {
+        $drawing = "0 0 m 100 100 l S \0\0\0\0\0\0\0\0 einde";
+        $packed = (string) gzcompress($drawing);
+        // The example of the PDF specification, and every length of the last group.
+        $this->assertSame('Man ', PdfAscii::decode('ASCII85Decode', "9jqo\n^~>", 100));
+        foreach ([$drawing, $drawing.'a', $drawing.'ab', $drawing.'abc'] as $bytes) {
+            $this->assertSame($bytes, PdfAscii::decode('ASCII85Decode', self::ascii85($bytes), 1000));
+        }
+        $sources = [
+            '/FlateDecode' => self::withContents(self::ascii85($packed), '/Filter [/ASCII85Decode /FlateDecode] /DecodeParms [null << /Predictor 1 >>]'),
+            '/Predictor 1' => self::withContents(self::ascii85($packed), '/Filter [/ASCII#385Decode /FlateDecode] /DecodeParms [null << /Predictor 1 >>]'),
+            '/Filter [/FlateDecode]' => self::withContents(chunk_split(bin2hex($packed), 64).'>', '/Filter [/ASCIIHexDecode /FlateDecode]'),
+        ];
+        foreach ($sources as $kept => $source) {
+            $clean = self::check($source)['bytes'] ?? '';
+            $this->assertStringContainsString("\nstream\n{$packed}\nendstream", $clean);
+            $this->assertStringContainsString($kept, $clean);
+            $this->assertStringNotContainsString('/ASCII', $clean);
+        }
+        $plain = self::check(self::withContents(self::ascii85($drawing), '/Filter /ASCII85Decode'))['bytes'] ?? '';
+        $this->assertStringContainsString($drawing, $plain);
+        $this->assertStringNotContainsString('/Filter', $plain);
+    }
+
+    public function test_a_text_encoding_hides_nothing_from_the_checks(): void
+    {
+        $bomb = (string) gzcompress(str_repeat('0', 41 * 1024 * 1024), 9);
+        $this->assertSame(['error' => PdfRebuild::BOMB], self::check(self::withContents(self::ascii85($bomb), '/Filter [/ASCII85Decode /FlateDecode]')));
+        $this->assertSame(['error' => PdfRebuild::BOMB], self::check(self::withContents(self::ascii85(bin2hex($bomb)), '/Filter [/ASCII85Decode /ASCIIHexDecode /FlateDecode]')));
+        // Two million times `z` is eight million bytes: more than the file may be.
+        $this->assertSame(['error' => PdfRebuild::UNUSABLE], self::check(self::withContents(str_repeat('z', 2_000_000), '/Filter /ASCII85Decode')));
+        $this->assertSame(['error' => PdfRebuild::UNUSABLE], self::check(self::withContents('rommel {}', '/Filter /ASCII85Decode')));
+        // Behind another filter it cannot be taken off.
+        $this->assertSame(['error' => PdfRebuild::UNSUPPORTED], self::check(self::withContents((string) gzcompress(self::ascii85('x')), '/Filter [/FlateDecode /ASCII85Decode]')));
+        $this->assertSame(['error' => PdfRebuild::UNSUPPORTED], self::check(self::withContents(self::ascii85('x'), '/Filter [/ASCII85Decode /LZWDecode]')));
+    }
+
+    public function test_an_object_stream_that_cannot_be_read_is_refused_instead_of_losing_its_content(): void
+    {
+        // The font of the page sits in an object stream; without that object the page would silently lose its text.
+        $packed = (string) gzcompress('8 0 << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>');
+        $file = static fn (string $data, string $filter): string => str_replace('trailer', '9 0 obj << /Type /ObjStm /N 1 /First 4 /Length '.strlen($data)." {$filter} >>\nstream\n{$data}\nendstream\nendobj\ntrailer", self::pdf(extra: '/Resources 8 0 R'));
+
+        $this->assertStringContainsString('/Helvetica', self::check($file($packed, '/Filter /FlateDecode'))['bytes'] ?? '');
+        $this->assertSame(['error' => PdfRebuild::UNREADABLE], self::check($file(self::ascii85($packed), '/Filter [/ASCII85Decode /FlateDecode]')));
+        $this->assertSame(['error' => PdfRebuild::UNREADABLE], self::check($file(bin2hex($packed).'>', '/Filter [/ASCIIHexDecode /FlateDecode]')));
+        $this->assertSame(['error' => PdfRebuild::UNREADABLE], self::check($file($packed, '/Filter /FlateDecode /DecodeParms << /Predictor 12 >>')));
+    }
+
+    public function test_damaged_text_encodings_are_refused(): void
+    {
+        foreach (['9jqo^~', '9jqo^a~>', 'uuuuu~>', '9jz~>', '9jqo{~>'] as $damaged) {
+            $this->assertNull(PdfAscii::decode('ASCII85Decode', $damaged, 100), $damaged);
+        }
+        $this->assertNull(PdfAscii::decode('ASCIIHexDecode', '12xy>', 100));
+        $this->assertSame("\x12\x30", PdfAscii::decode('ASCIIHexDecode', '12 3>', 100));
+        $this->assertNull(PdfAscii::decode('LZWDecode', 'x', 100));
     }
 
     public function test_a_decompression_bomb_is_refused_before_parsing(): void

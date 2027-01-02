@@ -170,7 +170,8 @@ final class PdfReader
     {
         $data = $this->decoded($stream);
         if ($data === null) {
-            return;
+            // Skipping it would drop its objects (a font, an image) from the rebuilt file without anyone noticing.
+            throw new PdfUnreadable('object stream cannot be read');
         }
         $count = $stream->dict->get('N');
         $first = $stream->dict->get('First');

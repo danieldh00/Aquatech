@@ -14,13 +14,13 @@ export const transferPreviewSchema = z.object({
   /** Columns in the file that are not used. */
   unknown: z.array(z.string()),
   counts: z.object({ nieuw: z.int(), wijzigt: z.int(), ongewijzigd: z.int(), fout: z.int() }),
-  /** Rows that are counted but not in `rows` (a large file). */
-  hidden: z.int(),
+  /** Rows that are counted but not in `rows` (a large file); the import of new articles hides none and leaves it out. */
+  hidden: z._default(z.int(), 0),
   rows: z.array(
     z.object({
       line: z.int(),
-      /** The sheet the line is on; empty = the sheet of the articles. */
-      sheet: z.string(),
+      /** The sheet the line is on; empty = the sheet of the articles, the only one in the import of new articles. */
+      sheet: z._default(z.string(), ''),
       status: z.enum(STATUSES),
       code: z.string(),
       name: z.string(),

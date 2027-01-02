@@ -52,9 +52,13 @@ export interface BookOptions {
   batch?: string
 }
 
-/** The result of a booking: the count result plus the articles that were skipped because this batch already booked them. */
+/**
+ * The result of a booking: the count result plus the articles that were skipped because this batch already booked them, and
+ * how many receipts the batch has (0 when only other fields changed).
+ */
 export const bookingDoneSchema = z.extend(countImportDoneSchema, {
   already_booked: z._default(z.array(z.object({ line: z.int(), code: z.string() })), []),
+  receipts: z._default(z.int(), 0),
 })
 export type BookingDone = z.infer<typeof bookingDoneSchema>
 

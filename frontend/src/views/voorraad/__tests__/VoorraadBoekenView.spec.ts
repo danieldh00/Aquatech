@@ -211,7 +211,8 @@ describe('VoorraadBoekenView', () => {
     Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-1.4'], 'pakbon.pdf')] })
     await input.trigger('change')
     const answer = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
-    const booked = { updated: 0, unchanged: 0, skipped: 1, failed: [], already_booked: [] as unknown[] }
+    // A file that only changes other fields: an article was updated, but there is no receipt (TAK-0689).
+    const booked = { updated: 1, unchanged: 0, skipped: 0, failed: [], already_booked: [] as unknown[], receipts: 0 }
     let batch = ''
     const uploads: string[] = []
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -227,11 +228,11 @@ describe('VoorraadBoekenView', () => {
     }))
     await wrapper.get('[data-test="book-apply"]').trigger('click')
     await flushPromises()
-    // Nothing was booked: there is no receipt, and the file waits.
     expect(uploads).toEqual([])
+    expect(wrapper.find('[data-test="booked-files"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="book-files"]').text()).toContain('pakbon.pdf')
 
-    booked.updated = 1
+    booked.receipts = 1
     await wrapper.get('[data-test="qty-14-1"]').setValue('10')
     await wrapper.get('[data-test="book-check"]').trigger('click')
     await flushPromises()
@@ -253,7 +254,7 @@ describe('VoorraadBoekenView', () => {
       const body = JSON.parse(init?.body as string) as { batch?: string }
       if (body.batch === undefined) return answer(preview)
       batches.push(body.batch)
-      return answer({ updated: 1, unchanged: 0, skipped: 0, failed: [], already_booked: [] })
+      return answer({ updated: 1, unchanged: 0, skipped: 0, failed: [], already_booked: [], receipts: 1 })
     }))
     const input = wrapper.get('[data-test="files-pick-inkoop"] input[type="file"]')
     Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-1.4'], 'pakbon.pdf')] })

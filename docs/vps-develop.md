@@ -58,6 +58,18 @@ From then on `aquatech-servertaken` and `bijwerken` do both stacks, the test sta
 `sudo STACK=hub-prod aquatech-servertaken taak 0021 --diagnose`. The units of production start with `hub-prod-`.
 What comes along: `docs/features/start-data.md`.
 
+### Article data and stock to production once more (ADR 0200)
+Moves what was entered on the test stand after the first fill. Every step on the VPS waits for the owner's yes.
+
+1. Everybody is done entering on the test stand, no count is open in either Hub, and both run the same release. Google Drive is linked in production.
+2. VPS task 019 on `hub-prod` (or `sudo STACK=hub-prod aquatech-servertaken taak 0033`): the trial. Read the numbers, the own changes of production and the warnings.
+   To run the trial again, use the second form: a task that is done does not run again.
+3. The move: `taak 0033 --overnemen`, with `--vervangen` only when the trial named own changes and the owner gives those up. For the gate this
+   needs a line of its own in `vps.txt`, added after his yes. It makes a back-up and a copy first, and ends with "elke rij en alle voorraad is gelijk".
+4. Wrong after all: `taak 0033 --terug`. Articles and stock go back to the copy of before (kept 30 days); requests and customers stay. Work on
+   articles or stock of after the move stops it, unless `--vervangen` is given; what was deleted after the move comes back with it.
+5. From then on everything is entered in production. Switching off the test stand is a step of its own.
+
 ## Copy of production on develop (0016 + 0017)
 Develop starts empty. To test with real data: on apps01 `sudo ops/servertaken/0016-productiekopie-maken.sh hub-prod --verzenden root@<vps>`
 (scp asks for the VPS password), then on the VPS

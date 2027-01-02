@@ -1,40 +1,37 @@
 # AquaTech Hub — working memory
 
-Stack: `backend/` (Laravel JSON API and Inertia SSR shop), `frontend/` (Vue 3 SPA under `/app/` and the Vue shop pages), `ops/` (Docker images, compose, servertaken).
+Stack: `backend/` (Laravel JSON API, Inertia SSR for the webshop and the website aquatechservice.nl), `frontend/` (Vue 3 SPA under `/app/`, and the Vue pages of shop and website), `ops/` (Docker images, compose, servertaken).
 
 Read next, only what the task needs:
-- `AGENTS.md`: codebase map, commands, core rules.
+- `AGENTS.md`: codebase map, commands, guardrails, server tasks, deploy.
 - `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `ops/CLAUDE.md`: rules per part.
 - `docs/features/`: one short file per existing feature. Check it before building; add or update the file in the same PR.
-- `docs/WERKWIJZE.md`: branches, testing, release, reviews. `docs/AQUATECH-CONTEXT.md`: product, price rules, environment.
+- `docs/WERKWIJZE.md`: threads, user reports, branches, testing, release, reviews. `docs/AQUATECH-CONTEXT.md`: product, business rules, environments.
 - `docs/adr/`: decisions (a new decision gets an ADR, skill `/adr-toevoegen`). `docs/stand/`: status per PR. `docs/ARCHITECTUUR-NIEUW.md`: architecture. Runbooks: `docs/` and `ops/README.md`.
 
 When these files disagree, this file wins.
 
 The old Node app (`hub/`) is removed (Melding: TAK-0201). To see how something used to work: `git show 8ab44b2cb104:hub/<path>`. Never rebuild anything in a `hub/` folder.
 
+## What is live
+A release to `master` reaches real visitors: the VPS runs the production Hub with aquatechservice.nl. The new webshop is not live yet and stays noindex. `develop` only reaches the test environment apps01. Table: `docs/AQUATECH-CONTEXT.md`, *Environments*.
+
 ## Language policy (Daniël 2026-12-13)
-- Work internally in English: plans, task lists, subagent prompts, thread briefs, handoffs, memory, code comments, commit messages, runbooks and project knowledge files.
+- Work internally in English: plans, briefs, subagent prompts, memory, code comments, commit messages, runbooks and other internal files.
 - Reply to Daniël in Dutch, tersely (Daniël 2026-12-16).
-- Client-facing output is Dutch: app UI text, comments on a TAK-melding or dashboard task, emails and Teams messages to clients or colleagues, user-facing script output.
+- What users, clients or colleagues read is Dutch: app UI text, comments on a TAK-melding or dashboard task, emails and Teams messages, PR descriptions, output of scripts they run.
 - Keep proper nouns, product names, paths, UI labels, menu paths (e.g. "Beheer > Koppelingen"), terms like ARTIKELGROEP/SUBARTIKELEN and quoted error messages exactly as they are.
-- Translate an internal Dutch file to English when you touch it. Existing Dutch code comments stay until their file is touched.
+- When you edit an internal Dutch file for a task, translate the whole file, unless another thread is working in it. Dutch code comments stay until their file is touched.
 
 ## Release notes and version
 - A PR never edits `VERSION`, `CHANGELOG.md` or `backend/resources/releases/releases.js`: after the merge to `master`, `release.yml` writes them from the fragments and commits with `[skip ci]`.
 - Every PR that changes the app adds one fragment `changes/<name>.md` (format: `changes/README.md`). A PR with only docs or CI gets the label `geen-releasenotes`. The check `version-must-increase` guards both.
-- How images are built and published: `AGENTS.md`, *Deploy in brief*.
 
-## Meldingen van gebruikers (user reports)
-Reports (bugs and wishes, code TAK-xxxx) come from colleagues who describe things functionally and sometimes vaguely.
-- **Translate first, then build.** Turn the report into a technical task and walk the decision ladder. A wish describes a problem, not a design: solve it within the existing structure.
-- **It exists already?** Build nothing. Answer on the report where it is and how it works, and reject the report with that reason.
-- **It conflicts with the project rules** (price rules, security, SaaS hold, own bookkeeping/CRM/HR, promoting pickup)? Reject with the reason, or put it to the admin.
-- **It touches a migration, a core file or a new module?** Write a short design first, then build without waiting for approval.
-- **Keep it targeted.** A report never triggers a rebuild or refactor. Bundle related reports in one PR.
-- **A bug** gets a test that shows the bug first, then the fix.
-- **A new screen or other look** gets mockup options on the report first; build after approval.
-- **The repo is public:** PRs, commits and code name only `Melding: TAK-xxxx`, never people, customer data or screenshots.
+## Meldingen (user reports, TAK-xxxx)
+How to handle one: `docs/WERKWIJZE.md`, *User reports*. What matters while building:
+- Solve the problem behind the wish within the existing structure; a report never triggers a rebuild or refactor.
+- A bug gets a test that shows it first, then the fix. A new screen or other look gets mockup options on the report first.
+- The repo is public: PRs, commits and code name only `Melding: TAK-xxxx`, never people, customer data or screenshots.
 
 ## Beslisladder vóór nieuwe code (decision ladder, Daniël 2026-11-27)
 Stop at the first step that solves it:
@@ -48,8 +45,8 @@ Stop at the first step that solves it:
 Simple is not code golf: names, comments and readability follow the code style. No options, abstractions or settings "for later".
 
 ## Server work
-Daniël never gets a loose server command. Server work is a script in `ops/servertaken/` (skill `/servertaak`) plus a numbered task in the fixed command `deploy/apps01/pve/servertaken.sh` (skill `/servertaak-toevoegen`, which also covers the VPS). Fetch raw GitHub files at a fixed commit SHA. In the cloud sandbox, stop a process by its PID, never with `pkill -f`.
-Once the owner has installed the gate (ADR 0197, `deploy/apps01/poort/`), Claude may start open server tasks of apps01 with the connector `servertaken`, never in another way. The VPS works the same with `server: vps` (ADR 0199); there every task and job waits for that yes. Tasks in `need_owner_approval` wait for Daniël's own yes in the chat.
+Daniël never gets a loose server command. Server work is a script in `ops/servertaken/` (skill `/servertaak`) plus a numbered task (skill `/servertaak-toevoegen`). Claude starts that task itself through the connector `servertaken`, never in another way; what needs his yes first is in `AGENTS.md`, *Server tasks*. Fetch raw GitHub files at a fixed commit SHA.
+In the cloud sandbox, stop a process by its PID, never with `pkill -f`.
 
 ## Graphify (code graph, Daniël 2026-12-11)
 The SessionStart hook builds a graph of the code in `graphify-out/` (not committed). It is the one exception to "no third-party tools" and runs only as a session aid.

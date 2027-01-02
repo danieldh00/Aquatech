@@ -5,7 +5,6 @@ namespace App\Domains\StartData;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Settings\Modules;
 use App\Support\Tenancy\Tenancy;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
@@ -22,7 +21,7 @@ final class StartDataImport
 
     private const int ROWS_PER_INSERT = 200;
 
-    public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules, private readonly AuditLog $audit) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules, private readonly AuditLog $audit, private readonly StartDataRows $tableRows) {}
 
     /**
      * @param  iterable<string>  $lines
@@ -98,10 +97,7 @@ final class StartDataImport
                 $this->setting($row);
             } else {
                 $rules = StartDataTables::COPY[$table];
-                $row->tenant_id = $this->tenancy->id();
-                foreach ($rules['sealed'] ?? [] as $column) {
-                    $row->{$column} = is_string($row->{$column}) ? Crypt::encryptString((string) base64_decode($row->{$column}, true)) : null;
-                }
+                $row = $this->tableRows->received($row, $rules);
                 $column = $rules['late'] ?? null;
                 if ($column !== null && is_string($row->{$column}) && is_string($row->id)) {
                     $late[] = ['table' => $table, 'id' => $row->id, 'column' => $column, 'value' => $row->{$column}];
@@ -148,7 +144,7 @@ final class StartDataImport
         if ($rows === []) {
             return;
         }
-        $json = json_encode($rows, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+        $json = StartDataRows::json($rows);
         DB::statement("insert into {$table} select * from jsonb_populate_recordset(null::{$table}, ?::jsonb)", [$json]);
     }
 
