@@ -40,6 +40,12 @@ if [[ "${1:-}" == --vps ]]; then
   # from an early server task 0021.
   [[ ! -d "$APPS01_DIR/pgdata" && ! -f "$APPS01_DIR/compose.yml" ]] || die "dit is apps01 (de database staat in $APPS01_DIR), niet de VPS."
   [[ -d "$HUB_ROOT" && -x /usr/local/sbin/aquatech-servertaken ]] || die "op deze server staat geen AquaTech Hub met aquatech-servertaken."
+  # An earlier gate ran tasks with umask 077, so files it checked out could not be read by the containers that mount them. Everything in
+  # a checkout is public; secrets and settings are next to it, not in it.
+  for checkout in "$HUB_ROOT"/*/repo; do
+    [[ -d "$checkout/.git" && ! -L "$checkout" ]] || continue
+    find "$checkout" -path "$checkout/.git" -prune -o \( -type f -o -type d \) -exec chmod go+rX {} +
+  done
 fi
 ADDRESS="${1:-}"; PUBLIC_KEY="${2:-}"
 [[ "$ADDRESS" =~ ^[0-9a-fA-F.:]+$ ]] || die "geen geldig adres voor de sleutel."

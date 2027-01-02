@@ -222,10 +222,16 @@ def starter_environment(project, sha):
     return environment
 
 
+# What a task makes has to be as readable as when the owner runs it by hand: containers read files of the checkout without being root.
+# The 077 of main() is only for the files of the gate itself.
+TASK_UMASK = 0o022
+
+
 def ask_starter(project, sha, action):
     try:
         result = subprocess.run([STARTER, action], env=starter_environment(project, sha), stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90, start_new_session=True, check=False)
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90, start_new_session=True,
+                                umask=TASK_UMASK, check=False)
     except subprocess.TimeoutExpired as error:
         raise Refused("the server did not answer within 90 seconds") from error
     return result.returncode, clean(result.stdout.decode("utf-8", "replace"))
@@ -351,7 +357,7 @@ def carry_out(run_id):
     arguments = project["jobs"][job]["arguments"] if job else ["openstaand"]
     with open(f"{directory}/output.log", "wb") as output:
         code = subprocess.run([STARTER, *arguments, "--yes"], env=starter_environment(project, run["commit"]),
-                              stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, check=False).returncode
+                              stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, umask=TASK_UMASK, check=False).returncode
     state = "done" if code == 0 else "failed"
     write_json(f"{directory}/result.json", {"state": state, "exit_code": code, "ended": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
     audit(action="end", run=run_id, project=run["project"], commit=run["commit"], outcome=state, exit_code=code)

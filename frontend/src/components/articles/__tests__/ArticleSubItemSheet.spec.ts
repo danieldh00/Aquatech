@@ -104,7 +104,7 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
   it('fills the list from the clicked row down, makes new rows of the rest and saves nothing by itself', async () => {
     const requests = server((row) => (row.id === null ? answer({ action: 'incomplete', message: 'Nieuw. Vul de code en de optiewaarde in.' }) : answer()))
     const wrapper = await mountIt()
-    expect(wrapper.text()).toContain('Klik in het eerste vak en plak (Ctrl+V) een kolom uit Excel')
+    expect(wrapper.text()).toContain('klik in het eerste vak onder Fabrikantcode en plak (Ctrl+V) een kolom uit Excel')
     expect(button(wrapper, 'Opslaan')).toBeUndefined()
 
     await paste(wrapper, 0, '60141234\r\n60141235\r\n60141236\r\n')
@@ -236,8 +236,8 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
   it('shows the variants that only the PDF has in the same list, to add or not to stock (TAK-0639)', async () => {
     const requests = server((row) => answer(row.number === '888' ? { action: 'link', message: 'Bestaat al', article: { id: madeId, code: 'LOS', name: 'Losse pomp' } } : {}))
     const wrapper = await mountIt({ pdf: true, all_read: true, missing: [{ name: '4/20', source: 'serie.pdf', doubt: '', title: 'DAB S4 4/20 [M of T?]', value: '4/20' }, { name: '4/25', source: 'serie.pdf', doubt: 'Lijkt op "4/15".', title: '', value: '' }], unstocked: [], numbers: [{ number: '777', name: '4/20', article: null }, { number: '888', name: '4/25', article: null }] })
-    // Two sub-articles, the empty field and two variants.
-    expect(wrapper.findAll('tbody tr')).toHaveLength(5)
+    // Two sub-articles and two variants.
+    expect(wrapper.findAll('tbody tr')).toHaveLength(4)
     expect(wrapper.text()).toContain('Controleer: Lijkt op "4/15".')
     expect(numbers(wrapper)).toHaveLength(2)
 
@@ -318,7 +318,7 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     expect(numbers(wrapper)).toEqual(['', ''])
   })
 
-  it('makes only new rows of what is pasted in the empty field below the list', async () => {
+  it('makes only new rows of what is pasted in the field for new codes', async () => {
     const requests = server((row) => (row.number === '999' ? answer({ action: 'refuse', message: 'S4.9 DAB S4 4/9 staat al in deze lijst.', article: { id: ids.article, code: 'S4.9', name: 'DAB S4 4/9' } }) : answer({ action: 'incomplete', message: 'Nieuw.' })))
     const wrapper = await mountIt()
     const field = () => wrapper.get<HTMLInputElement>('[data-new-number-input]')
@@ -333,7 +333,7 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     await pasteNew('201\r\n0100\r\n\r\n 201\r\n202\r\n999\r\n')
     expect(numbers(wrapper)).toEqual(['100', '', '201', '202'])
     expect(wrapper.text()).toContain('Staat al in de lijst en is niet toegevoegd: 0100 (S4.9), 201 (nieuwe rij), 999 (S4.9).')
-    expect(wrapper.findAll('tbody tr').slice(-1)[0]?.find('[data-new-number-input]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Er staan 2 nieuwe rijen onderaan de lijst.')
 
     await pasteNew('203')
     expect(numbers(wrapper)).toEqual(['100', '', '201', '202', '203'])
@@ -351,6 +351,15 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
     await button(wrapper, 'Annuleren')?.trigger('click')
     expect(numbers(wrapper)).toEqual(['', ''])
     expect(wrapper.text()).not.toContain('niet toegevoegd')
+  })
+
+  it('has the field for new codes above the list, in sight before anything is pasted', async () => {
+    server(() => answer())
+    const wrapper = await mountIt()
+    const field = wrapper.get('[data-new-number-input]').element
+    expect(wrapper.get(`label[for="${field.id}"]`).text()).toBe('Codes van nieuwe subartikelen')
+    expect(field.compareDocumentPosition(wrapper.get('table').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
   })
 
   it('fills nothing in at the existing rows when the PDF is read for new codes', async () => {
