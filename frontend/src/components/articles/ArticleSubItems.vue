@@ -26,7 +26,7 @@ import ArticleSubItemsMoveDialog from './ArticleSubItemsMoveDialog.vue'
 import ArticleToGroupDialog from './ArticleToGroupDialog.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from './optionValue'
 import { useSeriesVariants } from './useSeriesVariants'
-import { useSubItemSheet, type AddedRow } from './useSubItemSheet'
+import { TOO_MANY, useSubItemSheet, type AddedRow } from './useSubItemSheet'
 
 /**
  * Card "Subartikelen" of an article group (TAK-0081): the list in display order (drag the handle, saved at once; Omhoog and
@@ -101,7 +101,7 @@ const series = useSeriesVariants(() => props.group.id, variants, {
   },
 })
 
-/** Codes were pasted in the empty field below the list: a PDF that is read for those fills nothing in at the existing rows. */
+/** Codes were pasted in the field for new codes: a PDF that is read for those fills nothing in at the existing rows. */
 let onlyNewRows = false
 
 /** A PDF that was read just now: its numbers go in the empty fields as a proposal. */
@@ -122,8 +122,20 @@ function paste(row: ListRow, event: ClipboardEvent): void {
   void series.compare()
 }
 
-/** What is typed in the empty field below the list. */
+/** What is typed in the field for new codes, above the list. */
 const newNumber = ref('')
+
+/** The new rows stand at the bottom of the list, so the field says where they went and what it left out. */
+const newNumberNote = computed(() => {
+  const count = sheet.added.value.length
+  const notes = ['Elke code wordt een nieuwe rij onderaan de lijst.']
+  if (count > 0) notes[0] = count === 1 ? 'Er staat 1 nieuwe rij onderaan de lijst.' : `Er staan ${String(count)} nieuwe rijen onderaan de lijst.`
+  if (sheet.skipped.value.length > 0) notes.push(`Staat al in de lijst en is niet toegevoegd: ${sheet.skipped.value.join(', ')}.`)
+  return notes.join(' ')
+})
+
+/** Said at the field above the list: the other errors stand at Opslaan, which a long list keeps out of sight. */
+const tooMany = computed(() => sheet.error.value === TOO_MANY)
 
 function addTyped(): void {
   const number = newNumber.value
@@ -153,8 +165,8 @@ function cancelSheet(): void {
   sheet.cancel()
 }
 
-/** The sub-articles, below them the new rows that are not saved yet, the empty field for more, and then the variants that only the PDF has. */
-type ListRow = SubRow & { added?: AddedRow; missing?: MissingVariant; blank?: boolean }
+/** The sub-articles, below them the new rows that are not saved yet, and then the variants that only the PDF has. */
+type ListRow = SubRow & { added?: AddedRow; missing?: MissingVariant }
 /** Without the ones that stand in the list by now, as a new row or as a sub-article that was linked. */
 const missingHere = computed(() => {
   const here = new Set([...sheet.added.value.map((row) => row.value), ...rows.value.map((row) => valuesText(row.sub_values))].map((text) => text.trim().toLowerCase()))
@@ -164,11 +176,9 @@ const emptyRow = { code: '', name: '', manufacturer_code: '', sub_values: {}, sa
 const listRows = computed<ListRow[]>(() => [
   ...rows.value,
   ...sheet.added.value.map((added): ListRow => ({ ...emptyRow, id: added.key, added })),
-  { ...emptyRow, id: 'nieuwe-codes', blank: true },
   ...missingHere.value.map((missing): ListRow => ({ ...emptyRow, id: `pdf-${missing.name}`, missing })),
 ])
 function remarkOf(row: ListRow): string {
-  if (row.blank) return ''
   if (row.missing !== undefined) return row.missing.doubt !== '' ? `Controleer: ${row.missing.doubt}` : row.missing.source === '' ? '' : `Staat in PDF ${row.missing.source}.`
   const { added } = row
   if (sheet.isProposed(row)) return 'Uit de PDF. Controleer de code.'
@@ -333,7 +343,7 @@ const indexOf = (row: SubRow): number => rows.value.findIndex((item) => item.id 
 function dragAttrs(row: ListRow, index: number): Record<string, unknown> {
   // "Specificaties" links to the first variant that is missing.
   if (row.missing !== undefined) return row.missing === missingHere.value[0] ? { id: 'ontbrekende-varianten' } : {}
-  if (row.added !== undefined || row.blank) return {}
+  if (row.added !== undefined) return {}
   return {
     class: order.markOf(index),
     onDragover: (event: DragEvent) => {
@@ -390,12 +400,39 @@ watch(previewOptions, (options) => {
       >
         {{ listError }}
       </UiAlert>
+      <div class="new-numbers">
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Codes van nieuwe subartikelen"
+          :error="tooMany ? TOO_MANY : undefined"
+        >
+          <UiInput
+            :id="id"
+            v-model="newNumber"
+            data-new-number-input
+            autocomplete="off"
+            placeholder="Hier plakken"
+            :described-by="[describedBy, 'nieuwe-codes-melding'].filter(Boolean).join(' ')"
+            :invalid="invalid"
+            :disabled="sheet.saving.value"
+            @paste="pasteNew"
+            @keydown.enter.prevent="addTyped"
+            @blur="addTyped"
+          />
+        </UiField>
+        <p
+          id="nieuwe-codes-melding"
+          class="new-numbers__note"
+          role="status"
+        >
+          {{ newNumberNote }}
+        </p>
+      </div>
       <p
         id="fabrikantcodes"
         class="hint"
       >
-        {{ rows.length > 0 ? 'Klik in het eerste vak en plak (Ctrl+V) een kolom uit Excel.' : 'Nog geen subartikelen.' }}
-        Codes van nieuwe subartikelen plak je in het lege vak onder de laatste rij.
+        {{ rows.length > 0 ? 'Codes van de subartikelen in de lijst: klik in het eerste vak onder Fabrikantcode en plak (Ctrl+V) een kolom uit Excel.' : 'Nog geen subartikelen.' }}
       </p>
       <p
         v-if="noNumbers"
@@ -459,7 +496,7 @@ watch(previewOptions, (options) => {
         </template>
         <template #cell-select="{ row }">
           <input
-            v-if="!row.added && !row.missing && !row.blank"
+            v-if="!row.added && !row.missing"
             v-model="ticked"
             type="checkbox"
             class="tick"
@@ -481,7 +518,7 @@ watch(previewOptions, (options) => {
             Ontbreekt
           </UiPill>
           <span
-            v-else-if="!row.blank"
+            v-else
             class="handle"
             draggable="true"
             title="Sleep om te ordenen"
@@ -528,7 +565,7 @@ watch(previewOptions, (options) => {
             />
           </div>
           <RouterLink
-            v-else-if="!row.missing && !row.blank"
+            v-else-if="!row.missing"
             class="code"
             :to="{ name: 'article', params: { id: row.id } }"
           >
@@ -542,10 +579,6 @@ watch(previewOptions, (options) => {
           <template v-else-if="row.missing">
             {{ row.missing.name }}
           </template>
-          <span
-            v-else-if="row.blank"
-            class="hint"
-          >Codes van nieuwe subartikelen</span>
           <UiInput
             v-else-if="row.added"
             :model-value="row.added.name"
@@ -569,7 +602,7 @@ watch(previewOptions, (options) => {
             @blur="commitEdit(row, 'name')"
           />
           <button
-            v-else-if="!row.blank"
+            v-else
             type="button"
             class="value-edit name-edit"
             :title="`Naam van ${row.code} wijzigen`"
@@ -612,7 +645,7 @@ watch(previewOptions, (options) => {
             @blur="commitEdit(row, 'value')"
           />
           <button
-            v-else-if="!row.missing && !row.blank"
+            v-else-if="!row.missing"
             type="button"
             class="value-edit"
             :title="`${OPTION_VALUE_LABEL} van ${row.code} wijzigen`"
@@ -633,21 +666,7 @@ watch(previewOptions, (options) => {
         </template>
         <template #cell-number="{ row }">
           <UiInput
-            v-if="row.blank"
-            v-model="newNumber"
-            class="number"
-            data-new-number-input
-            autocomplete="off"
-            placeholder="Hier plakken"
-            aria-label="Fabrikantcodes van nieuwe subartikelen"
-            described-by="fabrikantcodes al-in-de-lijst"
-            :disabled="sheet.saving.value"
-            @paste="pasteNew"
-            @keydown.enter.prevent="addTyped"
-            @blur="addTyped"
-          />
-          <UiInput
-            v-else-if="!row.missing"
+            v-if="!row.missing"
             class="number"
             data-number-input
             autocomplete="off"
@@ -662,7 +681,6 @@ watch(previewOptions, (options) => {
         </template>
         <template #cell-message="{ row }">
           <ArticleSubItemMessage
-            v-if="!row.blank"
             :id="`melding-${row.id}`"
             :check="sheet.checks.value[row.id]"
             :linked="Boolean(row.added?.linkId)"
@@ -673,11 +691,10 @@ watch(previewOptions, (options) => {
           />
         </template>
         <template #cell-price="{ row }">
-          {{ row.blank ? '' : formatCents(row.sale_price_cents) }}
+          {{ formatCents(row.sale_price_cents) }}
         </template>
         <template #cell-status="{ row }">
           <UiPill
-            v-if="!row.blank"
             :tone="row.archived ? 'neutral' : 'success'"
           >
             {{ row.archived ? 'Gearchiveerd' : 'Actief' }}
@@ -716,7 +733,7 @@ watch(previewOptions, (options) => {
             </UiButton>
           </span>
           <UiRowMenu
-            v-else-if="!row.blank"
+            v-else
             :label="`Acties voor ${row.code}`"
           >
             <button
@@ -756,13 +773,6 @@ watch(previewOptions, (options) => {
           </UiRowMenu>
         </template>
       </UiTable>
-      <p
-        id="al-in-de-lijst"
-        class="skipped"
-        role="status"
-      >
-        {{ sheet.skipped.value.length > 0 ? `Staat al in de lijst en is niet toegevoegd: ${sheet.skipped.value.join(', ')}.` : '' }}
-      </p>
       <details v-if="series.unstocked.value.length > 0">
         <summary>{{ series.unstocked.value.length === 1 ? '1 variant wordt' : `${String(series.unstocked.value.length)} varianten worden` }} niet gevoerd</summary>
         <ul class="unstocked">
@@ -783,7 +793,7 @@ watch(previewOptions, (options) => {
         </ul>
       </details>
       <UiAlert
-        v-if="sheet.error.value"
+        v-if="sheet.error.value && !tooMany"
         tone="error"
       >
         {{ sheet.error.value }}
@@ -924,13 +934,19 @@ watch(previewOptions, (options) => {
   min-width: 9rem;
 }
 
-.skipped {
-  margin: 0;
-  overflow-wrap: anywhere;
+.new-numbers {
+  display: grid;
+  gap: 8px;
+  max-width: 480px;
+  padding: 16px;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
 }
 
-.skipped:empty {
-  display: none;
+.new-numbers__note {
+  margin: 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
 }
 
 .handle {

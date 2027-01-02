@@ -235,7 +235,7 @@ describe('ArticleSubItems', () => {
     expect(document.body.textContent).toContain('Kopie van UD.KBI.20.12')
     expect(requests[0]).toMatchObject({ method: 'GET', path: `/api/articles/${ids.article}` })
     const save = Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Opslaan en nog een kopie')
-    const code = Array.from(document.body.querySelectorAll('label')).find((label) => label.textContent.startsWith('Code'))
+    const code = Array.from(document.body.querySelectorAll('label')).find((label) => /^\s*Code\b/.test(label.textContent))
     const codeInput = document.body.querySelector<HTMLInputElement>(`[id="${code?.getAttribute('for') ?? ''}"]`)
     expect(save).toBeDefined()
     expect(codeInput).not.toBeNull()
