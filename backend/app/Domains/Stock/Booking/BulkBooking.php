@@ -153,10 +153,11 @@ final class BulkBooking
      * Books every article with status "wijzigt", one transaction per article. Returns how many were booked and which
      * failed. With a batch key (Melding: TAK-0333) every movement gets the source `bulk-boeken:<key>` and an article
      * already booked under that key is skipped, so sending the same batch again after a broken request books each
-     * article once; `already_booked` lists the skipped ones.
+     * article once; `already_booked` lists the skipped ones. `receipts` is how many receipts that key has: a line that only
+     * changes other fields counts as booked, but leaves no receipt to keep files with (Melding: TAK-0689).
      *
      * @param  list<Plan>  $plans
-     * @return array{updated: int, failed: list<array{line: int, code: string, message: string}>, booked: list<array{line: int, code: string}>, already_booked: list<array{line: int, code: string}>}
+     * @return array{updated: int, failed: list<array{line: int, code: string, message: string}>, booked: list<array{line: int, code: string}>, already_booked: list<array{line: int, code: string}>, receipts: int}
      */
     public function apply(string $kind, string $reason, string $note, array $plans, User $actor, ?string $batch = null): array
     {
@@ -187,7 +188,9 @@ final class BulkBooking
             }
         }
 
-        return ['updated' => $updated, 'failed' => $failed, 'booked' => $booked, 'already_booked' => $already];
+        $receipts = $kind === self::RECEIPT && $source !== 'bulk-boeken' ? StockMovement::query()->where('source', $source)->where('kind', StockMovement::RECEIPT)->count() : 0;
+
+        return ['updated' => $updated, 'failed' => $failed, 'booked' => $booked, 'already_booked' => $already, 'receipts' => $receipts];
     }
 
     public static function movementNote(string $kind, string $reason, string $note): string

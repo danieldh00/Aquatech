@@ -137,6 +137,23 @@ final class BulkBookTest extends TestCase
         $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => [$one], 'apply' => true, 'batch' => 'x y'])->assertUnprocessable()->assertJsonValidationErrors('batch');
     }
 
+    /** Melding: TAK-0689. A line that only changes other fields is booked, but there is no receipt to keep files with. */
+    public function test_the_answer_counts_only_receipts_that_were_really_booked(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->article('A.1', 100);
+        $this->article('B.1', 100);
+        $batch = (string) Str::uuid7();
+        $book = fn (UploadedFile $file) => $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $file, 'apply' => '1', 'batch' => $batch], ['Accept' => 'application/json'])->assertOk();
+
+        $book($this->sheet([['A.1', '', '', '', '5', '', '', '']]))->assertJsonPath('updated', 1)->assertJsonPath('receipts', 0);
+
+        $mixed = [['A.1', '', '', '', '6', '', '', ''], ['B.1', '3', '', '', '', '', '', '']];
+        $book($this->sheet($mixed))->assertJsonPath('updated', 2)->assertJsonPath('receipts', 1);
+        // Sent again after a lost answer: the receipt is there, so its files can still be kept.
+        $book($this->sheet([['B.1', '3', '', '', '', '', '', '']]))->assertJsonPath('updated', 0)->assertJsonPath('receipts', 1);
+    }
+
     private function onHand(string $articleId): float
     {
         $onHand = StockLevel::query()->where('article_id', $articleId)->value('on_hand');
