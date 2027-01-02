@@ -13,6 +13,87 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.142.6',
+      date: '2027-01-02',
+      title: 'Website overzetten: vergelijking van afbeeldingen',
+      items: [],
+    },
+    {
+      version: '1.142.5',
+      date: '2027-01-02',
+      title: 'Oude website netjes stoppen na de overgang',
+      items: [],
+    },
+    {
+      version: '1.142.4',
+      date: '2027-01-02',
+      title: 'Bijwerken lukt weer op elke server',
+      items: [],
+    },
+    {
+      version: '1.142.3',
+      date: '2027-01-02',
+      title: 'Website overzetten naar de Hub',
+      items: [],
+    },
+    {
+      version: '1.142.2',
+      date: '2027-01-02',
+      title: 'Alle cijfers van de website in de Hub',
+      items: [
+        { text: 'Websitecijfers heeft tabs voor Bezoek, Google en Clarity zodra de website in de Hub draait, met de cijfers van vroeger erbij.', for: ['rapportages.inzien'] },
+        { text: 'Klik bij een zoekopdracht op Verbeteren en je opent de pagina die erbij past, met wat mensen zochten.', for: ['website.inzien'] },
+        { text: 'Google Search Console, Clarity en je werkgebied stel je in bij Website > Instellingen.', for: ['website.bewerken'] },
+      ],
+    },
+    {
+      version: '1.142.1',
+      date: '2027-01-02',
+      title: 'SEO-tips en instellingen van de website in de Hub',
+      items: [
+        { text: 'Bij Website staat een tab SEO-tips: per pagina wat er beter kan voor Google, met het belangrijkste bovenaan.', for: ['website.inzien'] },
+        { text: 'Bij een pagina schrijft AI op verzoek een voorstel voor de titel, de omschrijving en de alt-teksten van foto\'s. Er verandert niets tot je het zelf opslaat.', for: ['website.bewerken'] },
+        { text: 'Het contactformulier, de footer, de statistieken en Turnstile van de website stel je in bij Website > Instellingen.', for: ['website.bewerken'] },
+      ],
+    },
+    {
+      version: '1.142.0',
+      date: '2027-01-02',
+      title: 'Afbeeldingen, archief en plaatspagina\'s van de website in de Hub',
+      items: [
+        { text: 'Aquatechservice > Website > Afbeeldingen toont alle foto\'s van de website met de pagina\'s waar ze op staan. Je vult er de alt-tekst in en maakt zware foto\'s met één klik lichter.', for: ['website.inzien'] },
+        { text: 'Onder Concepten maak je plaatspagina\'s in één keer voor een lijst met plaatsen. Je bekijkt ze eerst en zet ze dan online.', for: ['website.bewerken'] },
+        { text: 'In het archief van de website staat wat verwijderd is. Je zet het daar terug, op hetzelfde adres.', for: ['website.inzien'] },
+      ],
+    },
+    {
+      version: '1.141.0',
+      date: '2027-01-02',
+      title: 'De website aquatechservice.nl beheren in de Hub',
+      items: [
+        { text: 'Nieuw in het menu: Aquatechservice > Website. Je beheert daar de pagina\'s, diensten, projecten, stappen en reviews van aquatechservice.nl. Zodra de website is overgenomen, staat alles erin.', for: ['website.inzien'] },
+        { text: 'De paginabouwer van de webshop werkt ook voor de pagina\'s van aquatechservice.nl, met de blokken van de website zelf.', for: ['website.bewerken'] },
+      ],
+    },
+    {
+      version: '1.140.5',
+      date: '2027-01-02',
+      title: 'De website kan vanuit de Hub getoond worden',
+      items: [],
+    },
+    {
+      version: '1.140.4',
+      date: '2027-01-02',
+      title: 'Contactformulier van de website komt direct in Aanvragen',
+      items: [],
+    },
+    {
+      version: '1.140.3',
+      date: '2027-01-02',
+      title: 'Voorbereiding voor de website in de Hub',
+      items: [],
+    },
+    {
       version: '1.140.2',
       date: '2027-01-02',
       title: 'Nieuw inlogscherm',

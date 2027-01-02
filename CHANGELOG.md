@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.142.6
+
+Server task 0031 compares an image on a page by its file name and alt text, whatever the order of its attributes. It stopped on one page whose image was the same but had its attributes in another order after the import cleaned the texts. Melding: TAK-0635.
+
+## 1.142.5
+
+Server task 0032 refused to stop the old containers of the website, because Laravel leaves the slash at the end of the redirect of `/login` out; it now accepts both. The web container stops with a message when the volume `/srv/kept` is there but cannot be written, instead of keeping uploads in memory; a server without that volume still starts. Melding: TAK-0671.
+
+## 1.142.4
+
+The web image starts again on a server whose server files (`ops/compose.yaml`) are older than the image. Since the website in the Hub it needed the volume `/srv/kept`, so an update stopped and the previous version kept running. Without that volume it now uses an empty folder in `/tmp` (`ops/docker/web/website-kept.envsh`); the smoke test starts the image that way too. Melding: TAK-0637.
+
+## 1.142.3
+
+Website in the Hub, part 5: server tasks 0031 and 0032 take over aquatechservice.nl from its own containers (content, keys, figures and, as a step of its own, the requests of visitors), compare every page and later remove the old containers. `/login` is no longer in the sitemap of the website, and a title with special characters is escaped (@inertiajs/vue3 3.12). Melding: TAK-0635.
+
+## 1.142.2
+
+Website in the Hub, part 4: visits, Google Search Console and Clarity with their history, the work area, searches per page and the background work for them. Melding: TAK-0635.
+
+## 1.142.1
+
+Website in the Hub, part 3c: SEO tips with link check, choices for the sitemap, proposals of AI and the settings of the website. Melding: TAK-0635.
+
+## 1.142.0
+
+Website in de Hub: afbeeldingen (waar gebruikt, alt-tekst, lichtere versie), archief met terugzetten en definitief verwijderen, en plaatspagina's in bulk
+als concept, met een voorbeeld op de website dat een uur werkt. Melding: TAK-0635.
+
+## 1.141.0
+
+Beheer van de inhoud van aquatechservice.nl: lijsten, formulieren, afbeeldingen en een paginabouwer, met de rechten `website.inzien`,
+`website.bewerken` en `website.volledig`. De paginabouwer van de webshop staat nu in `frontend/src/page-builder/` en wordt door beide gebruikt.
+`website:inlezen` weigert zodra er in de Hub iets is aangepast. De lettertypen van de website komen van de eigen server. Melding: TAK-0635.
+
+## 1.140.5
+
+De Hub toont aquatechservice.nl op de adressen in `WEBSITE_HOSTS`: eigen routes, pagina's, build, webserverregels, PHP-workers en paginacache, met
+dezelfde opmaak en adressen als de huidige website. Zonder die instelling verandert er niets. Nieuwe pakketten voor dezelfde opmaak: jQuery,
+Slick, Lightbox, Font Awesome en animate.css (alleen in de build van de website). ADR 0196. Melding: TAK-0635.
+
+## 1.140.4
+
+Als de Hub aquatechservice.nl toont, staat een ingevuld contact- of offerteformulier meteen bij Aanvragen > Aquatechservice, met de foto en
+waar de bezoeker vandaan kwam (Google, advertentie met campagne, enzovoort). Daarna gaat er een mail naar de ontvangers uit de instellingen van
+de website en een bevestiging naar de bezoeker. Ook zonder mail blijft de aanvraag bewaard. Melding: TAK-0635.
+
+## 1.140.3
+
+Tabellen voor aquatechservice.nl (`site_*`) en het commando `website:inlezen`, dat inhoud, afbeeldingen, instellingen, sleutels en cijfers
+rechtstreeks uit de container van de website overneemt en daarna alles terugleest en vergelijkt. Nog zonder scherm. ADR 0196.
+Melding: TAK-0635.
+
 ## 1.140.2
 
 `components/SignInFrame.vue` frames the sign-in, first start, choose-a-password and Microsoft return screens; `AppHeader.vue` leaves its bar out there. The code step has a way back to the password (Melding: TAK-0667).
