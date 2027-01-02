@@ -432,7 +432,7 @@ watch(previewOptions, (options) => {
         id="fabrikantcodes"
         class="hint"
       >
-        {{ rows.length > 0 ? 'Klik in het eerste vak en plak (Ctrl+V) een kolom uit Excel.' : 'Nog geen subartikelen.' }}
+        {{ rows.length > 0 ? 'Codes van de subartikelen in de lijst: klik in het eerste vak onder Fabrikantcode en plak (Ctrl+V) een kolom uit Excel.' : 'Nog geen subartikelen.' }}
       </p>
       <p
         v-if="noNumbers"
