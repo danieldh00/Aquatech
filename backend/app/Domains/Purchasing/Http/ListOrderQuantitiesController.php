@@ -2,7 +2,7 @@
 
 namespace App\Domains\Purchasing\Http;
 
-use App\Domains\Articles\ArticleSupplier;
+use App\Domains\Articles\PurchasePrices;
 use App\Domains\Suppliers\Supplier;
 use Illuminate\Http\JsonResponse;
 
@@ -12,14 +12,19 @@ use Illuminate\Http\JsonResponse;
  */
 final class ListOrderQuantitiesController
 {
-    public function __invoke(ListOrderQuantitiesRequest $request, Supplier $supplier): JsonResponse
+    public function __invoke(ListOrderQuantitiesRequest $request, Supplier $supplier, PurchasePrices $prices): JsonResponse
     {
-        $links = ArticleSupplier::query()->select(['article_id', 'order_qty'])
-            ->where('supplier_id', $supplier->id)->whereIn('article_id', $request->array('article_ids'))->where('order_qty', '>', 1)->get();
+        /** @var list<string> $articleIds */
+        $articleIds = $request->validated('article_ids');
+        $quantities = [];
+        foreach ($prices->supplierLinks($articleIds) as $articleId => $links) {
+            foreach ($links as $link) {
+                if ($link['supplier_id'] === $supplier->id && $link['order_qty'] > 1) {
+                    $quantities[] = ['article_id' => $articleId, 'order_qty' => $link['order_qty']];
+                }
+            }
+        }
 
-        return new JsonResponse(['order_quantities' => $links->map(static fn (ArticleSupplier $link): array => [
-            'article_id' => $link->article_id,
-            'order_qty' => $link->order_qty,
-        ])->values()->all()], 200, ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['order_quantities' => $quantities], 200, ['Cache-Control' => 'no-store']);
     }
 }
