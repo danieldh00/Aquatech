@@ -40,7 +40,7 @@ final class BookSheetExport
                 (float) Quantity::format($line['on_hand']),
                 null,
                 self::euro($line['cost_price_cents']),
-                self::euro($line['transport_cost_cents']),
+                $line['freight_unit'] === null ? self::euro($line['transport_cost_cents']) : round($line['freight_unit'] / 10000, 4),
                 self::euro($line['landed_cents']),
                 $line['cost_price_cents'] === null ? null : round(intdiv($line['on_hand'] * $line['cost_price_cents'], Quantity::SCALE) / 100, 2),
                 $line['manufacturer_code'] === '' ? null : $line['manufacturer_code'],
