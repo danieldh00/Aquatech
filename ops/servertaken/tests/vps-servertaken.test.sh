@@ -16,7 +16,7 @@ cp "$LIST" "$FAKE_REPO/backend/resources/servertaken/"
 cp "$REPO_SRC"/ops/servertaken/{lib,back-up-lib,switch-lib}.sh "$FAKE_REPO/ops/servertaken/"
 
 # Every server task records its call; it fails when $FAKE_STATE/fail names it. 0001 makes the stack like the real one.
-for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving 0024-wordpress-shop 0009-back-ups-beheren 0025-livegang-controle 0030-productie-vullen 0031-website-overnemen; do
+for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving 0024-wordpress-shop 0009-back-ups-beheren 0025-livegang-controle 0030-productie-vullen 0031-website-overnemen 0033-artikelen-overnemen; do
   cat >"$FAKE_REPO/ops/servertaken/$script.sh" <<'SH'
 #!/usr/bin/env bash
 name="$(basename "$0" .sh)"
@@ -141,7 +141,7 @@ run --yes || fail "second run"
 [ "$(calls)" = "0001 0002 0006 0021 0021 0002 0002 0002 0024 0009 0002 0002 0002 0002 0002 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
 grep -q '^0002 hub-test --force$' "$FAKE_STATE/calls" && grep -q '^0021 hub-test --installeren$' "$FAKE_STATE/calls" || fail "arguments"
 [ "$(stat -c %a "$LEDGER")" = 644 ] || fail "ledger readable by the app"
-node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 18 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
+node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 19 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
 grep -qF -e "$(cat "$WORK/token")" -e "$(cat "$WORK/key")" "$WORK/out" "$FAKE_STATE/calls" && fail "a secret was shown"
 run || fail "third run"
 grep -q 'Niets open' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] || fail "nothing left to do"
@@ -212,6 +212,15 @@ reopen; echo 0031 >"$FAKE_STATE/fail"; if run --yes; then fail "a failed fetch m
 grep -q '"018-' "$PROD_LEDGER" && fail "a failed fetch stays open"; rm "$FAKE_STATE/fail" "$FAKE_STATE/old-website"
 run --yes || fail "018 without the old website"; grep -q '^0031' "$FAKE_STATE/calls" && fail "nothing to fetch"
 pass "the requests of the old website go to production once, never to the test stand"
+
+# The trial of moving the article data (ADR 0200): only on production, and the list never starts the move itself.
+sed -i 's/"019-[a-z-]*":"[^"]*"/"z":"z"/' "$LEDGER" "$PROD_LEDGER"; VARS=(STACK=hub-test); run --yes || fail "019 on the test stand"
+grep -q '^0033' "$FAKE_STATE/calls" && fail "the test stand receives nothing"
+VARS=(STACK=hub-prod); echo 0033 >"$FAKE_STATE/fail"; if run --yes; then fail "a failed trial must fail the run"; fi
+grep -q '"019-' "$PROD_LEDGER" && fail "a failed trial stays open"; rm "$FAKE_STATE/fail"
+run --yes || fail "019 on production"
+[ "$(grep '^0033' "$FAKE_STATE/calls")" = '0033 hub-prod --proef' ] || fail "only a trial"
+pass "the article data gets a trial on production only; the move is never in the list"
 
 VARS=(); run status || fail "status with two stacks"
 [ "$(grep -c '^Servertaken voor hub-' "$WORK/out")" = 2 ] || fail "status shows both"

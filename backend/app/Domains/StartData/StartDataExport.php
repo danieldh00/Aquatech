@@ -3,9 +3,7 @@
 namespace App\Domains\StartData;
 
 use App\Support\Tenancy\Tenancy;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 use stdClass;
 
 /**
@@ -19,9 +17,7 @@ final class StartDataExport
 {
     public const int FORMAT = 1;
 
-    private const int ROWS_PER_QUERY = 200;
-
-    public function __construct(private readonly Tenancy $tenancy) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly StartDataRows $tableRows) {}
 
     /**
      * @param  callable(string): void  $write  gets every line, without its line end
@@ -37,7 +33,7 @@ final class StartDataExport
             if (DB::transactionLevel() === 1) {
                 DB::statement('set transaction isolation level repeatable read, read only');
             }
-            $write(self::json(['format' => self::FORMAT, 'migration' => self::lastMigration()]));
+            $write(StartDataRows::json(['format' => self::FORMAT, 'migration' => self::lastMigration()]));
             $counts = [];
             foreach (StartDataTables::COPY as $table => $rules) {
                 $counts[$table] = $this->table($table, $rules, $write);
@@ -46,7 +42,7 @@ final class StartDataExport
             // Text and not the model: a value with something encrypted in it never leaves this Hub, whatever its name.
             $counts['settings'] = $this->rows('settings', DB::table('settings')->where('tenant_id', $this->tenancy->id())->whereIn('key', StartDataTables::SETTINGS)
                 ->whereRaw("value::text not like '%eyJpdiI6%'")->orderBy('key')->get(['key', 'value'])->all(), $write);
-            $write(self::json(['counts' => $counts]));
+            $write(StartDataRows::json(['counts' => $counts]));
 
             return $counts;
         });
@@ -61,48 +57,18 @@ final class StartDataExport
     }
 
     /**
-     * @param  array<string, mixed>  $value
-     */
-    private static function json(array $value): string
-    {
-        return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
-    }
-
-    /**
      * @param  StartTable  $rules
      * @param  callable(string): void  $write
      */
     private function table(string $table, array $rules, callable $write): int
     {
-        $sealed = $rules['sealed'] ?? [];
-        $ids = DB::table($table)->where('tenant_id', $this->tenancy->id())->orderByRaw($rules['order'] ?? 'id')->orderBy('id')->pluck('id');
-        // Files one by one: a page of large pictures does not fit in memory.
-        foreach ($ids->chunk($sealed === [] ? self::ROWS_PER_QUERY : 1) as $chunk) {
-            $found = [];
-            foreach (DB::table($table, 't')->where('tenant_id', $this->tenancy->id())->whereIn('id', $chunk->all())->selectRaw('t.id::text as id, to_jsonb(t.*)::text as row')->get() as $record) {
-                $found[is_string($record->id) ? $record->id : ''] = $record->row;
-            }
-            foreach ($chunk as $id) {
-                $text = is_string($id) ? $found[$id] ?? null : null;
-                $row = is_string($text) ? json_decode($text, false, 512, JSON_THROW_ON_ERROR) : null;
-                if (! $row instanceof stdClass) {
-                    throw new RuntimeException("A row of {$table} could not be read.");
-                }
-                unset($row->tenant_id);
-                foreach ($rules['clear'] ?? [] as $column) {
-                    $row->{$column} = null;
-                }
-                foreach ($rules['set'] ?? [] as $column => $value) {
-                    $row->{$column} = $value;
-                }
-                foreach ($sealed as $column) {
-                    $row->{$column} = is_string($row->{$column}) ? base64_encode(Crypt::decryptString($row->{$column})) : null;
-                }
-                $write(self::json(['table' => $table, 'row' => $row]));
-            }
+        $count = 0;
+        foreach ($this->tableRows->of($table, $rules) as $row) {
+            $write(StartDataRows::json(['table' => $table, 'row' => $row]));
+            $count++;
         }
 
-        return $ids->count();
+        return $count;
     }
 
     /**
@@ -117,7 +83,7 @@ final class StartDataExport
                     $row->{$column} = json_decode($row->{$column}, false, 512, JSON_THROW_ON_ERROR);
                 }
             }
-            $write(self::json(['table' => $table, 'row' => $row]));
+            $write(StartDataRows::json(['table' => $table, 'row' => $row]));
         }
 
         return count($rows);
