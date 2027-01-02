@@ -61,7 +61,7 @@ final class MissingRightTest extends TestCase
 
     /** @var array<string, string> kind of notification => the right without which it is not sent */
     private const array TOPICS = [
-        'werkorders' => 'mobiel.werkorders', 'aandacht' => 'mobiel.inkoop', 'meldingen' => 'werkorders.inzien', 'klantnotities' => 'mobiel.klanten', 'aanvragen' => 'klanten.inzien', 'test' => 'mobiel.app',
+        'werkorders' => 'mobiel.werkorders', 'aandacht' => 'mobiel.inkoop', 'meldingen' => 'werkorders.inzien', 'klantnotities' => 'mobiel.klanten', 'aanvragen' => 'klanten.inzien', 'aanvragen-nieuw' => 'klanten.bewerken', 'test' => 'mobiel.app',
     ];
 
     protected function setUp(): void

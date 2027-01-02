@@ -167,6 +167,7 @@ function cellText(row: Row, key: string): string {
           <td
             v-for="column in shownColumns"
             :key="column.key"
+            :data-label="column.label"
             :class="[`ui-table--${column.align ?? 'left'}`, column.width && `ui-table--w-${column.width}`]"
           >
             <slot

@@ -6,13 +6,15 @@ import { search, type SearchGroup } from '@/api/search'
 import NavIcon from '@/components/NavIcon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import { can, moduleOn } from '@/session'
+import { can, moduleOn, session } from '@/session'
 
 import { fetchAttention, type AttentionOverview, type RecentItem } from '../api/attention'
 import { fetchPushState } from '../api/push'
 import { TOPIC_LABELS } from '../conversation-text'
+import { useAppReturn } from '../in-pwa'
 import { screensFor } from '../pwa-screens'
 import { enablePush, pushCardLater, pushPermission, pushSupport, showPushCard } from '../push'
+import { updateSession } from '../session-end'
 
 /*
  * Start screen of the mobile app (Melding: TAK-0036, screen proposal 1): one search field for articles and purchase
@@ -22,7 +24,12 @@ import { enablePush, pushCardLater, pushPermission, pushSupport, showPushCard } 
 const MIN_LENGTH = 2
 const PAUSE_MS = 250
 
-const links = computed(() => screensFor(can, moduleOn).filter((screen) => screen.quick))
+const links = computed(() => screensFor(can, moduleOn).filter((screen) => screen.quick).map((screen) => (screen.to === '/aanvragen' && toAnswer.value > 0 ? { ...screen, hint: `${String(toAnswer.value)} te beantwoorden` } : screen)))
+/** Aanvragen that wait for us, on both sites (Melding: TAK-0665). */
+const toAnswer = computed(() => (session.user?.inquiries_shop ?? 0) + (session.user?.inquiries_service ?? 0))
+useAppReturn(() => {
+  if (can('mobiel.klanten')) void updateSession()
+})
 const text = ref('')
 const groups = ref<SearchGroup[]>([])
 const searched = ref(false)

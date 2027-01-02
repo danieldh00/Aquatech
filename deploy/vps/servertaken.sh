@@ -229,6 +229,10 @@ vpstask_013_updates_zonder_onderbreking() {
   vpstask_004_stack_starten
 }
 
+# Melding: TAK-0666: the push services of Apple, Google and Mozilla are new allowed hosts, with their aliases in compose.yaml.
+# Without them no push notification reaches a phone. The same step as 004.
+vpstask_017_pushmeldingen_toestaan() { vpstask_004_stack_starten; }
+
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
 mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")
@@ -273,7 +277,7 @@ show_list() {
 }
 
 # Tasks that only restart the stack with newer server files. A stack that was just started has them (Melding: TAK-0625).
-RESTART_ONLY=" 008-kaartdienst-toestaan 009-back-ups-en-bewaking-herstellen 010-updates-zonder-wachttijd 013-updates-zonder-onderbreking "
+RESTART_ONLY=" 008-kaartdienst-toestaan 009-back-ups-en-bewaking-herstellen 010-updates-zonder-wachttijd 013-updates-zonder-onderbreking 017-pushmeldingen-toestaan "
 
 case "$ACTION" in
   status) show_list ;;

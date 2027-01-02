@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { createOwner, fetchSetupOpen } from '@/api/setup'
+import SignInFrame from '@/components/SignInFrame.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -48,10 +49,10 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div class="first-start">
+  <SignInFrame>
     <form
       v-if="checked && open"
-      class="card form"
+      class="form"
       novalidate
       @submit.prevent="submit"
     >
@@ -147,20 +148,5 @@ async function submit(): Promise<void> {
         Account aanmaken
       </UiButton>
     </form>
-  </div>
+  </SignInFrame>
 </template>
-
-<style scoped>
-.first-start {
-  display: flex;
-  justify-content: center;
-  padding: 72px 0;
-}
-
-.first-start .card {
-  width: 100%;
-  max-width: 420px;
-  padding: 32px;
-  gap: 14px;
-}
-</style>

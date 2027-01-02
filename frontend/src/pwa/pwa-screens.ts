@@ -22,9 +22,12 @@ export const PWA_SCREENS: readonly PwaScreen[] = [
   { label: 'Planning', hint: 'Dag en week', to: '/planning', icon: 'calendar', group: 'Werk', right: 'mobiel.planning', modules: ['planning', 'werkorders'], quick: true },
   { label: 'Werkbon', hint: 'Afmelden', to: '/werkbonnen', icon: 'clipboard', group: 'Werk', right: 'mobiel.werkorders', modules: ['werkorders'], quick: true },
   { label: 'Klanten', hint: 'Opzoeken en bellen', to: '/klanten', icon: 'user', group: 'Verkoop', right: 'mobiel.klanten', modules: [], quick: true },
+  // The same right as Klanten: on the pc the aanvragen follow that domain too (ADR 0191).
+  { label: 'Aanvragen', hint: 'Lezen en beantwoorden', to: '/aanvragen', icon: 'mail', group: 'Verkoop', right: 'mobiel.klanten', modules: [], quick: true },
   { label: 'Voorraad', hint: 'Scan of zoek', to: '/voorraad', icon: 'tag', group: 'Magazijn', right: 'mobiel.artikelen', modules: ['voorraad'], quick: true },
   { label: 'Offerte', hint: 'Snel een concept', to: '/offerte', icon: 'quote', group: 'Verkoop', right: 'mobiel.offertes+offertes.bewerken', modules: ['offertes'], quick: true },
   { label: 'Facturen', hint: 'Openstaand', to: '/facturen', icon: 'invoice', group: 'Verkoop', right: 'mobiel.facturen', modules: ['facturen'], quick: true },
+  { label: 'Cijfers website', hint: 'Bezoek en Google', to: '/websitecijfers', icon: 'chart', group: 'Verkoop', right: 'mobiel.rapportages', modules: [], quick: true },
   { label: 'Gesprek vastleggen', hint: 'WhatsApp of plakken', to: '/gesprek', icon: 'handshake', group: 'Inkoop', right: 'mobiel.inkoop+inkoop.bewerken', modules: ['voorraad'], quick: true },
   { label: 'Inkooporders', hint: 'Status en datums', to: '/inkooporders', icon: 'truck', group: 'Inkoop', right: 'mobiel.inkoop', modules: ['voorraad'], quick: true },
   { label: 'Picken', hint: 'Orders verzamelen', to: '/picken', icon: 'box', group: 'Magazijn', right: 'mobiel.magazijn', modules: ['orderpick'], quick: true },

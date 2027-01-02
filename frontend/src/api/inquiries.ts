@@ -95,7 +95,8 @@ export type InquiryDetail = z.infer<typeof detailSchema>
 const savedSchema = z.object({ inquiry: inquirySchema })
 
 export interface InquiryQuery {
-  site: InquirySite
+  /** '' for both sites. */
+  site: InquirySite | ''
   /** `open` (not closed), `alles`, or one status. */
   status: string
   kind: string
@@ -114,7 +115,7 @@ export interface InquiryChange {
 }
 
 export function fetchInquiries(query: InquiryQuery, client: ApiClient = api): Promise<InquiryPage> {
-  const params = new URLSearchParams({ site: query.site, status: query.status, page: String(query.page), per_page: String(query.perPage) })
+  const params = new URLSearchParams({ ...(query.site === '' ? {} : { site: query.site }), status: query.status, page: String(query.page), per_page: String(query.perPage) })
   if (query.kind !== '') params.set('kind', query.kind)
   if (query.search.trim() !== '') params.set('q', query.search.trim())
   return client.request(`/api/inquiries?${params.toString()}`, { schema: listSchema })
@@ -128,9 +129,9 @@ export async function updateInquiry(id: string, change: InquiryChange, client: A
   return (await client.request(`/api/inquiries/${encodeURIComponent(id)}`, { method: 'PUT', body: change, schema: savedSchema })).inquiry
 }
 
-/** Mails a reply to the customer; afterwards the aanvraag waits for the customer or is closed. */
-export async function replyInquiry(id: string, message: string, status: 'wacht_op_klant' | 'afgehandeld', client: ApiClient = api): Promise<Inquiry> {
-  return (await client.request(`/api/inquiries/${encodeURIComponent(id)}/replies`, { method: 'POST', body: { message, status }, schema: savedSchema })).inquiry
+/** Mails a reply to the customer; afterwards the aanvraag waits for the customer or is closed. The same key never mails twice. */
+export async function replyInquiry(id: string, message: string, status: 'wacht_op_klant' | 'afgehandeld', idempotencyKey: string, client: ApiClient = api): Promise<Inquiry> {
+  return (await client.request(`/api/inquiries/${encodeURIComponent(id)}/replies`, { method: 'POST', body: { message, status }, schema: savedSchema, headers: { 'Idempotency-Key': idempotencyKey } })).inquiry
 }
 
 export async function retryReply(id: string, messageId: string, client: ApiClient = api): Promise<Inquiry> {

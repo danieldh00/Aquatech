@@ -86,11 +86,12 @@ describe('screensFor', () => {
     const only = (right: string) => screensFor((given) => given === right, () => true).map((screen) => screen.label)
     expect(only('mobiel.planning')).toEqual(['Start', 'Planning'])
     expect(only('mobiel.werkorders')).toEqual(['Start', 'Werkbon'])
-    expect(only('mobiel.klanten')).toEqual(['Start', 'Klanten'])
+    expect(only('mobiel.klanten')).toEqual(['Start', 'Klanten', 'Aanvragen'])
     expect(only('mobiel.artikelen')).toEqual(['Start', 'Voorraad'])
     expect(only('mobiel.offertes+offertes.bewerken')).toEqual(['Start', 'Offerte'])
     expect(only('mobiel.app')).toEqual(['Start', 'Notities'])
     expect(only('mobiel.facturen')).toEqual(['Start', 'Facturen'])
+    expect(only('mobiel.rapportages')).toEqual(['Start', 'Cijfers website'])
   })
 
   it('names only paths inside the app that its router knows', () => {

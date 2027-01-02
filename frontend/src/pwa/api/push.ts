@@ -18,6 +18,10 @@ const stateSchema = z.object({
 })
 export type PushState = z.infer<typeof stateSchema>
 
+/** To how many phones the test notification went, and in words why it did not reach the others. */
+const testSchema = z.object({ phones: z.int(), problems: z.array(z.string()) })
+export type TestPush = z.infer<typeof testSchema>
+
 /** What the browser's PushSubscription gives (toJSON). */
 export interface PhoneSubscription {
   endpoint: string
@@ -40,6 +44,6 @@ export function savePushChoices(changes: { topics?: Record<string, boolean>; qui
   return client.request('/api/push/preferences', { method: 'PUT', body: changes, schema: stateSchema })
 }
 
-export function sendTestPush(client: ApiClient = api): Promise<{ phones: number }> {
-  return client.request('/api/push/test', { method: 'POST', schema: z.object({ phones: z.int() }) })
+export function sendTestPush(client: ApiClient = api): Promise<TestPush> {
+  return client.request('/api/push/test', { method: 'POST', schema: testSchema })
 }

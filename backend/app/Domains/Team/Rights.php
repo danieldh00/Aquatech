@@ -99,7 +99,7 @@ final class Rights
             'crediteren' => ['Crediteren', 'Creditfacturen maken.'],
             'boekhouding' => ['Boekhouding-export', 'Facturen exporteren naar de boekhouding.'],
         ]],
-        'rapportages' => ['group' => 'financieel', 'label' => 'Rapportages', 'description' => 'KPI\'s, verkooprapport en dashboard-cijfers.', 'mobile' => false, 'actions' => []],
+        'rapportages' => ['group' => 'financieel', 'label' => 'Rapportages', 'description' => 'KPI\'s, verkooprapport, dashboard- en websitecijfers.', 'mobile' => true, 'actions' => []],
         'webshop' => ['group' => 'webshop', 'label' => 'Webshop-inhoud', 'description' => 'Pagina\'s, menu, SEO en media.', 'mobile' => false, 'actions' => [
             'publiceren' => ['Publiceren', 'Wijzigingen op de webshop live zetten.'],
         ]],
