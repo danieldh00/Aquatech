@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.152.1
+
+De omgekeerde richting van "Past bij" (TAK-0134) is vervallen: het veld `fitted_by` is uit de catalogus van de webshop en de helptekst van het blok klopt weer. Keuzes in offertes gebruikten die richting niet en blijven gelijk. Melding: TAK-0690.
+
 ## 1.152.0
 
 `PdfReader` weigert een PDF met een objectstream die niet uit te pakken is (ASCII85Decode, ASCIIHexDecode of DecodeParms) in plaats van de objecten daarin stil weg te laten. Zo'n PDF krijgt de bestaande melding dat hij niet kan worden gelezen en het origineel blijft bewaard. Melding: TAK-0692.

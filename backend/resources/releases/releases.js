@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.152.1',
+      date: '2027-01-02',
+      title: 'Past bij werkt nog één kant op',
+      items: [
+        { text: 'Een productpagina toont onder "Past bij" alleen de artikelen uit het blok "Past bij" van dat artikel zelf. Het artikel verschijnt niet meer vanzelf op de pagina\'s van de gekozen artikelen.', for: ['artikelen.volledig'] },
+      ],
+    },
+    {
       version: '1.152.0',
       date: '2027-01-02',
       title: 'PDF\'s die niet volledig te lezen zijn',
