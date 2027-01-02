@@ -11,7 +11,7 @@ Product-specific knowledge. The general working method is in `docs/WERKWIJZE.md`
 
 ## Business rules
 - Price order: price factor article > preferred supplier > deepest category > default, then rounding. Business category discount comes on top; wholesale = highest of tier, customer and category (not summed); consumers never get category discount.
-- The sales price follows the factor automatically, without approval (Daniël 2026-11-19); every change is in the audit log with old, new and source. Exception (Melding: TAK-0165): a cost price that changes through purchase plus inbound transport gives a proposal with Overnemen/Negeren.
+- A changed cost price (purchase plus inbound transport), factor setting, supplier or category never changes the sales price by itself: it gives a proposal with Overnemen/Negeren (Daniël 2026-12-17, Melding: TAK-0165). Only a direct choice on the article itself sets the price at once. Every change is in the audit log. Details: `docs/features/price-factor.md`.
 - Backups are configurable and visible in the app, with an optional copy on Google Drive.
 - Settings of an integration live in Beheer > Koppelingen, not in the module.
 
