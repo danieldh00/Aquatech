@@ -1,0 +1,38 @@
+{
+  "hub-test": {
+    "repo": "danieldh00/Aquatech",
+    "branch": "master",
+    "checks": ["Claude code review", "Claude security review"],
+    "stack": "hub-test",
+    "task_list": "backend/resources/servertaken/vps.txt",
+    "status_action": "controle",
+    "jobs": {
+      "serverbestanden-bijwerken": { "arguments": ["bijwerken"], "what": "moves the server files of the test stand to this commit and restarts it once" }
+    }
+  },
+  "hub-prod": {
+    "repo": "danieldh00/Aquatech",
+    "branch": "master",
+    "checks": ["Claude code review", "Claude security review"],
+    "stack": "hub-prod",
+    "task_list": "backend/resources/servertaken/vps.txt",
+    "status_action": "controle",
+    "jobs": {
+      "serverbestanden-bijwerken": { "arguments": ["bijwerken"], "what": "LIVE: moves the server files of the production Hub to this commit and restarts it once" },
+      "website-overnemen": { "arguments": ["taak", "0031", "--overnemen"], "what": "LIVE: copies the website aquatechservice.nl into the production Hub again; replaces what came over before, visitors stay on the old containers (server task 0031)" }
+    }
+  },
+  "wpshop": {
+    "repo": "danieldh00/Aquatech",
+    "branch": "develop",
+    "checks": ["Claude code review", "Claude security review"],
+    "stack": "hub-test",
+    "status_action": null,
+    "jobs": {
+      "shop-bijwerken": { "arguments": ["taak", "0024", "--installeren"], "what": "LIVE: applies the settings and own plugins of this commit to the WordPress shop; also moves the server files of hub-test to this commit (server task 0024)" },
+      "plugins-proef": { "arguments": ["taak", "0028", "--proef"], "what": "tries the plugin updates on a closed copy of the shop and removes the copy; the shop stays as it is (server task 0028)" },
+      "plugins-bijwerken": { "arguments": ["taak", "0028", "--groot"], "what": "LIVE: updates the free plugins of the shop after a trial that passed; 1 to 5 minutes of maintenance page (server task 0028)" },
+      "plugins-terug": { "arguments": ["taak", "0028", "--terug"], "what": "LIVE: puts back the plugins of before the last update; orders stay (server task 0028)" }
+    }
+  }
+}

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.140.2
+
+`components/SignInFrame.vue` frames the sign-in, first start, choose-a-password and Microsoft return screens; `AppHeader.vue` leaves its bar out there. The code step has a way back to the password (Melding: TAK-0667).
+
+## 1.140.1
+
+The push services of Apple, Google and Mozilla are allowed in the outgoing filter (`egress.conf`, aliases in `compose.yaml`), with server task 051 (apps01) and 017 (VPS). `POST /api/push/test` sends during the request and answers with `problems` (Melding: TAK-0666).
+
+## 1.140.0
+
+Mobile app: aanvragen of both sites with conversation, reply, status and handler, push notification for a new aanvraag, and the website figures with the new right `mobiel.rapportages`. A reply carries an idempotency key, so a retry never mails twice (Melding: TAK-0665).
+
 ## 1.139.1
 
 WordPress-shop: de database houdt vanaf 8 GB 512 MB aan tabellen in het geheugen (was 128 MB) en mag 1024 MB gebruiken. `0024 --installeren` vervangt de database nu zelf,
