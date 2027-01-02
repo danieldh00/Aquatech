@@ -13,6 +13,38 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.152.0',
+      date: '2027-01-02',
+      title: 'PDF\'s die niet volledig te lezen zijn',
+      items: [],
+    },
+    {
+      version: '1.151.9',
+      date: '2027-01-02',
+      title: 'Artikelen en voorraad overzetten voorbereid',
+      items: [],
+    },
+    {
+      version: '1.151.8',
+      date: '2027-01-02',
+      title: 'Bestanden bij een ontvangst en de kolom Leverancier',
+      items: [
+        { text: 'Boek je bij Voorraad boeken een Excel zonder aantallen, dan blijven gekozen bestanden klaarstaan voor de volgende ontvangst.', for: ['gegevens.inkoopprijzen'] },
+        { text: 'Nieuwe artikelen inlezen uit Excel werkt weer. De controle stopte met "De server gaf een onverwacht antwoord".', for: ['artikelen.importexport'] },
+        { text: 'Het importbestand voor nieuwe artikelen mag nu ook een kolom "Leverancier" met de naam hebben. In het voorbeeldbestand heet de kolom met het nummer "Nummer leverancier".', for: ['artikelen.importexport'] },
+      ],
+    },
+    {
+      version: '1.151.7',
+      date: '2027-01-02',
+      title: 'Meer PDF\'s van fabrikanten in de webshop en een rustiger menu',
+      items: [
+        { text: 'PDF\'s van fabrikanten die eerder de melding "Deze PDF gebruikt een compressie die niet wordt ondersteund" gaven, kun je nu meestal gewoon op de productpagina tonen.', for: ['artikelen.inzien'] },
+        { text: 'Een subartikel toont de PDF\'s van het hoofdproduct. Staat dezelfde PDF ook bij het subartikel zelf, dan staat hij in de webshop maar één keer.', for: ['artikelen.inzien'] },
+        { text: 'Open je Beheer in het menu, dan klapt Installatie niet meer vanzelf mee open.' },
+      ],
+    },
+    {
       version: '1.151.6',
       date: '2027-01-02',
       title: 'Aanvragen van de oude website in de Hub',
