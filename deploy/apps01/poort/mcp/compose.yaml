@@ -23,6 +23,8 @@ services:
       ACCESS_EMAILS: '${ACCESS_EMAILS:?}'
       GATE_HOST: '${GATE_HOST:?}'
       GATE_PORT: '${GATE_PORT:-22}'
+      VPS_GATE_HOST: '${VPS_GATE_HOST:-}'
+      VPS_GATE_PORT: '${VPS_GATE_PORT:-22}'
     secrets: [ssh_key, known_hosts]
     mem_limit: 128m
     pids_limit: 64

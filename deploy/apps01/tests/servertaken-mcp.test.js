@@ -28,8 +28,9 @@ test.before(async () => {
   certs = http.createServer((_request, response) => response.end(JSON.stringify({ keys: [{ ...keys.publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256' }] })));
   await new Promise((resolve) => { certs.listen(0, '127.0.0.1', resolve); });
   const echo = 'let%20s="";process.stdin.on("data",(c)=>s+=c).on("end",()=>console.log(JSON.stringify({ok:!s.includes("refuse"),request:JSON.parse(s)})))';
+  const gate = (name) => `${process.execPath} --import data:text/javascript,${echo.replace('ok:', `gate:"${name}",ok:`)} --eval 0`;
   server = spawn(process.execPath, [SERVER], {
-    env: { PATH: process.env.PATH, PORT: '0', ACCESS_TEAM: TEAM, ACCESS_AUD: AUD, ACCESS_EMAILS: 'Owner@example.test', ACCESS_CERTS_URL: `http://127.0.0.1:${certs.address().port}`, GATE_COMMAND: `${process.execPath} --import data:text/javascript,${echo} --eval 0` },
+    env: { PATH: process.env.PATH, PORT: '0', ACCESS_TEAM: TEAM, ACCESS_AUD: AUD, ACCESS_EMAILS: 'Owner@example.test', ACCESS_CERTS_URL: `http://127.0.0.1:${certs.address().port}`, GATE_COMMAND: gate('apps01'), VPS_GATE_COMMAND: gate('vps') },
   });
   address = await new Promise((resolve, reject) => {
     server.stdout.on('data', (chunk) => { const port = /listening on (\d+)/.exec(chunk)?.[1]; if (port) resolve(`http://127.0.0.1:${port}`); });
@@ -101,6 +102,13 @@ test('passes on only known arguments, with the signed-in user', async () => {
   assert.strictEqual(incomplete.isError, true, 'an approval is for one commit');
   assert.match(incomplete.content[0].text, /missing: commit/);
   assert.strictEqual((await call('open_tasks', { project: 'refuse' })).isError, true);
+});
+
+test('asks the gate of the server that was named, apps01 without a name, and no other', async () => {
+  const answer = async (args) => JSON.parse((await call('open_tasks', { project: 'x1', ...args })).content[0].text);
+  assert.strictEqual((await answer({})).gate, 'apps01');
+  assert.deepStrictEqual(await answer({ server: 'vps' }), { gate: 'vps', request: { project: 'x1', action: 'open', who: 'owner@example.test' } });
+  for (const server of ['pve', 'constructor', '', ['vps'], null]) assert.match((await answer({ server })).error, /unknown server/, JSON.stringify(server));
 });
 
 test('has a limit per minute', async () => {

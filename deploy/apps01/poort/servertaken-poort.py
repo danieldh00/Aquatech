@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Gate for server tasks on the Proxmox host (ADR 0197). Installed by installeren.sh as /usr/local/sbin/servertaken-poort.
+"""Gate for server tasks on the Proxmox host (ADR 0197) and on the VPS (ADR 0199). Installed by installeren.sh as /usr/local/sbin/servertaken-poort.
 
 The MCP server of Claude reaches this host only through an ssh key whose forced command is `sudo -n servertaken-poort verzoek`.
 That reads ONE request (JSON) on stdin and answers with JSON. Everything that matters is checked HERE, not in the MCP server:
@@ -7,8 +7,9 @@ That reads ONE request (JSON) on stdin and answers with JSON. Everything that ma
   - only a commit that is the merge commit of a pull request merged into the branch of that project, whose Claude code review
     and Claude security review passed, and never an older commit than the last one that ran;
   - a task that is not in the project's list of undoable tasks needs the owner's yes, for exactly the tasks that are open.
-Nothing of a repository runs on this host: the only thing it starts is /usr/local/sbin/aquatech-servertaken, which runs the tasks
-on apps01. Every request is logged in /var/log/servertaken-poort/log.jsonl.
+The only thing it starts is /usr/local/sbin/aquatech-servertaken. On the Proxmox host that runs the tasks on apps01, and nothing of a
+repository runs on the host itself. On the VPS it is another script with the same name, and the tasks run there. A project with a
+`stack` in projecten.json is one of the VPS. Every request is logged in /var/log/servertaken-poort/log.jsonl.
 
 By hand, as root on this host:
   servertaken-poort uit        close the gate: every request is refused
@@ -20,6 +21,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -47,12 +49,14 @@ RUN_SECONDS = 3 * 3600
 
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 TASK_ID = re.compile(r"[0-9]{3}-[a-z0-9-]{1,80}\Z")
+JOB_ID = re.compile(r"[a-z][a-z0-9-]{1,80}\Z")
 RUN_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\Z")
 PENDING_LINE = re.compile(r"^  - ([0-9]{3}-[a-z0-9-]{1,80})$", re.M)
+PENDING_TITLE = re.compile(r"^  \[ \] (.+)$", re.M)  # the list of the VPS shows titles
 # Escape sequences and control characters do not belong in a log that people open in a terminal.
 CONTROL = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
-# The read-only look at the host itself: fixed commands, no arguments from outside.
+# The read-only look at the host itself: fixed commands, no arguments from outside. What a host does not have is left out.
 HOST_COMMANDS = {
     "version": ["pveversion"],
     "uptime": ["uptime"],
@@ -61,6 +65,7 @@ HOST_COMMANDS = {
     "storage": ["pvesm", "status"],
     "disks": ["df", "-h", "-x", "tmpfs", "-x", "devtmpfs"],
     "memory": ["free", "-m"],
+    "docker": ["docker", "ps", "--all", "--format", "table {{.Names}}\t{{.Status}}"],
 }
 
 
@@ -197,19 +202,23 @@ def starter_environment(project, sha):
         "HOME": "/root",
         "LANG": "C.UTF-8",
         "TASKS_REF": sha,
+    }
+    if TEST_ROOT:
+        environment["POORT_TEST_ROOT"] = TEST_ROOT
+    if "stack" in project:
+        return {**environment, "STACK": project["stack"]}
+    environment.update({
         "SERVERTAKEN_REPO": project["repo"],
         "SERVERTAKEN_BRANCH": project["branch"],
         "SERVERTAKEN_SCRIPT": project["script"],
         "SERVERTAKEN_DIR_NAME": project["dir_name"],
         "APP_DIR": project["dir"],
-    }
+    })
     try:
         with open(f"{CONFIG_DIR}/apps01", encoding="utf-8") as file:
             environment["APPS01_SSH"] = file.read().strip()  # user@host, as given at the installation
     except FileNotFoundError:
         pass  # the default of the starter
-    if TEST_ROOT:
-        environment["POORT_TEST_ROOT"] = TEST_ROOT
     return environment
 
 
@@ -218,12 +227,36 @@ def ask_starter(project, sha, action):
         result = subprocess.run([STARTER, action], env=starter_environment(project, sha), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90, start_new_session=True, check=False)
     except subprocess.TimeoutExpired as error:
-        raise Refused("apps01 did not answer within 90 seconds") from error
+        raise Refused("the server did not answer within 90 seconds") from error
     return result.returncode, clean(result.stdout.decode("utf-8", "replace"))
+
+
+def pending_on_vps(project, sha):
+    """The open tasks of a project on the VPS. Its list shows titles; the task list at the same commit has the ids."""
+    if "task_list" not in project:
+        return []  # only jobs: its commits are not for the open tasks of the stack it borrows
+    code, output = ask_starter(project, sha, "status")
+    titles = PENDING_TITLE.findall(output)
+    if code != 0 or f"Servertaken voor {project['stack']} " not in output:
+        raise Refused(f"the list of open tasks could not be read (exit code {code}): {output[-1500:]}")
+    if not titles:
+        return []
+    try:
+        lines = fetch(f"{RAW}/{project['repo']}/{sha}/{project['task_list']}", "text/plain").splitlines()
+    except OSError as error:  # an answer with an error code too
+        raise Refused("the task list could not be read from GitHub; nothing was started") from error
+    ids = {title: task for task, _, title in (line.partition("|") for line in lines) if TASK_ID.match(task)}
+    unknown = [title for title in titles if title not in ids]
+    if unknown:
+        raise Refused(f"these open tasks are not in the task list: {'; '.join(unknown)[:1500]}")
+    return [ids[title] for title in titles]
 
 
 def pending_tasks(project, sha):
     """The open tasks and which of them need the owner's yes."""
+    if "stack" in project:
+        tasks = pending_on_vps(project, sha)
+        return tasks, tasks  # production: every task needs a yes (ADR 0199)
     code, output = ask_starter(project, sha, "lijst")
     tasks = PENDING_LINE.findall(output)
     if code == 0 and not tasks:
@@ -314,8 +347,10 @@ def carry_out(run_id):
         write_json(f"{directory}/result.json", {"state": "failed", "error": "another run was faster", "exit_code": None})
         return
     project = projects()[run["project"]]
+    job = run.get("job")
+    arguments = project["jobs"][job]["arguments"] if job else ["openstaand"]
     with open(f"{directory}/output.log", "wb") as output:
-        code = subprocess.run([STARTER, "openstaand", "--yes"], env=starter_environment(project, run["commit"]),
+        code = subprocess.run([STARTER, *arguments, "--yes"], env=starter_environment(project, run["commit"]),
                               stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, check=False).returncode
     state = "done" if code == 0 else "failed"
     write_json(f"{directory}/result.json", {"state": state, "exit_code": code, "ended": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
@@ -359,18 +394,23 @@ def do_projects(_request):
 def do_host(_request):
     answer = {}
     for title, command in HOST_COMMANDS.items():
+        if not shutil.which(command[0]):
+            continue
         try:
             result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20, check=False)
             answer[title] = clean(result.stdout.decode("utf-8", "replace"))[:6000]
-        except (FileNotFoundError, subprocess.TimeoutExpired):
+        except subprocess.TimeoutExpired:
             answer[title] = "no answer"
     return {"host": answer}
 
 
 def do_status(request):
     name, project = chosen_project(request)
+    action = project.get("status_action", "status")  # a fixed action of the starter that only looks
+    if action is None:
+        raise Refused("this project has no state of its own; host_status shows its containers")
     sha = Commits(name, project).choose(chosen_commit(request))
-    code, output = ask_starter(project, sha, "status")
+    code, output = ask_starter(project, sha, action)
     return {"commit": sha, "exit_code": code, "output": output[-MAX_OUTPUT:]}
 
 
@@ -378,17 +418,22 @@ def do_open(request):
     name, project = chosen_project(request)
     sha = Commits(name, project).choose(chosen_commit(request))
     tasks, need_yes = pending_tasks(project, sha)
-    return {"commit": sha, "open_tasks": tasks, "need_owner_approval": need_yes}
+    answer = {"commit": sha, "open_tasks": tasks, "need_owner_approval": need_yes}
+    if "jobs" in project:  # work that is not in the list; each one needs the owner's yes
+        answer["jobs"] = {job: item["what"] for job, item in project["jobs"].items()}
+    return answer
 
 
 def do_start(request):
     name, project = chosen_project(request)
     reason = text_field(request, "reason")
     approved = request.get("approved_tasks", [])
-    if not isinstance(approved, list) or len(approved) > 200 or not all(isinstance(task, str) and TASK_ID.match(task) for task in approved):
+    if not isinstance(approved, list) or len(approved) > 200 or not all(
+            isinstance(task, str) and (TASK_ID.match(task) or JOB_ID.match(task)) for task in approved):
         raise Refused("approved_tasks must be a list of task ids")
     owner_said = text_field(request, "owner_said", required=bool(approved))
     wanted = chosen_commit(request)
+    job = approved[0] if len(approved) == 1 and approved[0] in project.get("jobs", {}) else None
     still_going = "a run is still going; read it with list_runs and wait until it has ended"
     held = lock(0.5)  # somebody who reads the state holds it for a moment
     if held is None:
@@ -401,7 +446,7 @@ def do_start(request):
                 raise Refused(still_going)
         commits = Commits(name, project)  # under the lock, so no other start can change the last commit in between
         sha = commits.choose(wanted)
-        tasks, need_yes = pending_tasks(project, sha)
+        tasks, need_yes = ([job], [job]) if job else pending_tasks(project, sha)
         if not tasks:
             return {"commit": sha, "open_tasks": [], "note": "nothing is open; nothing was started"}
         if sorted(set(approved)) != sorted(need_yes):
@@ -414,7 +459,7 @@ def do_start(request):
         os.makedirs(f"{RUNS_DIR}/{run_id}", mode=0o700)
         write_json(f"{RUNS_DIR}/{run_id}/run.json", {
             "run": run_id, "project": name, "commit": sha, "tasks": tasks, "approved_tasks": need_yes, "owner_said": owner_said,
-            "reason": reason, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "epoch": int(time.time())})
+            "reason": reason, "job": job, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "epoch": int(time.time())})
         commits.started(sha)
     finally:
         held.close()

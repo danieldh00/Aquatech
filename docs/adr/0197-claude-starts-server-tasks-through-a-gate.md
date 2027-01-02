@@ -4,7 +4,7 @@
 
 ## Context
 The owner runs every server task himself, with one fixed command on the Proxmox host. Without a laptop nothing moves. He asked for a way to let
-Claude do it (2027-01-01), for all his projects on apps01 that have server tasks. The VPS is out of scope for now.
+Claude do it (2027-01-01), for all his projects on apps01 that have server tasks. The VPS followed in ADR 0199.
 
 ## Decision
 No shell for Claude, but a few fixed actions, in two parts:

@@ -49,7 +49,7 @@ Simple is not code golf: names, comments and readability follow the code style. 
 
 ## Server work
 Daniël never gets a loose server command. Server work is a script in `ops/servertaken/` (skill `/servertaak`) plus a numbered task in the fixed command `deploy/apps01/pve/servertaken.sh` (skill `/servertaak-toevoegen`, which also covers the VPS). Fetch raw GitHub files at a fixed commit SHA. In the cloud sandbox, stop a process by its PID, never with `pkill -f`.
-Once the owner has installed the gate (ADR 0197, `deploy/apps01/poort/`), Claude may start open server tasks of apps01 with the connector `servertaken`, never in another way. Tasks in `need_owner_approval` wait for Daniël's own yes in the chat.
+Once the owner has installed the gate (ADR 0197, `deploy/apps01/poort/`), Claude may start open server tasks of apps01 with the connector `servertaken`, never in another way. The VPS works the same with `server: vps` (ADR 0199); there every task and job waits for that yes. Tasks in `need_owner_approval` wait for Daniël's own yes in the chat.
 
 ## Graphify (code graph, Daniël 2026-12-11)
 The SessionStart hook builds a graph of the code in `graphify-out/` (not committed). It is the one exception to "no third-party tools" and runs only as a session aid.
