@@ -38,10 +38,10 @@ jobs:
     steps:
       # Does the PR touch the backend (.github/scripts/eigen-wijzigingen.sh)? On a push, on schedule or after a failed
       # comparison the scan always runs.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Het script komt uit de basis, niet uit de PR: een PR kan zijn eigen scope-controle niet aanpassen.
           ref: ${{ github.event.pull_request.base.sha || github.sha }}
@@ -69,7 +69,7 @@ jobs:
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
           deel backend backend/app '^backend/'
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.delen.outputs.backend == 'true'
         with:
           repository: semgrep/semgrep-rules
@@ -90,7 +90,7 @@ jobs:
           backend
       - name: Resultaat naar GitHub-beveiliging
         if: always() && hashFiles('semgrep.sarif') != '' && !github.event.repository.private
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: semgrep.sarif
           category: semgrep-php
