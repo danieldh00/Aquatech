@@ -205,6 +205,52 @@ describe('VoorraadBoekenView', () => {
     expect(calls.sent('POST /api/stock/bulk-book')).toMatchObject({ kind, rows: [{ code: '14-1', quantity: '10' }], ...extra })
   })
 
+  it('keeps chosen files for the receipt until it is booked, then uploads them to that booking (TAK-0677)', async () => {
+    const wrapper = await filled()
+    const input = wrapper.get('[data-test="files-pick-inkoop"] input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-1.4'], 'pakbon.pdf')] })
+    await input.trigger('change')
+    const answer = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
+    const booked = { updated: 0, unchanged: 0, skipped: 1, failed: [], already_booked: [] as unknown[] }
+    let batch = ''
+    const uploads: string[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/stock/files/')) {
+        if (init?.method === 'POST') uploads.push(url)
+        return answer({ data: [] })
+      }
+      if (url !== '/api/stock/bulk-book') return answer({ data: lines })
+      const body = JSON.parse(init?.body as string) as { batch?: string }
+      if (body.batch === undefined) return answer(preview)
+      batch = body.batch
+      return answer(booked)
+    }))
+    await wrapper.get('[data-test="book-apply"]').trigger('click')
+    await flushPromises()
+    // Nothing was booked: there is no receipt, and the file waits.
+    expect(uploads).toEqual([])
+    expect(wrapper.get('[data-test="book-files"]').text()).toContain('pakbon.pdf')
+
+    booked.updated = 1
+    await wrapper.get('[data-test="qty-14-1"]').setValue('10')
+    await wrapper.get('[data-test="book-check"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="book-apply"]').trigger('click')
+    await flushPromises()
+    expect(uploads).toEqual([`/api/stock/files/bookings/${batch}`])
+    expect(wrapper.find('[data-test="booked-files"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="book-files"]').text()).not.toContain('pakbon.pdf')
+  })
+
+  it('offers files only for a receipt, and only with the right for purchase prices (TAK-0677)', async () => {
+    const wrapper = await filled()
+    expect(wrapper.find('[data-test="book-files"]').exists()).toBe(true)
+    await wrapper.get('[data-test="book-kind"]').setValue('telling')
+    expect(wrapper.find('[data-test="book-files"]').exists()).toBe(false)
+    await signIn('voorraad.bewerken', 'voorraad.correctie')
+    expect((await filled()).find('[data-test="book-files"]').exists()).toBe(false)
+  })
+
   it('drops the check when the kind, a quantity or a price changes after it', async () => {
     const wrapper = await filled()
     await wrapper.get('[data-test="book-kind"]').setValue('telling')

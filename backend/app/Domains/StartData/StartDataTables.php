@@ -88,7 +88,7 @@ final class StartDataTables
         'work_orders', 'work_order_costings', 'work_order_extras', 'work_order_hours', 'work_order_materials', 'work_order_photos',
         // Purchasing and stock movements of the test stand.
         'purchase_orders', 'purchase_order_lines', 'purchase_order_documents', 'purchase_order_events', 'purchase_order_photos', 'purchase_order_parcels', 'purchase_proposal_dismissals',
-        'shipments', 'shipment_documents', 'shipment_legs', 'shipment_orders', 'shipment_transport_orders', 'freight_invoices', 'freight_invoice_layers',
+        'shipments', 'shipment_documents', 'shipment_legs', 'shipment_orders', 'shipment_transport_orders', 'freight_invoices', 'freight_invoice_layers', 'stock_files',
         'stock_cost_entries', 'stock_count_entries', 'stock_count_lines', 'stock_counts', 'stock_layers', 'stock_movements', 'stock_reservations',
         // Content and figures of the new shop: taken over at its go-live.
         'shop_content', 'shop_images', 'shop_redirects', 'shop_terms_versions', 'shop_funnel_days', 'shop_search_misses',

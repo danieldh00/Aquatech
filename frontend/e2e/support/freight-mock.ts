@@ -36,7 +36,7 @@ export async function mockFreight(page: Page): Promise<void> {
       json: {
         data: [{
           id: '0193a1c2-7d4e-7f00-8a00-000000120002', invoice_number: 'VF-2026-118', carrier: 'Transport Noord', invoice_date: '2026-12-11', amount_cents: 9000,
-          note: '', created_by: 'Eigenaar', created_at: '2026-12-11T10:00:00+01:00', layers: 2,
+          note: '', created_by: 'Eigenaar', created_at: '2026-12-11T10:00:00+01:00', layers: 2, files: 1,
         }],
       },
     }),

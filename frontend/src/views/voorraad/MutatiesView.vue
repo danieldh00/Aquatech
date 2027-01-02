@@ -5,6 +5,7 @@ import { ApiError } from '@/api/errors'
 import { downloadMovements, fetchMovements, MOVEMENT_KINDS, movementsPreload, STOCK_PER_PAGE, type Movement } from '@/api/stock'
 import ArticlePicker from '@/components/articles/ArticlePicker.vue'
 import DocumentLink from '@/components/stock/DocumentLink.vue'
+import StockFilesDialog from '@/components/stock/StockFilesDialog.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -22,7 +23,8 @@ import { choiceField, dayField, idField, rowSortField, useListAddress } from '@/
 
 /**
  * Artikelen > Mutaties: the stock log, newest first, filtered on article, kind and period and paged on the
- * server. The article card and Voorraad link here with ?artikel=<id> (Melding: TAK-0543).
+ * server. The article card and Voorraad link here with ?artikel=<id> (Melding: TAK-0543). A receipt opens its files, to see
+ * and to add (Melding: TAK-0677).
  */
 
 const movements = ref<Movement[]>([])
@@ -51,6 +53,7 @@ const columns = [
   { key: 'balance', label: 'Stand', align: 'right' as const },
   { key: 'source', label: 'Bron' },
   { key: 'user_name', label: 'Door' },
+  { key: 'files', label: 'Bestanden', right: 'gegevens.inkoopprijzen' },
 ]
 
 function errorText(error: unknown): string {
@@ -84,6 +87,18 @@ const { filtered } = useListAddress({
   tot: dayField(to),
   sorteer: rowSortField(sort, () => columns),
 }, { page, pageSize, load })
+
+/** The receipt whose files are open. */
+const filesOf = ref<Movement | null>(null)
+
+function closeFiles(changed: boolean): void {
+  filesOf.value = null
+  if (changed) void load()
+}
+
+function filesLabel(count: number): string {
+  return count === 0 ? 'Toevoegen' : `${String(count)} ${count === 1 ? 'bestand' : 'bestanden'}`
+}
 
 function choose(id: string, name = ''): void {
   article.value = id
@@ -242,6 +257,17 @@ function dateTime(value: string): string {
           <template #cell-user_name="{ row }">
             {{ row.user_name ?? '–' }}
           </template>
+          <template #cell-files="{ row }">
+            <UiButton
+              v-if="row.files !== undefined"
+              variant="ghost"
+              :aria-label="`Bestanden van ontvangst ${row.code ?? ''}: ${filesLabel(row.files)}`"
+              data-test="movement-files"
+              @click="filesOf = row"
+            >
+              {{ filesLabel(row.files) }}
+            </UiButton>
+          </template>
         </UiTable>
         <UiPager
           v-model:page="page"
@@ -252,6 +278,12 @@ function dateTime(value: string): string {
       </div>
     </UiCard>
   </div>
+  <StockFilesDialog
+    v-if="filesOf"
+    :title="`Bestanden bij ontvangst van ${dateTime(filesOf.created_at)}`"
+    :owner="{ type: 'movements', id: filesOf.id }"
+    @close="closeFiles"
+  />
 </template>
 
 <style scoped>

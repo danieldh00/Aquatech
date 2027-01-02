@@ -22,7 +22,10 @@ import {
   type WriteOffReason,
 } from '@/api/stockBooking'
 import type { CountImportPreview, CountImportStatus } from '@/api/stockCountImport'
+import type { PendingFile } from '@/api/stockFiles'
 import CategoryPick from '@/components/stock/CategoryPick.vue'
+import StockFilePick from '@/components/stock/StockFilePick.vue'
+import StockFiles from '@/components/stock/StockFiles.vue'
 import { askConfirm } from '@/components/ui/ask-confirm'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -49,7 +52,8 @@ import { saveFile } from '@/utils/save-file'
  * list is an Excel file (download, fill in, read in again) that can also update manufacturer code, minimum and
  * maximum stock and the order unit. Another choice of articles keeps what is typed for articles that stay in the list, and
  * asks before typed articles leave it (Melding: TAK-0530). The freight per unit comes from the file: with a receipt, or
- * afterwards on booked receipts with the kind "Transportkosten aanvullen" (Melding: TAK-0679).
+ * afterwards on booked receipts with the kind "Transportkosten aanvullen" (Melding: TAK-0679). Files chosen with a receipt
+ * are kept with that booking once it is booked (Melding: TAK-0677).
  */
 
 const kind = ref<BookKind>('ontvangst')
@@ -73,6 +77,9 @@ const done = ref<(BookingDone & { freight: boolean }) | null>(null)
 // Key of the booking attempt that is running or broke: sending the same input again books no article twice (TAK-0333).
 const attempt = createAttempt()
 const skipErrors = ref(false)
+/** Files for the receipt that is filled in, and the last booked receipt with the files that go to it. */
+const files = ref<PendingFile[]>([])
+const filesOf = ref<{ batch: string; start: PendingFile[] } | null>(null)
 const file = ref<File | null>(null)
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 /** Every chosen file is new input, also one with the same name. */
@@ -85,6 +92,7 @@ const filter = computed<BookFilter>(() => ({ categories: categoryIds.value, supp
 /** Whoever may not see purchase prices books at the current one, and only the extra action brings more than a receipt (TAK-0350). */
 const seesCost = can('gegevens.inkoopprijzen')
 const kinds = can('voorraad.correctie') ? BOOK_KINDS.filter((item) => seesCost || item.value !== 'transport') : BOOK_KINDS.filter((item) => item.value === 'ontvangst')
+const picksFiles = computed(() => seesCost && kind.value === 'ontvangst')
 const showsPrice = computed(() => seesCost && kind.value !== 'afboeken')
 
 /** The lines under their article group, in the order the server gave (group, then code). */
@@ -108,6 +116,7 @@ const filledTotal = computed(() => filled.value.reduce((sum, line) => sum + toNu
 // Typed quantities are not saved anywhere: leaving the screen asks first.
 const guard = provideUnsavedGuard()
 useDirtyBlock('Ingevulde aantallen', () => filled.value.map((line) => [line.article_id, quantities.value[line.article_id]])).markClean()
+useDirtyBlock('Gekozen bestanden', () => files.value.map((item) => item.key)).markClean()
 
 function toNumber(text: string): number {
   return Number(readNumber(text) ?? 0)
@@ -298,6 +307,7 @@ async function book(): Promise<void> {
   await run(async () => {
     const chosen = file.value
     const freight = kind.value === 'transport'
+    const receipt = picksFiles.value
     const input = { ...options(), batch: attempt.keyFor([checkInput.value, note.value.trim()]) }
     let result: BookingDone
     try {
@@ -310,6 +320,11 @@ async function book(): Promise<void> {
       throw caught
     }
     attempt.done()
+    // Without one booked article there is no receipt yet, so the files wait for the next try.
+    if (receipt && result.updated + result.already_booked.length > 0) {
+      filesOf.value = { batch: input.batch, start: files.value }
+      files.value = []
+    }
     clearFile()
     quantities.value = {}
     prices.value = {}
@@ -486,6 +501,38 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         <UiButton @click="showWholeCategory">
           Toon alles van de categorie
         </UiButton>
+      </p>
+    </UiCard>
+
+    <UiCard
+      v-if="picksFiles"
+      data-test="book-files"
+    >
+      <h2 class="title">
+        Bestanden (optioneel)
+      </h2>
+      <div class="files">
+        <div>
+          <h3>Inkoop</h3>
+          <StockFilePick
+            v-model="files"
+            block="inkoop"
+            label="Inkoop"
+            :disabled="busy"
+          />
+        </div>
+        <div>
+          <h3>Vracht</h3>
+          <StockFilePick
+            v-model="files"
+            block="vracht"
+            label="Vracht"
+            :disabled="busy"
+          />
+        </div>
+      </div>
+      <p class="sub">
+        Na het boeken staan ze bij de ontvangst. Later toevoegen kan bij Voorraad > Mutaties.
       </p>
     </UiCard>
 
@@ -729,6 +776,20 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
       </ul>
     </UiAlert>
 
+    <UiCard
+      v-if="filesOf"
+      data-test="booked-files"
+    >
+      <h2 class="title">
+        Bestanden bij deze ontvangst
+      </h2>
+      <StockFiles
+        :key="filesOf.batch"
+        :owner="{ type: 'bookings', id: filesOf.batch }"
+        :start="filesOf.start"
+      />
+    </UiCard>
+
     <UiCard v-if="preview">
       <h2 class="title">
         3. Controle
@@ -858,6 +919,18 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
   color: var(--color-text-muted);
   font-size: 0.875rem;
   overflow-wrap: anywhere;
+}
+
+.files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.files h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
 }
 
 .table-wrap {

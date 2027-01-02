@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 
@@ -61,6 +62,33 @@ describe('VrachtView', () => {
     await wrapper.findAll('button').find((button) => button.text() === 'Verdeling tonen')?.trigger('click')
     expect(wrapper.text()).toContain('Vul een bedrag in en kies minstens één ontvangst.')
     expect(calls).not.toContain('POST /api/stock/freight/preview')
+  })
+
+  it('keeps the chosen file with the invoice after booking, and shows what failed', async () => {
+    const restore = stubDialogMethods()
+    const path = '/api/stock/files/freight-invoices/0193a1c2-7d4e-7f00-8a00-000000120002'
+    const { wrapper, calls } = await mountWith({
+      'POST /api/stock/freight/preview': [200, plan],
+      'POST /api/stock/freight/invoices': [201, { ...plan, id: '0193a1c2-7d4e-7f00-8a00-000000120002' }],
+      [`POST ${path}`]: [422, { message: 'x', errors: { file: ['Dit bestand is geen PDF.'] } }],
+      [`GET ${path}`]: [200, { data: [] }],
+    })
+    await field(wrapper, 'Bedrag excl. btw').setValue('90,00')
+    await field(wrapper, 'Factuurnummer').setValue('VF-1')
+    await wrapper.get(`input[aria-label="Ontvangst UD.KBI.20.12 kiezen"]`).setValue(true)
+    const input = wrapper.get('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'vf.pdf')] })
+    await input.trigger('change')
+    expect(wrapper.text()).toContain('vf.pdf')
+    await wrapper.findAll('button').find((button) => button.text() === 'Verdeling tonen')?.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('form')[1]?.trigger('submit')
+    await flushPromises()
+    expect(calls.sent(`POST ${path}`)).toMatchObject({ block: 'vracht', kind: 'vrachtfactuur' })
+    expect(wrapper.text()).toContain('Vrachtfactuur VF-1 geboekt.')
+    const dialog = wrapper.get('dialog[aria-label="Bestanden bij vrachtfactuur VF-1"]')
+    expect(dialog.text()).toContain('Niet bewaard: Dit bestand is geen PDF.')
+    restore()
   })
 
   it('shows the split and books the invoice', async () => {
