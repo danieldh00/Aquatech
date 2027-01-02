@@ -4,6 +4,7 @@ namespace App\Domains\Inquiries\Http;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Inquiries\Inquiries;
+use App\Domains\Inquiries\InquiryPush;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -13,11 +14,12 @@ use Illuminate\Http\JsonResponse;
  */
 final class ReceiveInquiryController
 {
-    public function __invoke(ReceiveInquiryRequest $request, string $site, Inquiries $inquiries, AuditLog $audit): JsonResponse
+    public function __invoke(ReceiveInquiryRequest $request, string $site, Inquiries $inquiries, AuditLog $audit, InquiryPush $push): JsonResponse
     {
         $inquiry = $inquiries->receiveOnce($site, $request->key(), $request->inquiry(), $request->sentAt(), $request->photoBytes());
         if ($inquiry->wasRecentlyCreated) {
             $audit->record('aanvraag_ontvangen', null, ['inquiry_id' => $inquiry->id, 'number' => $inquiry->number()]);
+            $push->arrived($inquiry);
         }
 
         return new JsonResponse(['number' => $inquiry->number()], $inquiry->wasRecentlyCreated ? 201 : 200, ['Cache-Control' => 'no-store']);

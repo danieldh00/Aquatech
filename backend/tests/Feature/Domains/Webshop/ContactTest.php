@@ -2,12 +2,16 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Push\Jobs\SendWebPush;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Contact\ContactMail;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\WebshopOn;
+use Tests\Concerns\WithPushPhone;
 use Tests\TestCase;
 
 /**
@@ -16,7 +20,7 @@ use Tests\TestCase;
  */
 final class ContactTest extends TestCase
 {
-    use RefreshDatabase, WebshopOn, WebshopTestHelpers;
+    use RefreshDatabase, WebshopOn, WebshopTestHelpers, WithPushPhone;
 
     protected function setUp(): void
     {
@@ -59,6 +63,15 @@ final class ContactTest extends TestCase
         $this->assertIsString($context);
         $this->assertStringNotContainsString('Jan', $context);
         $this->assertStringNotContainsString('example.nl', $context);
+    }
+
+    /** Melding: TAK-0665. */
+    public function test_a_message_notifies_the_office_on_the_phone(): void
+    {
+        $this->giveAPhone(User::factory()->admin()->create());
+        Queue::fake([SendWebPush::class]);
+        $this->postJson('/api/shop/contact', $this->message(), $this->shopHeaders())->assertStatus(202);
+        $this->assertSame(['Nieuwe aanvraag SH-1001'], array_column($this->notifications(), 1));
     }
 
     public function test_the_text_of_the_visitor_is_escaped_in_the_mail(): void

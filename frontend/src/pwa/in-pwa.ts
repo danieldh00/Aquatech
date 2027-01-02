@@ -1,4 +1,4 @@
-import { onBeforeUnmount, shallowRef, watchEffect } from 'vue'
+import { onBeforeUnmount, onMounted, shallowRef, watchEffect } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
 /**
@@ -12,6 +12,15 @@ export function inPwa(): boolean {
 
 /** How often a list in the app refreshes itself while it is open. */
 export const AUTO_REFRESH_MS = 60 * 1000
+
+/** Runs `load` each time the app comes back to the foreground, so a screen that stayed open shows what came in meanwhile. */
+export function useAppReturn(load: () => unknown): void {
+  const onVisible = (): void => {
+    if (document.visibilityState === 'visible') load()
+  }
+  onMounted(() => { document.addEventListener('visibilitychange', onVisible) })
+  onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisible) })
+}
 
 /** One main action of a screen, shown in the bar above the tab bar: a link (`to`) or a button (`run`). */
 export interface PwaAction {

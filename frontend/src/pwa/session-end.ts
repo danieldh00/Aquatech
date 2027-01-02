@@ -1,7 +1,7 @@
 import type { ApiClient, AuthFailure } from '@/api/http'
-import { forgetUser, SHOP_ACCOUNT_PATH } from '@/session'
+import { forgetUser, refreshSession, session, SHOP_ACCOUNT_PATH } from '@/session'
 
-import { loginAddress } from './access'
+import { loginAddress, pwaAccess } from './access'
 
 /**
  * The mobile app stays open for days, so its session can end while it is on the screen (Melding: TAK-0393). The first
@@ -18,4 +18,20 @@ export function leaveWhenSessionEnds(client: Pick<ApiClient, 'setAuthFailureHand
     forgetUser()
     location.replace(reason === 'customer-account' ? SHOP_ACCOUNT_PATH : loginAddress(location.pathname + location.search))
   })
+}
+
+/**
+ * Reloads the user while the app is open, for the numbers on the start screen. For /api/me "not signed in" is a normal
+ * answer, so the handler above does not hear of it; without this the app would stay open without menu or sign-in
+ * (Melding: TAK-0665). Without a connection nothing changes.
+ */
+export async function updateSession(location: Pick<Location, 'pathname' | 'search' | 'replace'> = window.location): Promise<void> {
+  try {
+    await refreshSession()
+  } catch {
+    return
+  }
+  const access = pwaAccess(session.user)
+  if (access === 'login') location.replace(loginAddress(location.pathname + location.search))
+  if (access === 'two-factor') location.replace('/app/beveiliging')
 }

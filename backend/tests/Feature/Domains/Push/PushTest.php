@@ -6,6 +6,7 @@ use App\Domains\Push\Jobs\SendWebPush;
 use App\Domains\Push\Push;
 use App\Domains\Push\PushDevices;
 use App\Domains\Push\PushMessage;
+use App\Domains\Push\PushOutcome;
 use App\Domains\Push\PushSubscription;
 use App\Domains\Push\PushTopic;
 use App\Domains\Push\VapidKeys;
@@ -15,6 +16,7 @@ use App\Domains\Team\UserAccess;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
@@ -155,7 +157,7 @@ final class PushTest extends TestCase
         $topics = $this->getJson('/api/push')->assertOk()->json('topics');
         $this->assertIsArray($topics);
         $this->assertSame(
-            array_map(static fn (string $kind): bool => $kind !== $topic, ['werkorders' => 'werkorders', 'aandacht' => 'aandacht', 'meldingen' => 'meldingen', 'klantnotities' => 'klantnotities', 'aanvragen' => 'aanvragen']),
+            array_map(static fn (string $kind): bool => $kind !== $topic, ['werkorders' => 'werkorders', 'aandacht' => 'aandacht', 'meldingen' => 'meldingen', 'klantnotities' => 'klantnotities', 'aanvragen-nieuw' => 'aanvragen-nieuw', 'aanvragen' => 'aanvragen']),
             array_column($topics, 'available', 'key'),
         );
     }
@@ -218,12 +220,58 @@ final class PushTest extends TestCase
         $this->postJson('/api/push/subscriptions', self::phone())->assertCreated();
         $this->putJson('/api/push/preferences', ['quiet' => true])->assertOk();
 
-        $this->postJson('/api/push/test')->assertStatus(202)->assertJsonPath('phones', 1);
+        app(Push::class)->notify([$user->id], new PushMessage(PushTopic::Inquiries, 'Antwoord', 'Tekst', '/', 'x'));
         Queue::assertPushed(SendWebPush::class, function (SendWebPush $job): bool {
             $delay = $job->delay;
 
             return $delay instanceof \DateTimeInterface && CarbonImmutable::instance($delay)->setTimezone('Europe/Amsterdam')->format('Y-m-d H:i') === '2026-12-22 07:00';
         });
+
+        // A test is asked for now, so it does not wait.
+        Http::fake(['fcm.googleapis.com/*' => Http::response('', 201)]);
+        $this->postJson('/api/push/test')->assertOk()->assertExactJson(['phones' => 1, 'problems' => []]);
+        Http::assertSentCount(1);
+    }
+
+    /** Melding: TAK-0666: the screen said "verstuurd" while the server could not reach the push service at all. */
+    public function test_the_test_notification_says_why_it_did_not_arrive(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/push/test')->assertOk()->assertExactJson(['phones' => 0, 'problems' => []]);
+        $this->postJson('/api/push/subscriptions', self::phone('https://db5p.notify.windows.com/w/?token=x'))->assertUnprocessable()->assertJsonValidationErrors(['endpoint' => 'Edge']);
+        foreach (['een', 'twee'] as $name) {
+            $this->postJson('/api/push/subscriptions', self::phone('https://web.push.apple.com/'.$name))->assertCreated();
+        }
+        $answers = [static fn () => throw new ConnectionException('adres web.push.apple.com/een'), Http::response('', 403), Http::response('', 503), Http::response('', 201), Http::response('', 410)];
+        Http::fake(function () use (&$answers): mixed {
+            $answer = array_shift($answers);
+
+            return $answer instanceof \Closure ? $answer() : $answer;
+        });
+
+        // One that cannot be reached: the other phone of the same service is not tried.
+        $first = $this->postJson('/api/push/test')->assertOk()->assertJsonPath('phones', 0)->assertJsonPath('problems', [PushOutcome::Unreachable->problem()]);
+        $this->assertStringNotContainsString('push.apple.com', (string) $first->getContent());
+        $this->postJson('/api/push/test')->assertJsonPath('phones', 0)->assertJsonPath('problems', [PushOutcome::Refused->problem(), PushOutcome::Busy->problem()]);
+        $this->postJson('/api/push/test')->assertJsonPath('phones', 1)->assertJsonPath('problems', [PushOutcome::Gone->problem()]);
+        $this->assertDatabaseCount('push_subscriptions', 1);
+    }
+
+    public function test_one_push_service_out_of_reach_does_not_hold_up_the_phones_of_another(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        foreach (['https://web.push.apple.com/een', 'https://fcm.googleapis.com/fcm/send/twee', 'https://web.push.apple.com/drie'] as $address) {
+            $this->postJson('/api/push/subscriptions', self::phone($address))->assertCreated();
+        }
+        $tried = [];
+        Http::fake(function (ClientRequest $request) use (&$tried): mixed {
+            $tried[] = (string) parse_url($request->url(), PHP_URL_HOST);
+
+            return str_contains($request->url(), 'apple') ? throw new ConnectionException('weg') : Http::response('', 201);
+        });
+        $this->postJson('/api/push/test')->assertExactJson(['phones' => 1, 'problems' => [PushOutcome::Unreachable->problem()]]);
+        sort($tried);
+        $this->assertSame(['fcm.googleapis.com', 'web.push.apple.com'], $tried);
     }
 
     public function test_the_job_encrypts_and_signs_and_forgets_a_phone_that_is_gone(): void

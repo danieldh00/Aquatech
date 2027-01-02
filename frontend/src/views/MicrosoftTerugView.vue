@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { completeMicrosoft, startMicrosoftSignIn } from '@/api/microsoft'
+import SignInFrame from '@/components/SignInFrame.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -54,8 +55,8 @@ async function chooseAccount(): Promise<void> {
 </script>
 
 <template>
-  <div class="return">
-    <div class="card">
+  <SignInFrame>
+    <div>
       <h1>Inloggen met Microsoft</h1>
       <p
         v-if="failure === null"
@@ -90,29 +91,10 @@ async function chooseAccount(): Promise<void> {
         </template>
       </template>
     </div>
-  </div>
+  </SignInFrame>
 </template>
 
 <style scoped>
-.return {
-  display: flex;
-  justify-content: center;
-  padding: 72px 0;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  max-width: 400px;
-  padding: 32px;
-}
-
-.card > * {
-  margin: 0;
-}
-
 /* A link that looks like the button below it. */
 a.btn {
   display: inline-flex;

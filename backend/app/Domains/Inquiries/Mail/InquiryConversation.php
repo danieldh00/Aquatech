@@ -6,11 +6,9 @@ use App\Domains\Inquiries\Inquiries;
 use App\Domains\Inquiries\Inquiry;
 use App\Domains\Inquiries\InquiryFile;
 use App\Domains\Inquiries\InquiryMessage;
+use App\Domains\Inquiries\InquiryPush;
 use App\Domains\Inquiries\Mail\Jobs\SendInquiryReplyJob;
 use App\Domains\Mail\MailFrame;
-use App\Domains\Push\Push;
-use App\Domains\Push\PushMessage;
-use App\Domains\Push\PushTopic;
 use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Settings;
 use App\Models\User;
@@ -36,7 +34,7 @@ final class InquiryConversation
     /** Longer than any letter; the whole mail stays in the mailbox. */
     private const int MAX_TEXT = 50_000;
 
-    public function __construct(private readonly InquiryMailbox $mailbox, private readonly Inquiries $inquiries, private readonly Push $push, private readonly MailFrame $frame) {}
+    public function __construct(private readonly InquiryMailbox $mailbox, private readonly Inquiries $inquiries, private readonly InquiryPush $push, private readonly MailFrame $frame) {}
 
     /** Reads both mailboxes once. A mailbox or mail that fails never holds up the rest. */
     public function readAll(): void
@@ -127,9 +125,8 @@ final class InquiryConversation
 
             return $inquiry;
         });
-        if ($inquiry->assigned_to !== null && ! $mail['automatic']) {
-            // The mobile app has no screen for aanvragen, so tapping it opens the start screen. The number only: what the customer writes stays out of the push service and off a locked screen.
-            $this->push->notify([$inquiry->assigned_to], new PushMessage(PushTopic::Inquiries, 'Antwoord op '.$inquiry->number(), 'De klant heeft geantwoord op een aanvraag die jij behandelt.', '/', 'aanvraag-'.$inquiry->id));
+        if (! $mail['automatic']) {
+            $inquiry->wasRecentlyCreated ? $this->push->arrived($inquiry) : $this->push->answered($inquiry);
         }
     }
 

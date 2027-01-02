@@ -7,9 +7,8 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiStats from '@/components/ui/UiStats.vue'
-import { can } from '@/session'
 
-import { chances, compared, number, percent, position } from './figures'
+import { chances, compared, number, opensWebsite, percent, position } from './figures'
 import GevondenTabel from './GevondenTabel.vue'
 import IndexKaart from './IndexKaart.vue'
 
@@ -65,7 +64,7 @@ onMounted(load)
   <UiAlert v-else-if="data.site === ''">
     Search Console is nog niet gekoppeld.
     <RouterLink
-      v-if="can('website.inzien')"
+      v-if="opensWebsite()"
       :to="SETTINGS"
     >
       Koppelen bij Website &gt; Instellingen
@@ -89,7 +88,7 @@ onMounted(load)
         <p>
           {{ report.area ? `Werkgebied: ${report.area}. Zoekopdrachten over plaatsen daarbuiten tellen niet mee.` : 'Alle plaatsen tellen mee, ook waar je niet werkt.' }}
           <RouterLink
-            v-if="can('website.inzien')"
+            v-if="opensWebsite()"
             :to="SETTINGS"
           >
             {{ report.area ? 'Werkgebied aanpassen' : 'Werkgebied instellen' }}
@@ -127,7 +126,7 @@ onMounted(load)
       </UiCard>
       <UiCard title="Waarop ze je vinden">
         <p class="google-note">
-          Zoekopdrachten van maar een paar mensen laat Google weg. De optelsom is daarom lager dan hierboven. Verbeteren opent de pagina van die plaats, en bij een zoekopdracht zonder plaats een algemene pagina of dienst. Een streepje betekent dat er geen pagina bij past.
+          Zoekopdrachten van maar een paar mensen laat Google weg. De optelsom is daarom lager dan hierboven.<template v-if="opensWebsite()"> Verbeteren opent de pagina van die plaats, en bij een zoekopdracht zonder plaats een algemene pagina of dienst. Een streepje betekent dat er geen pagina bij past.</template>
         </p>
         <GevondenTabel
           caption="Zoekopdrachten"

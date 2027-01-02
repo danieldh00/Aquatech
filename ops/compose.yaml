@@ -241,6 +241,9 @@ services:
           - www.clarity.ms
           - www.google.com
           - challenges.cloudflare.com
+          - web.push.apple.com
+          - fcm.googleapis.com
+          - updates.push.services.mozilla.com
       egress:
     mem_limit: 64m
     healthcheck:

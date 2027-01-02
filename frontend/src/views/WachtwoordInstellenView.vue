@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { setPassword } from '@/api/team'
+import SignInFrame from '@/components/SignInFrame.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -48,9 +49,9 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div class="set-password">
+  <SignInFrame>
     <form
-      class="card form"
+      class="form"
       novalidate
       @submit.prevent="submit"
     >
@@ -109,20 +110,5 @@ async function submit(): Promise<void> {
         Deze link is onvolledig. Open de link uit de e-mail opnieuw, of vraag de beheerder om een nieuwe uitnodiging.
       </UiAlert>
     </form>
-  </div>
+  </SignInFrame>
 </template>
-
-<style scoped>
-.set-password {
-  display: flex;
-  justify-content: center;
-  padding: 72px 0;
-}
-
-.set-password .card {
-  width: 100%;
-  max-width: 420px;
-  padding: 32px;
-  gap: 14px;
-}
-</style>

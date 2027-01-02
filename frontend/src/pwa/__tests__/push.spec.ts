@@ -83,6 +83,22 @@ describe('turning notifications on', () => {
     expect(localStorage.getItem('aquatech_pwa_push_resume')).toBeNull()
   })
 
+  it('does not stay on in a browser the server refuses, but does after a lost connection', async () => {
+    const unsubscribe = vi.fn(() => Promise.resolve(true))
+    const subscription = { unsubscribe, options: { applicationServerKey: keyBytes('AQID').buffer }, toJSON: () => ({ endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } }) }
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(subscription) } }) } })
+    vi.stubGlobal('PushManager', Object)
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    document.cookie = 'XSRF-TOKEN=test'
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')))
+    await expect(enablePush('AQID')).rejects.toThrow()
+    expect(unsubscribe).not.toHaveBeenCalled()
+
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ message: 'x', errors: { endpoint: ['Niet in Edge.'] } }), { status: 422, headers: { 'Content-Type': 'application/json' } })))
+    await expect(enablePush('AQID')).rejects.toThrow()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
   it('stops them at sign-out in the menu of /app/, where the worker of /pwa/ is never "ready"', async () => {
     const unsubscribe = vi.fn(() => Promise.resolve(true))
     const getRegistration = vi.fn(() => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve({ endpoint: 'https://push.example/1', unsubscribe }) } }))

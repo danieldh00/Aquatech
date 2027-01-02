@@ -341,7 +341,9 @@ async function mockInquiries(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname.endsWith('/api/inquiries'),
     (route) => {
-      const found = items.filter((item) => item.site === new URL(route.request().url()).searchParams.get('site'))
+      // The mobile app asks for both sites at once: no `site`.
+      const site = new URL(route.request().url()).searchParams.get('site')
+      const found = items.filter((item) => site === null || item.site === site)
       return route.fulfill({ json: { items: found, total: found.length, kinds: { bestelling: 'Vraag over een bestelling', product: 'Vraag over een product' }, statuses } })
     },
   )

@@ -9,6 +9,7 @@ use App\Domains\Inquiries\InquiryMessage;
 use App\Domains\Inquiries\InquiryPersonData;
 use App\Domains\Inquiries\Mail\InquiryConversation;
 use App\Domains\Inquiries\Mail\Jobs\SendInquiryReplyJob;
+use App\Domains\Push\Jobs\SendWebPush;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\WithPushPhone;
 use Tests\TestCase;
 
 /**
@@ -26,7 +28,7 @@ use Tests\TestCase;
  */
 final class InquiryMailTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPushPhone;
 
     /** @var array<string, list<array<string, mixed>>> mailbox => the mails in its inbox */
     private array $inbox = [];
@@ -214,6 +216,36 @@ final class InquiryMailTest extends TestCase
         $this->assertSame([1, 2], [Inquiry::query()->count(), $inquiry->messages()->count()]);
     }
 
+    /** Melding: TAK-0665: a tap on the notification opens the aanvraag in the mobile app. */
+    public function test_a_new_mail_and_an_answer_notify_and_open_the_aanvraag(): void
+    {
+        $this->travelTo('2026-12-31T10:00:00Z');
+        $handler = User::factory()->admin()->create();
+        $this->giveAPhone($handler);
+        Queue::fake([SendWebPush::class]);
+        $this->mail('m1', 'Offerte tuin');
+        $this->mail('m2', 'Afwezig', 'piet@example.nl', ['internetMessageHeaders' => [['name' => 'auto-submitted', 'value' => 'auto-replied']]]);
+        $this->mail('m3', 'Oude vraag', 'kees@example.nl', ['receivedDateTime' => '2026-12-28T09:00:00Z']);
+        $this->read();
+        $inquiry = Inquiry::query()->where('email', 'jan@example.nl')->sole();
+        // An automatic mail and an old one are no news.
+        $new = [$handler->id, 'Nieuwe aanvraag '.$inquiry->number(), 'Aquatechservice · '.Inquiry::KINDS['mail'], '/aanvragen/'.$inquiry->id];
+        $this->assertSame([$new], $this->notifications());
+
+        $inquiry->forceFill(['assigned_to' => $handler->id])->save();
+        $this->mail('m4', 'RE: Offerte tuin ['.$inquiry->number().']');
+        $this->read();
+        $this->assertSame([$new, [$handler->id, 'Antwoord op '.$inquiry->number(), 'De klant heeft geantwoord op een aanvraag die jij behandelt.', '/aanvragen/'.$inquiry->id]], $this->notifications());
+
+        // Without the screen Aanvragen in the mobile app, a tap opens Start.
+        $limited = User::factory()->withRights('klanten.inzien', 'klanten.bewerken', 'mobiel.planning')->create();
+        $this->giveAPhone($limited);
+        $inquiry->forceFill(['assigned_to' => $limited->id])->save();
+        $this->mail('m5', 'RE: Offerte tuin ['.$inquiry->number().']');
+        $this->read();
+        $this->assertSame([$limited->id, '/'], [$this->notifications()[2][0], $this->notifications()[2][3]]);
+    }
+
     public function test_a_stranger_who_guesses_a_number_does_not_get_into_the_aanvraag(): void
     {
         $inquiry = $this->inquiry();
@@ -278,6 +310,23 @@ final class InquiryMailTest extends TestCase
         $this->assertStringContainsString('Acht &lt;stuks&gt;.', json_encode($sent, JSON_THROW_ON_ERROR));
         $this->assertSame('verzonden', $inquiry->messages()->where('direction', 'uit')->sole()->status);
         Http::assertSent(static fn (Request $request): bool => str_contains($request->url(), 'aanvraag%40aquatechservice.nl/messages/uit-1/send'));
+    }
+
+    /** Melding: TAK-0665: on a phone the answer can get lost, and then the same reply is sent again. */
+    public function test_the_same_reply_sent_again_mails_the_customer_once(): void
+    {
+        $inquiry = $this->inquiry();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->withHeader('Idempotency-Key', 'a1b2c3d4-e5f6');
+        $first = $this->reply($inquiry)->assertCreated();
+        $this->reply($inquiry)->assertCreated()->assertHeader('Idempotent-Replay', 'true')->assertJsonPath('inquiry.messages.0.id', $first->json('inquiry.messages.0.id'));
+        $this->assertSame([1, 1], [$inquiry->messages()->count(), count($this->outgoing)]);
+
+        // The same key for another text is a mistake, not a new mail.
+        $this->reply($inquiry, 'afgehandeld')->assertConflict();
+        $this->withHeader('Idempotency-Key', 'a1b2c3d4-e5f7');
+        $this->reply($inquiry)->assertCreated();
+        $this->assertCount(2, $this->outgoing);
     }
 
     public function test_a_customer_without_a_name_is_not_called_unknown_in_the_reply(): void

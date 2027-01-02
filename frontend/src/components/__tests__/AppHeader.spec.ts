@@ -286,6 +286,20 @@ describe('AppHeader parts of the company', () => {
     choosePart('')
   })
 
+  it('shows no bar or menu around the sign-in screens, and keeps the choice of a part', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    choosePart('aquatechshop')
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/wachtwoord-instellen', name: 'set-password', component: { template: '<div />' } }] })
+    await router.push('/wachtwoord-instellen')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.find('.topbar').exists()).toBe(false)
+    expect(wrapper.find('.at-nav').exists()).toBe(false)
+    expect(localStorage.getItem(`aquatech_part_${owner.id}`)).toBe('aquatechshop')
+    wrapper.unmount()
+    choosePart('')
+  })
+
   it('has no switch, and no choice left, for somebody who sees one part', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     choosePart('aquatechshop')

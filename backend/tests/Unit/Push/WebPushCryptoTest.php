@@ -86,7 +86,6 @@ final class WebPushCryptoTest extends TestCase
             'https://fcm.googleapis.com/fcm/send/abc',
             'https://updates.push.services.mozilla.com/wpush/v2/abc',
             'https://web.push.apple.com/QGx',
-            'https://wns2-par02p.notify.windows.com/w/?token=abc',
         ] as $allowed) {
             $this->assertTrue(PushDevices::allowedEndpoint($allowed), $allowed);
         }
@@ -97,6 +96,7 @@ final class WebPushCryptoTest extends TestCase
             'https://fcm.googleapis.com.evil.nl/x',
             'https://evilpush.apple.com.nl/x',
             'https://push.apple.com/x',
+            'https://wns2-par02p.notify.windows.com/w/?token=abc',
             'https://127.0.0.1/x',
             'https://localhost/x',
             'https://fcm.googleapis.com/'.str_repeat('a', 1000),
