@@ -13,8 +13,10 @@ use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockConsistency;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockMovement;
+use App\Domains\Stock\StockOnDate;
 use App\Domains\TestData\TestDataSet;
 use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -140,6 +142,58 @@ final class ArticleDataTakeoverTest extends TestCase
         $more = array_map(fn (string $line): string => str_contains($line, "{\"stock\":\"{$this->article}\"") ? str_replace('"on_hand":"5.0000"', '"on_hand":"6.0000"', $line) : $line, $lines);
         $this->assertSame(1, $this->takeOver($more)->forAuditLog()['stock_changed']);
         $this->assertEquals(['1.0000', '6.0000'], array_values((array) DB::table('stock_movements')->where('article_id', $this->article)->orderByDesc('id')->first(['quantity', 'balance'])));
+    }
+
+    public function test_the_stock_value_on_an_earlier_date_stays_after_the_takeover_and_the_way_back(): void
+    {
+        // The other Hub: nothing of the first article, and the same quantity of the second one at another price.
+        $theirs = $this->export();
+        $theirs = array_values(array_filter($theirs, fn (string $line): bool => ! str_contains($line, "{\"stock\":\"{$this->article}\"")));
+        array_pop($theirs);
+        $theirs[] = '{"end":'.(count(array_filter($theirs, static fn (string $line): bool => preg_match('/^{"(table|stock)":/', $line) === 1))).'}';
+        $theirs = array_map(fn (string $line): string => str_contains($line, "{\"stock\":\"{$this->second}\"") ? (string) preg_replace('/"unit_cost_cents":\d+/', '"unit_cost_cents":9999', $line) : $line, $theirs);
+        $this->travel(-1)->days();
+        $layer = DB::table('stock_layers')->where('article_id', $this->article)->where('remaining', '>', 0)->value('id');
+        app(CostLayers::class)->setFreight($this->text($layer), 333, CostLayers::MANUAL);
+        $this->travelBack();
+        $this->equalNow();
+        $mine = $this->export();
+        $value = fn (CarbonImmutable $until): array => app(StockOnDate::class)->values($until);
+        $this->travel(2)->days();
+        $yesterday = CarbonImmutable::now()->subDay();
+        $before = $value($yesterday);
+        $this->assertGreaterThan(0, $before[$this->article]['value_cents']);
+
+        $this->takeOver($theirs);
+        $this->assertEquals($before, $value($yesterday));
+        $moved = $value(CarbonImmutable::now()->addDay());
+        $this->assertArrayNotHasKey($this->article, $moved);
+        $this->assertNotEquals($before[$this->second], $moved[$this->second]);
+
+        $between = CarbonImmutable::now()->addDay();
+        $this->travel(2)->days();
+        $this->takeOver($mine, restore: true);
+        $this->assertEquals([$before, $moved, $before], [$value($yesterday), $value($between), $value(CarbonImmutable::now()->addDay())]);
+        $this->assertSame([[], []], array_values(array_slice(app(StockConsistency::class)->differences(), 0, 2)));
+    }
+
+    public function test_a_trial_that_meets_a_blocker_reads_everything_so_the_other_side_can_finish(): void
+    {
+        $lines = $this->export();
+        $this->equalNow();
+        $this->insert('stock_counts', ['number' => 'VT2027-01', 'kind' => 'tussentijds', 'status' => 'tellen', 'reference_date' => '2027-01-02', 'reference_year' => 2027, 'frozen_at' => now()]);
+        $read = 0;
+        $counted = (function () use ($lines, &$read) {
+            foreach ($lines as $line) {
+                $read++;
+                yield $line;
+            }
+        })();
+
+        $report = app()->make(ArticleDataTakeover::class)->run($counted, true, false);
+
+        $this->assertStringContainsString('er loopt een telling', implode("\n", $report->lines()));
+        $this->assertSame(count($lines), $read);
     }
 
     public function test_a_trial_changes_nothing_and_shows_what_would_happen(): void

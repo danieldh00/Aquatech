@@ -11,8 +11,8 @@ use Illuminate\Support\Str;
 
 /**
  * Takes over the stock of another Hub: what is on hand and the open purchase layers with their price and freight, not how it
- * came there. Every article gets one movement to the quantity of the other Hub, as a count does, and the layers of before are
- * closed, so the log, the value and the stock on a date keep adding up. Booked directly and not through StockLedger: that
+ * came there. Every article gets one movement to the quantity of the other Hub, as a count does, and what was left in the layers
+ * of before leaves with a cost line, so the log, the value and the stock on a date keep adding up. Booked directly and not through StockLedger: that
  * refuses an archived article, and guesses a freight.
  *
  * @phpstan-type OpenLayer array{quantity: string, unit_cost_cents: int|null, freight_cents: int|null, freight_source: string, received_at: string}
@@ -121,7 +121,7 @@ final class StockTakeover
     {
         $none = ['on_hand' => '0.0000', 'layers' => []];
         $now = CarbonImmutable::now();
-        $levels = $movements = $layers = $changed = [];
+        $levels = $movements = $layers = $changed = $closing = [];
         foreach (array_keys($wanted + $before) as $article) {
             $to = $wanted[$article] ?? $none;
             $from = $before[$article] ?? $none;
@@ -132,8 +132,9 @@ final class StockTakeover
             $changed[] = $article;
             $delta = Quantity::parse($to['on_hand']) - Quantity::parse($from['on_hand']);
             $movement = null;
-            if ($delta !== 0) {
-                $movement = Str::uuid7()->toString();
+            // Also without a change of the quantity: a cost line belongs to a movement.
+            if ($delta !== 0 || $from['layers'] !== []) {
+                $movement = $closing[$article] = Str::uuid7()->toString();
                 $movements[] = ['id' => $movement, 'article_id' => $article, 'kind' => StockMovement::COUNT, 'quantity' => Quantity::forDatabase($delta),
                     'balance' => $to['on_hand'], 'source' => self::SOURCE, 'note' => self::NOTE, 'created_at' => $now];
             }
@@ -147,16 +148,38 @@ final class StockTakeover
             DB::update('update stock_levels set on_hand = new.on_hand from jsonb_to_recordset(?::jsonb) as new (article_id uuid, on_hand numeric) where stock_levels.article_id = new.article_id and tenant_id = ?',
                 [json_encode($chunk, JSON_THROW_ON_ERROR), $this->tenancy->id()]);
         }
+        $entries = [];
         foreach (array_chunk($changed, self::ROWS_PER_INSERT) as $chunk) {
+            array_push($entries, ...$this->costLines($chunk, $closing, $now));
             DB::table('stock_layers')->where('tenant_id', $this->tenancy->id())->whereIn('article_id', $chunk)->where('remaining', '>', 0)->update(['remaining' => 0]);
         }
-        foreach (['stock_movements' => $movements, 'stock_layers' => $layers] as $table => $rows) {
+        foreach (['stock_movements' => $movements, 'stock_cost_entries' => $entries, 'stock_layers' => $layers] as $table => $rows) {
             foreach (array_chunk($rows, self::ROWS_PER_INSERT) as $chunk) {
                 DB::table($table)->insert(array_map(fn (array $row): array => [...$row, 'tenant_id' => $this->tenancy->id()], $chunk));
             }
         }
 
         return count($changed);
+    }
+
+    /**
+     * What leaves the open layers of these articles, as CostLayers writes it for a normal decrease.
+     *
+     * @param  list<string>  $articles  ids
+     * @param  array<string, string>  $movements  by article id
+     * @return list<array<string, mixed>>
+     */
+    private function costLines(array $articles, array $movements, CarbonImmutable $now): array
+    {
+        $lines = [];
+        foreach (DB::table('stock_layers')->where('tenant_id', $this->tenancy->id())->whereIn('article_id', $articles)->where('remaining', '>', 0)
+            ->selectRaw('id, article_id, -remaining as quantity, unit_cost_cents, round(freight_cents * remaining / quantity)::bigint as freight_cents')->get() as $layer) {
+            /** @var object{id: string, article_id: string, quantity: string, unit_cost_cents: int|null, freight_cents: int|null} $layer */
+            $lines[] = ['id' => Str::uuid7()->toString(), 'movement_id' => $movements[$layer->article_id], 'article_id' => $layer->article_id, 'layer_id' => $layer->id,
+                'quantity' => $layer->quantity, 'unit_cost_cents' => $layer->unit_cost_cents, 'freight_cents' => $layer->freight_cents, 'created_at' => $now];
+        }
+
+        return $lines;
     }
 
     /**
