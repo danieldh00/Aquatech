@@ -95,6 +95,7 @@ return [
     'import_manufacturer_taken' => 'De Fabrikantcode ":value" hoort al bij een ander artikel.',
     'import_order_qty' => ':column ":value" moet een heel aantal zijn van 1 tot en met :max.',
     'import_supplier_rights' => 'Het tabblad Leveranciers is alleen voor wie inkoopprijzen mag zien. Verwijder dat tabblad uit het bestand.',
+    'import_stock_rights' => 'Je hebt geen recht om de minimum en maximum voorraad te wijzigen. Maak die cellen leeg.',
     'import_supplier_columns' => 'Op het tabblad Leveranciers ontbreekt de kolom Code of Leverancier.',
     'import_supplier_article' => 'Deze artikelcode bestaat niet en staat ook niet op het tabblad Artikelen.',
     'import_supplier_group' => 'Een artikelgroep heeft geen leveranciers; vul ze in bij de subartikelen.',

@@ -339,4 +339,25 @@ final class ArticleFileTest extends TestCase
         $this->assertSame(0, $import->plan($bytes, $admin)->counts()['wijzigt']);
         $this->assertSame(3, ArticleSupplier::query()->where('preferred', true)->count());
     }
+
+    public function test_the_stock_limits_need_the_right_to_change_stock(): void
+    {
+        $article = $this->article('A.1');
+        (new StockLevel)->forceFill(['article_id' => $article->id, 'min_qty' => 2, 'reorder_qty' => 7])->save();
+        $limits = fn (): array => [StockLevel::query()->where('article_id', $article->id)->value('min_qty'), StockLevel::query()->where('article_id', $article->id)->value('reorder_qty')];
+
+        $this->actingAs(User::factory()->withRights('artikelen.bewerken', 'artikelen.importexport')->create());
+        foreach (['Minimum voorraad', 'Maximum voorraad'] as $column) {
+            $file = fn (): UploadedFile => $this->file([['Code' => 'A.1', $column => '99'], ['Code' => 'NIEUW.1', 'Naam' => 'Nieuw', 'Eenheid' => 'st', $column => '99']]);
+            $this->import($file())->assertOk()->assertJsonPath('counts.fout', 2);
+            $this->postJson('/api/articles/import', ['file' => $file(), 'apply' => true, 'skip_errors' => true])->assertOk()->assertJsonPath('updated', 0)->assertJsonPath('created', 0);
+        }
+        $this->assertSame(['2.0000', '7.0000'], $limits());
+        // What the export gave reads back.
+        $this->import($this->file([['Code' => 'A.1', 'Minimum voorraad' => '2', 'Maximum voorraad' => '7']]))->assertOk()->assertJsonPath('counts.ongewijzigd', 1);
+
+        $this->actingAs(User::factory()->withRights('artikelen.bewerken', 'artikelen.importexport', 'voorraad.bewerken')->create());
+        $this->import($this->file([['Code' => 'A.1', 'Minimum voorraad' => '3']]), true)->assertOk()->assertJsonPath('updated', 1);
+        $this->assertSame(['3.0000', '7.0000'], $limits());
+    }
 }

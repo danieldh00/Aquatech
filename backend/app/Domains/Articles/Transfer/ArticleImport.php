@@ -252,7 +252,7 @@ final class ArticleImport
             $this->extras->load($codes);
             $keywordsOf = $this->currentKeywords($existing);
             foreach ($lines as $line) {
-                $row = $this->checkRow($line['line'], $line['values'], $existing, $categories, $seen, $keywordsOf, $classIds);
+                $row = $this->checkRow($line['line'], $line['values'], $existing, $categories, $seen, $keywordsOf, $classIds, $viewer === null || $viewer->hasRight('voorraad.bewerken'));
                 if ($row['code'] !== '' && $seen[Str::lower($row['code'])] === $row['line']) {
                     $cost = $row['input']['cost_price_cents'] ?? null;
                     $costPrices[Str::lower($row['code'])] = is_int($cost) ? $cost : null;
@@ -633,9 +633,10 @@ final class ArticleImport
      * @param  array<string, int>  $seen
      * @param  array<string, string>  $keywordsOf  the Zoekwoorden of the existing articles by article id
      * @param  array<string, string>  $classIds  shipping class id by lower case name
+     * @param  bool  $maySetStock  whether the viewer may change the stock limits
      * @return ImportRow
      */
-    private function checkRow(int $line, array $values, array $existing, array $categories, array &$seen, array $keywordsOf = [], array $classIds = []): array
+    private function checkRow(int $line, array $values, array $existing, array $categories, array &$seen, array $keywordsOf = [], array $classIds = [], bool $maySetStock = true): array
     {
         $code = $values['code'] ?? '';
         $key = Str::lower($code);
@@ -682,6 +683,10 @@ final class ArticleImport
         $row['keywords'] = $keywords;
         $row['shipping_class'] = $this->parseShippingClass($values['shipping_class'] ?? '', $classIds, $problems);
         $row['extras'] = $this->extras->parse($values, $article, $line, $problems);
+        // The same right as on the stock card; an exported value that did not change is fine.
+        if (! $maySetStock && array_intersect_key($row['extras'], ['min_stock' => true, 'max_stock' => true]) !== []) {
+            $problems[] = ArticleText::get('import_stock_rights');
+        }
         $row['input'] = $input;
         $fieldChanges = $article === null ? [] : $this->fieldChanges($current, $input);
         $row['fields'] = $fieldChanges !== [];

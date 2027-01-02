@@ -5,7 +5,7 @@ ADR: 0042
 
 One file for all article fields (TAK-0674): sheets `Artikelen`, `Leveranciers` and `Keuzes`, the same in the export, the example file and the import (`Articles/Transfer`).
 - Sheets are found by name; a file with one sheet of any name still works as the article sheet, and a file with only `Leveranciers` is fine.
-- `Artikelen`: also Merk (`shop_article_terms.brand`), Fabrikantcode (`articles.manufacturer_code`), "Bestellen per webshop" (`pack_size`), Minimum and Maximum voorraad (`stock_levels.min_qty`, `reorder_qty`), all through `ArticleExtras`. Soort, Artikelgroep and Status are only for reading.
+- `Artikelen`: also Merk (`shop_article_terms.brand`), Fabrikantcode (`articles.manufacturer_code`), "Bestellen per webshop" (`pack_size`), Minimum and Maximum voorraad (`stock_levels.min_qty`, `reorder_qty`), all through `ArticleExtras`. Changing the two stock limits needs the right `voorraad.bewerken`, as on the stock card. Soort, Artikelgroep and Status are only for reading.
 - `Leveranciers` (`SupplierSheet`): one row per article and supplier. A new pair adds, an existing one updates, an empty cell changes nothing and a missing row removes nothing. Two times "ja" for one article is an error; the first supplier of an article becomes the preferred one; a new row without a price takes the Inkoopprijs of the article. Only for who sees purchase prices: others do not get the sheet, and a file with rows on it is refused.
 - An unknown brand or supplier is an error in the check; nothing is created. `Keuzes` holds the allowed values for the dropdowns in the cells.
 - Export by search term, brand and category (`ArticleSelection`); an article group and its sub-articles stay together.
