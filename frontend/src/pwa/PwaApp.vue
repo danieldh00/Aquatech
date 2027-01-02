@@ -24,8 +24,6 @@ import { updateSession } from './session-end'
  * the account popup with the name and Uitloggen), the action bar with the back arrow above the bottom tab bar on every
  * screen but Start (thumb reach), the tab bar and the screen. Checks the session first: without one the sign-in of the app opens and brings the user back here.
  */
-/** Fixed address in public/ (not bundled), the same logo as the app's top bar. */
-const LOGO = '/app/logo-white.png'
 const route = useRoute()
 const router = useRouter()
 /** Leaving a screen with typed input asks first (Melding: TAK-0534); the screens name their parts with `useDirtyBlock`. */
@@ -149,11 +147,7 @@ onBeforeUnmount(() => {
       to="/"
       title="Start"
     >
-      <img
-        class="brand-logo"
-        :src="LOGO"
-        alt="AquaTech Service"
-      >
+      <span class="hub-logo brand-logo">AquaTech Hub</span>
     </RouterLink>
     <div class="topbar-right">
       <button

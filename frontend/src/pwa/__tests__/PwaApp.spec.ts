@@ -128,6 +128,7 @@ describe('PwaApp', () => {
     expect(menu.findAll('a').every((link) => !(link.attributes('href') ?? '').startsWith('/app'))).toBe(true)
     expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Gesprek vastleggen', 'Ontvangen', 'Tellen', 'Notities'])
     expect(wrapper.get('a.brand').attributes('href')).toBe('/')
+    expect(wrapper.get('a.brand').text()).toBe('AquaTech Hub')
 
     await wrapper.get('.pwa-search-input').setValue('dru')
     vi.advanceTimersByTime(300)

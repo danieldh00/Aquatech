@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import logo from '/logo-white.png'
-
 /**
  * Full-screen frame of the screens around signing in, without the bar of the app (Melding: TAK-0667): the photo with the
  * logo is a band above the form, and half of a wide screen. The slot holds the form (or the message).
@@ -10,12 +8,7 @@ import logo from '/logo-white.png'
 <template>
   <div class="sign-in">
     <div class="photo">
-      <img
-        :src="logo"
-        alt="AquaTech Service"
-        width="321"
-        height="66"
-      >
+      <span class="hub-logo">AquaTech Hub</span>
     </div>
     <div class="panel">
       <slot />
@@ -57,10 +50,9 @@ import logo from '/logo-white.png'
   content: '';
 }
 
-.photo img {
+.photo .hub-logo {
   position: relative;
-  width: min(250px, 80%);
-  height: auto;
+  font-size: 28px;
 }
 
 .panel {
@@ -105,8 +97,8 @@ import logo from '/logo-white.png'
     inset: 0;
   }
 
-  .photo img {
-    width: min(320px, 80%);
+  .photo .hub-logo {
+    font-size: 36px;
   }
 
   .panel {
