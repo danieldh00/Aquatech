@@ -14,7 +14,8 @@ use App\Support\Spreadsheet\XlsxWriter;
  * The sheet to count with (TAK-0029): the stock-kept articles, optionally of one category and the categories below it, of one supplier or brand, or only with stock on hand,
  * with the columns that `CountSheet` reads back in (Geteld aantal, Inkoopprijs, Inkoopdatum, Opmerking telling). Geteld
  * aantal starts empty, so an article that is not counted is skipped on import. Inkoopprijs starts empty too: a price
- * filled in here would put back an old price on import (Melding: TAK-0522).
+ * filled in here would put back an old price on import (Melding: TAK-0522). A sub-article without a category or brand of its
+ * own follows its article group (Melding: TAK-0675).
  */
 final class CountSheetExport
 {
@@ -45,17 +46,20 @@ final class CountSheetExport
             $locations[(string) $level->article_id] = (string) $level->location;
         }
 
-        $query = Article::query()->select(['id', 'code', 'name', 'unit', 'category_id'])
+        $query = Article::query()->select(['id', 'code', 'name', 'unit', 'group_id', 'category_id'])
             ->where('is_group', false)->where('stock_managed', true)->whereNull('archived_at');
         if ($wanted !== null) {
-            $query->whereIn('category_id', $wanted);
+            $query->ownOrOfGroup('category_id', $wanted);
         }
         if ($supplierId !== null) {
             $query->whereIn('id', ArticleSupplier::query()->where('supplier_id', $supplierId)->select('article_id'));
         }
         if ($brandId !== null) {
-            $query->where('main_group_id', $brandId);
+            $query->ownOrOfGroup('main_group_id', [$brandId]);
         }
+
+        /** @var array<string, string> $groupCategories */
+        $groupCategories = Article::query()->where('is_group', true)->whereNotNull('category_id')->pluck('category_id', 'id')->all();
 
         /** @var list<list<float|string|null>> $rows */
         $rows = [];
@@ -64,7 +68,7 @@ final class CountSheetExport
                 continue;
             }
             $rows[] = [
-                (string) $article->code, (string) $article->name, $this->pathOf($article->category_id, $paths), (string) $article->unit, $locations[$article->id] ?? '',
+                (string) $article->code, (string) $article->name, $this->pathOf($article->category_id ?? $groupCategories[$article->group_id ?? ''] ?? null, $paths), (string) $article->unit, $locations[$article->id] ?? '',
                 $levels[$article->id] ?? 0.0, null, null, null, null,
             ];
         }

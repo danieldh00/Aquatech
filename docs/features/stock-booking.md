@@ -1,4 +1,5 @@
 # Voorraad boeken (meerdere artikelen)
+A sub-article without a category of its own counts in that of its article group, everywhere stock work picks a category: this page and its Excel file, "Nieuwe telling" and the Tellijst (query scope `Article::ownOrOfGroup`; Melding: TAK-0675).
 Staff book a receipt, write-off or count for many articles at once, of one or more categories, a supplier or the articles ticked in the article list, and fill the same list in Excel.
 Where: frontend/src/views/voorraad/VoorraadBoekenView.vue (Artikelen > Voorraad > Voorraad boeken, `/app/artikelen/voorraad-boeken`), frontend/src/components/stock/CategoryPick.vue, backend/app/Domains/Stock/Booking/, backend/app/Domains/Stock/Http/BulkBookController.php
 Melding: TAK-0322

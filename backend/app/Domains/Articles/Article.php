@@ -165,6 +165,21 @@ final class Article extends Model
     }
 
     /**
+     * Articles with one of these values in the column, also a sub-article that has none of its own and takes it from its
+     * article group: most sub-articles carry no category themselves (Melding: TAK-0675).
+     *
+     * @param  Builder<Article>  $query
+     * @param  'category_id'|'main_group_id'  $column
+     * @param  list<string>  $values
+     */
+    #[Scope]
+    protected function ownOrOfGroup(Builder $query, string $column, array $values): void
+    {
+        $query->where(static fn (Builder $scope): Builder => $scope->whereIn($column, $values)
+            ->orWhere(static fn (Builder $sub): Builder => $sub->whereNull($column)->whereIn('group_id', self::query()->whereIn($column, $values)->select('id'))));
+    }
+
+    /**
      * @return HasMany<Article, $this>
      */
     public function subItems(): HasMany

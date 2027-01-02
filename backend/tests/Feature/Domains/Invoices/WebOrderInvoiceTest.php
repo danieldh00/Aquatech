@@ -89,7 +89,7 @@ final class WebOrderInvoiceTest extends TestCase
         $first = $this->shipment($order, 1, [[$lines[0]->id, 1]]);
         ShipmentCreated::dispatch($order->id);
         ShipmentCreated::dispatch($order->id);
-        $invoices = Invoice::query()->with('lines')->where('web_order_id', $order->id)->orderBy('created_at')->get();
+        $invoices = Invoice::query()->with('lines')->where('web_order_id', $order->id)->orderBy('created_at')->orderBy('id')->get();
         $this->assertCount(1, $invoices);
         $this->assertSame($first->id, $invoices[0]->web_order_shipment_id);
         $this->assertSame(Invoice::FINAL, $invoices[0]->status);
@@ -101,7 +101,7 @@ final class WebOrderInvoiceTest extends TestCase
         $order->forceFill(['status' => WebOrder::SHIPPED])->save();
         ShipmentCreated::dispatch($order->id);
         OrderShipped::dispatch($order->id);
-        $invoices = Invoice::query()->with('lines')->where('web_order_id', $order->id)->orderBy('created_at')->get();
+        $invoices = Invoice::query()->with('lines')->where('web_order_id', $order->id)->orderBy('created_at')->orderBy('id')->get();
         $this->assertCount(2, $invoices);
         $this->assertSame($second->id, $invoices[1]->web_order_shipment_id);
         $this->assertSame(['Sproeier', 'Druppelslang'], $invoices[1]->lines->pluck('description')->all());
