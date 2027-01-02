@@ -191,5 +191,40 @@ esac`;
   const both = remove('1', '1');
   assert.deepStrictEqual([both.status, both.kept], [1, true]);
   assert.match(both.stdout, /LET OP: de MCP-server op apps01/);
-  assert.match(both.stderr, /staat nog op de VPS/);
+  assert.match(both.stderr, /niet helemaal weg van de VPS/);
+});
+
+test('the VPS is recognised by its Hub, and apps01 by its database, not by a directory that both can have', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'poort-welke-server-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const inside = (name) => path.join(directory, name);
+  let script = fs.readFileSync(path.join(ROOT, 'deploy/apps01/poort/neerzetten.sh'), 'utf8');
+  for (const place of ['/opt/aquatech-hub', '/opt/apps/aquatech', '/usr/local/sbin/aquatech-servertaken']) script = script.replaceAll(place, inside(place));
+  fs.writeFileSync(inside('neerzetten.sh'), script);
+  for (const name of ['bin', 'opt/aquatech-hub', 'usr/local/sbin']) fs.mkdirSync(inside(name), { recursive: true });
+  for (const name of ['bin/id', 'usr/local/sbin/aquatech-servertaken']) fs.writeFileSync(inside(name), '#!/bin/sh\necho 0\n', { mode: 0o755 });
+  // The address is wrong on purpose: the next check after "is this the VPS" stops there, so nothing is installed.
+  const answer = () => spawnSync('bash', [inside('neerzetten.sh'), '--vps', 'x'], { encoding: 'utf8', env: { ...process.env, PATH: `${inside('bin')}:${process.env.PATH}` } }).stderr;
+  const accepted = /geen geldig adres/;
+
+  assert.match(answer(), accepted);
+  fs.mkdirSync(inside('opt/apps/aquatech/secrets'), { recursive: true }); // what an early server task 0021 left on the real VPS
+  assert.match(answer(), accepted);
+  fs.mkdirSync(inside('opt/apps/aquatech/pgdata'));
+  assert.match(answer(), /dit is apps01/);
+  fs.rmdirSync(inside('opt/apps/aquatech/pgdata'));
+  fs.writeFileSync(inside('opt/apps/aquatech/compose.yml'), '');
+  assert.match(answer(), /dit is apps01/);
+  fs.rmSync(inside('opt/apps'), { recursive: true });
+  fs.writeFileSync(inside('bin/pveversion'), '#!/bin/sh\n', { mode: 0o755 });
+  assert.match(answer(), /Proxmox-host/);
+  fs.rmSync(inside('bin/pveversion'));
+  fs.rmdirSync(inside('opt/aquatech-hub'));
+  assert.match(answer(), /geen AquaTech Hub/);
+});
+
+test('the sudo rule only uses settings that sudo-rs knows', () => {
+  // sudo-rs is the sudo of the VPS (Ubuntu 26.04). It refuses a whole file over one setting it does not know, such as requiretty.
+  const settings = /"Defaults:\$GATE_USER ([^"]*)"/.exec(fs.readFileSync(path.join(ROOT, 'deploy/apps01/poort/neerzetten.sh'), 'utf8'))[1];
+  assert.strictEqual(settings, 'env_reset');
 });

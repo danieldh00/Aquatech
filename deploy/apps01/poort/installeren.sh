@@ -107,9 +107,9 @@ cd "$1"
 sed -i '/^VPS_GATE_/d' .env
 docker compose up -d --wait --wait-timeout 120 </dev/null
 REMOTE
-  [[ -z "$apps01_failed" ]] || log "LET OP: de MCP-server op apps01 is niet goed bijgewerkt; draai dit straks opnieuw. Eerst gaat de poort op de VPS weg."
+  [[ -z "$apps01_failed" ]] || log "LET OP: de MCP-server op apps01 is niet goed bijgewerkt; draai dit straks opnieuw. Eerst gaat de poort op de VPS weg; lukt dat ook niet, sluit hem dan daar met: sudo servertaken-poort uit"
   vps_connect
-  vps_root --weg || die "de poort staat nog op de VPS. Sluit hem daar met: sudo servertaken-poort uit"
+  vps_root --weg || die "de poort is niet of niet helemaal weg van de VPS; draai dit opnieuw. Tot dan sluit je hem daar met: sudo servertaken-poort uit"
   [[ -z "$apps01_failed" ]] || die "de poort op de VPS is weg, maar de MCP-server op apps01 is niet goed bijgewerkt; draai dit opnieuw."
   rm -f "$CONFIG_DIR/vps"
   log "klaar: Claude kan niets meer op de VPS. De poort voor apps01 is gebleven."
