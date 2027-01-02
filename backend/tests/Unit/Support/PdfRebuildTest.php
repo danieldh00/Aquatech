@@ -142,6 +142,18 @@ final class PdfRebuildTest extends TestCase
         $this->assertSame(['error' => PdfRebuild::UNSUPPORTED], self::check(self::withContents(self::ascii85('x'), '/Filter [/ASCII85Decode /LZWDecode]')));
     }
 
+    public function test_an_object_stream_that_cannot_be_read_is_refused_instead_of_losing_its_content(): void
+    {
+        // The font of the page sits in an object stream; without that object the page would silently lose its text.
+        $packed = (string) gzcompress('8 0 << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>');
+        $file = static fn (string $data, string $filter): string => str_replace('trailer', '9 0 obj << /Type /ObjStm /N 1 /First 4 /Length '.strlen($data)." {$filter} >>\nstream\n{$data}\nendstream\nendobj\ntrailer", self::pdf(extra: '/Resources 8 0 R'));
+
+        $this->assertStringContainsString('/Helvetica', self::check($file($packed, '/Filter /FlateDecode'))['bytes'] ?? '');
+        $this->assertSame(['error' => PdfRebuild::UNREADABLE], self::check($file(self::ascii85($packed), '/Filter [/ASCII85Decode /FlateDecode]')));
+        $this->assertSame(['error' => PdfRebuild::UNREADABLE], self::check($file(bin2hex($packed).'>', '/Filter [/ASCIIHexDecode /FlateDecode]')));
+        $this->assertSame(['error' => PdfRebuild::UNREADABLE], self::check($file($packed, '/Filter /FlateDecode /DecodeParms << /Predictor 12 >>')));
+    }
+
     public function test_damaged_text_encodings_are_refused(): void
     {
         foreach (['9jqo^~', '9jqo^a~>', 'uuuuu~>', '9jz~>', '9jqo{~>'] as $damaged) {
