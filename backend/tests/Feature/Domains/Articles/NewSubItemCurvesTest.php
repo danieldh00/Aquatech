@@ -175,6 +175,15 @@ final class NewSubItemCurvesTest extends TestCase
         $this->assertCount(3, $this->shopPoints($doubtful));
     }
 
+    public function test_a_pdf_without_any_curve_gives_no_note(): void
+    {
+        $this->addPdf();
+        $this->tables = [];
+        $sub = $this->newSub('S4-9', '4/9');
+        $this->getJson("/api/articles/{$sub->id}/pump-curves")->assertOk()->assertJsonPath('rows.0.pending', false)->assertJsonPath('rows.0.note', '');
+        $this->assertSame([1, 0], [$this->readings, PumpCurve::query()->count()]);
+    }
+
     public function test_a_failed_reading_never_stops_the_new_sub_article(): void
     {
         $this->addPdf();
@@ -208,7 +217,7 @@ final class NewSubItemCurvesTest extends TestCase
         /**
          * @param  list<array<string, mixed>>  $tables
          */
-        $of = static fn (array $tables, string $text, string ...$names): ?array => SeriesCurves::of($tables, ['b1' => 'serie.pdf'], array_values($names), $text, 'Bronpomp S4');
+        $of = static fn (array $tables, string $text, string ...$names): ?array => SeriesCurves::of($tables, ['b1' => 'serie.pdf'], array_values($names), [$text], 'Bronpomp S4');
         $table = self::table([['S4 4/9', '62;56;49;39'], ['S4 4/9 T', '64;58;51;41'], ['S4 14/9', '30;29;28;27']]);
         // Both 4/9 rows can be it, with other points.
         $this->assertNull($of([$table], 'Bronpomp 4/9 T 400V'));
@@ -218,6 +227,20 @@ final class NewSubItemCurvesTest extends TestCase
         $this->assertNull($of([self::table([['2', '62;56;49;39'], ['3', '40;38;36;34']])], 'Bronpomp 2 kW'));
         // The same points for 230V and 400V are one answer.
         $this->assertNotNull($of([self::table([['4/9 M', '62;56;49;39'], ['4/9 T', '62;56;49;39']])], 'Pomp 4/9 M T'));
+        // The numbers of a type stay together and in order: another pump of the series is not its own.
+        $series = self::table([['CR 3-2', '20;18;14;9'], ['CR 3-5', '50;46;38;24'], ['CR 3-7', '70;64;52;33']]);
+        $cr = static fn (string $text, string ...$names): ?array => SeriesCurves::of([$series], ['b1' => 'serie.pdf'], array_values($names), [$text], 'Pomp CR');
+        foreach (['Pomp CR 5-3', 'Pomp CR 3-4 2 polig', 'Pomp CR 1-7 3 fase', 'Pomp CR 13-5', 'Pomp CR 1-3-5', 'Pomp CR 35'] as $other) {
+            $this->assertNull($cr($other), $other);
+        }
+        $this->assertNull($cr('Pomp', 'CR 35'));
+        foreach (['Pomp CR 3-5', 'CR3 - 3-5 230V', 'Pomp CR 3/5 2 polig'] as $same) {
+            $this->assertSame(50.0, $cr($same)['points'][0]['head'] ?? null, $same);
+        }
+        $this->assertNotNull($of([self::table([['S4 - 8 / 9', '54;53;52;50'], ['S4 - 8 / 15', '90;88;86;84']])], 'Bronpomp S4 - 8/9 - 230V'));
+        $spaced = [self::table([['CR 3 5', '50;46;38;24'], ['CR 3 7', '70;64;52;33']])];
+        $this->assertNull($of($spaced, 'Pomp CR 1 3 5'));
+        $this->assertNotNull($of($spaced, 'Pomp CR 3 5 230V'));
         // Not as many heads as flows, or an unknown file: the columns or the source are not sure.
         $this->assertNull($of([self::table([['S4 4/9', '62;56;49'], ['S4 4/14', '96;87;76;61']])], 'Bronpomp 4/9'));
         $this->assertNull($of([self::table([['S4 4/9', '62;56;49;39'], ['S4 4/14', '96;87;76;61']], ['source' => 'b9'])], 'Bronpomp 4/9'));

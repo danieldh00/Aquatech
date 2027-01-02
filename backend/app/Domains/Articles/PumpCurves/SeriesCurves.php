@@ -2,37 +2,38 @@
 
 namespace App\Domains\Articles\PumpCurves;
 
-use App\Domains\Articles\SeriesVariants\MissingVariants;
-
 /**
  * Finds the curve of one sub-article in the tables that the reading of a whole series gave (Melding: TAK-0668). Only a row that
- * is surely its own counts: by the name it has in the PDF, and otherwise when every part of the row name stands at the
- * sub-article. The points go through the same checks as those of "Uit PDF lezen".
+ * is surely its own counts: by the name it has in the PDF, and otherwise when the row name stands at the sub-article as one
+ * piece, in the same order. The points go through the same checks as those of "Uit PDF lezen".
  *
  * @phpstan-import-type CurveProposal from PumpCurveProposals
  */
 final class SeriesCurves
 {
+    /** A voltage, a power or a size: no name of a series. */
+    private const string MEASURE = '/^[\d.\/]+(v|w|kw|pk|hp|a|bar|mm|cm|m|hz|l)$/';
+
     /**
      * @param  array<mixed>  $tables  `tables` of the answer, as in AnthropicArticleSpecReader::tableSchema()
      * @param  array<string, string>  $files  name of each PDF by its key
      * @param  list<string>  $names  how the PDF calls the sub-article, as far as known
-     * @param  string  $text  everything that names the sub-article
+     * @param  list<string>  $texts  the name and the option values of the sub-article
      * @param  string  $series  name of the main product and its brand
      * @return CurveProposal|null null when no row, or more than one, can be its own
      */
-    public static function of(array $tables, array $files, array $names, string $text, string $series): ?array
+    public static function of(array $tables, array $files, array $names, array $texts, string $series): ?array
     {
         $rows = self::rows($tables);
-        $known = array_filter(array_map(self::plain(...), $names));
-        $own = array_filter($rows, static fn (array $row): bool => in_array(self::plain($row['row']), $known, true));
+        $known = array_map(self::parts(...), $names);
+        $own = array_filter($rows, static fn (array $row): bool => in_array(self::parts($row['row']), $known, true));
         if ($own === []) {
-            $standing = MissingVariants::standingAt(array_column($rows, 'row'), $text, $series);
+            $standing = self::standingAt(array_column($rows, 'row'), [...$texts, ...$names], $series);
             $own = array_filter($rows, static fn (array $row): bool => in_array($row['row'], $standing, true));
         }
         $byName = [];
         foreach ($own as $row) {
-            $byName[self::plain($row['row'])][] = $row;
+            $byName[implode(' ', self::parts($row['row']))][] = $row;
         }
         $pdfs = array_map(static fn (string $key, string $name): array => ['key' => $key, 'name' => $name, 'article' => ''], array_keys($files), $files);
         $found = null;
@@ -46,6 +47,91 @@ final class SeriesCurves
         }
 
         return $found;
+    }
+
+    /**
+     * Whether the PDFs have a pump curve of any pump.
+     *
+     * @param  array<mixed>  $tables
+     */
+    public static function any(array $tables): bool
+    {
+        return self::rows($tables) !== [];
+    }
+
+    /**
+     * The row names that stand as one piece in one of the texts ("S4 4/9" in "Bronpomp 4/9 M KIT"), without the words that
+     * tell no pumps apart. "3-5" is not "5-3", and not the end of "1-3 5" either.
+     *
+     * @param  list<string>  $names
+     * @param  list<string>  $texts
+     * @return list<string>
+     */
+    private static function standingAt(array $names, array $texts, string $series): array
+    {
+        $words = array_values(array_filter(self::parts($series), self::isWord(...)));
+        $left = array_map(static fn (string $name): array => self::without(self::parts($name), $words), $names);
+        $shared = count($left) > 1 ? array_filter(array_intersect(...$left), self::isWord(...)) : [];
+        $common = [...$words, ...$shared];
+        $own = array_map(static fn (string $text): array => self::without(self::parts($text), $common), $texts);
+
+        return array_values(array_filter($names, static function (string $name) use ($common, $own): bool {
+            $parts = self::without(self::parts($name), $common);
+            // One short number alone ("2") also stands in a power or a voltage, so that proves nothing.
+            $telling = count($parts) > 1 || preg_match('/^\d{1,2}$/', $parts[0] ?? '2') !== 1;
+
+            return $telling && array_any($own, static fn (array $text): bool => self::isPieceOf($parts, $text));
+        }));
+    }
+
+    /**
+     * @param  list<string>  $piece
+     * @param  list<string>  $text
+     */
+    private static function isPieceOf(array $piece, array $text): bool
+    {
+        $length = count($piece);
+        for ($start = 0; $start + $length <= count($text); $start++) {
+            // A loose number right next to it may belong to the type: "3 5" in "1 3 5" is another pump.
+            $cut = (ctype_digit($piece[0]) && ctype_digit($text[$start - 1] ?? '')) || (ctype_digit($piece[$length - 1]) && ctype_digit($text[$start + $length] ?? ''));
+            if (! $cut && array_slice($text, $start, $length) === $piece) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<string>  $parts
+     * @param  list<string>  $words
+     * @return list<string>
+     */
+    private static function without(array $parts, array $words): array
+    {
+        return array_values(array_diff($parts, $words));
+    }
+
+    /** A word or a series code ("KIT", "S4"); a type number ("4/9", "3-5") or a measure ("230V") always tells something. */
+    private static function isWord(string $part): bool
+    {
+        return preg_match('/\pL/u', $part) === 1 && ! str_contains($part, '/') && preg_match(self::MEASURE, $part) !== 1;
+    }
+
+    /**
+     * The parts of a name in small letters, in their order: "S4 - 8 / 9 KIT" is s4, 8/9 and kit. Loose numbers with a
+     * dash or a slash between them are one type number, so "3-5" and "3/5" are the same and "3-4 2" does not have a "4-2".
+     *
+     * @return list<string>
+     */
+    private static function parts(string $text): array
+    {
+        $text = str_replace(',', '.', mb_strtolower($text));
+        $text = preg_replace('/\s*\/\s*/', '/', preg_replace('/[\x{2010}-\x{2013}]/u', '-', $text) ?? '') ?? '';
+        $text = preg_replace_callback('/(?<![\pL\d.\/-])\d+(?:[\/-]\d+)+(?![\pL\d])/u', static fn (array $type): string => str_replace('-', '/', $type[0]), $text) ?? '';
+        $parts = preg_split('/[^\pL\d\/.]+/u', $text) ?: [];
+
+        return array_values(array_filter(array_map(static fn (string $part): string => trim($part, './'), $parts), static fn (string $part): bool => $part !== ''));
     }
 
     /**
@@ -81,10 +167,5 @@ final class SeriesCurves
         }
 
         return $rows;
-    }
-
-    private static function plain(string $name): string
-    {
-        return (string) preg_replace('/[^a-z0-9\/]+/', '', mb_strtolower($name));
     }
 }

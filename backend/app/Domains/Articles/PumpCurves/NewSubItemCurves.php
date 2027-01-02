@@ -71,6 +71,12 @@ final readonly class NewSubItemCurves
             if ($found === null) {
                 return false;
             }
+            // A PDF without any curve, such as a manual: nobody has to look at that.
+            if (! $found['any']) {
+                PumpCurve::query()->where('article_id', $sub->id)->where('pending', true)->delete();
+
+                continue;
+            }
             // Only while it waits: points that somebody typed meanwhile stay.
             PumpCurve::query()->where('article_id', $sub->id)->where('pending', true)->update([
                 'points' => json_encode($found['curve']['points'] ?? [], JSON_THROW_ON_ERROR),

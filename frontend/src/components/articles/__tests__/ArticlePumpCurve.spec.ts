@@ -93,6 +93,14 @@ describe('ArticlePumpCurve', () => {
     expect(values(wrapper, 2)).toEqual(['5', ''])
   })
 
+  it('takes the remark away at a pump that may stay empty (TAK-0668)', async () => {
+    const { wrapper, sent } = await open({ [SHOW]: [200, block([], { note: 'Niet duidelijk welke rij.' })], [SAVE]: [200, block()] })
+    await press(wrapper, 'Leeg laten')
+    expect(sent).toEqual([{ url: `/api/articles/${groupId}/pump-curves`, body: { curves: { [small]: [] } } }])
+    expect(wrapper.text()).toContain('4/9 blijft leeg.')
+    expect(wrapper.text()).not.toContain('Controleer')
+  })
+
   it('shows nothing when the category does not have the switch on', async () => {
     const { wrapper } = await open({ [SHOW]: [200, { on: false, rows: [] }] })
     expect(wrapper.text()).toBe('')

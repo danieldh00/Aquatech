@@ -192,7 +192,7 @@ final class ArticleSpecReading
      * The pump curve of a new sub-article in the last reading of the PDFs of its main product, without a request (Melding: TAK-0668).
      *
      * @param  bool  $mustBeComplete  false right after a reading: a PDF that was added during it does not count
-     * @return array{curve: CurveProposal|null}|null null when the PDFs have not been read with their curves, or not all of them; without `curve` the right row is not sure
+     * @return array{any: bool, curve: CurveProposal|null}|null null when the PDFs have not been read with their curves, or not all of them; `any` tells whether the PDFs have curves, and without `curve` the right row is not sure
      */
     public function curveOf(Article $group, Article $sub, bool $mustBeComplete = true): ?array
     {
@@ -211,9 +211,9 @@ final class ArticleSpecReading
             }
         }
         $brand = $group->main_group_id === null ? null : Brand::query()->whereKey($group->main_group_id)->value('name');
-        $text = implode(' ', [$sub->name, ...array_map('strval', array_values($sub->sub_values)), ...$names]);
+        $texts = [$sub->name, ...array_map('strval', array_values($sub->sub_values))];
 
-        return ['curve' => SeriesCurves::of($tables, $files, $names, $text, $group->name.' '.(is_string($brand) ? $brand : ''))];
+        return ['any' => SeriesCurves::any($tables), 'curve' => SeriesCurves::of($tables, $files, $names, $texts, $group->name.' '.(is_string($brand) ? $brand : ''))];
     }
 
     /**

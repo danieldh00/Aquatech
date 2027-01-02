@@ -177,13 +177,13 @@ async function readPdf(): Promise<void> {
   notFound.value = asked.filter(({ id }) => proposals.value[id] === undefined && filled(id).length === 0).map(pumpName)
 }
 
-/** The points that were filled in by themselves are right: only that pump is saved, the rest of the block stays as it is. */
+/** The points that were filled in by themselves are right, or the pump may stay empty: only that pump is saved, the rest of the block stays as it is. */
 async function confirm(row: PumpCurves['rows'][number]): Promise<void> {
   notice.value = null
   const ok = await saving.run(async () => {
     merge(await savePumpCurves(props.articleId, { [row.id]: row.points.map(({ flow, head }) => ({ flow: String(flow), head: String(head) })) }))
   })
-  if (ok) notice.value = `De pompcurve van ${pumpName(row)} is opgeslagen.`
+  if (ok) notice.value = row.points.length > 0 ? `De pompcurve van ${pumpName(row)} is opgeslagen.` : `${pumpName(row)} blijft leeg.`
 }
 
 async function save(): Promise<void> {
@@ -304,16 +304,14 @@ async function save(): Promise<void> {
           >
             <UiPill tone="warning">Controleer</UiPill>
             <span>{{ row.note }}</span>
-            <template v-if="row.points.length > 0">
-              <span>Nog niet in de webshop.</span>
-              <UiButton
-                :aria-label="`De punten van ${pumpName(row)} kloppen`"
-                :disabled="saving.busy.value || reading.busy.value"
-                @click="confirm(row)"
-              >
-                Klopt
-              </UiButton>
-            </template>
+            <span v-if="row.points.length > 0">Nog niet in de webshop.</span>
+            <UiButton
+              :aria-label="row.points.length > 0 ? `Klopt: de punten van ${pumpName(row)}` : `Leeg laten: ${pumpName(row)}`"
+              :disabled="saving.busy.value || reading.busy.value"
+              @click="confirm(row)"
+            >
+              {{ row.points.length > 0 ? 'Klopt' : 'Leeg laten' }}
+            </UiButton>
           </small>
           <div
             v-if="(texts[row.id] ?? []).length > 0"

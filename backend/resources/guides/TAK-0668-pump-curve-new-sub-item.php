@@ -12,7 +12,7 @@ return new Guide(
         'Voeg bij "Subartikelen" een nieuw subartikel toe en sla het op.',
         'Klap het blok "Pompcurve" open. De punten staan er meteen, of na ongeveer een minuut als de PDF nog gelezen moet worden.',
         'Staat er "Controleer", lees dan de reden. Kloppen de punten, klik dan op "Klopt". Pas daarna staat de grafiek in de webshop.',
-        'Blijft een pomp leeg omdat de rij niet duidelijk is, vul de punten dan zelf in en klik op "Opslaan".',
+        'Blijft een pomp leeg omdat de rij niet duidelijk is, vul de punten dan zelf in en klik op "Opslaan". Of klik op "Leeg laten".',
     ],
     modules: ['webshop', 'voorraad'],
     rights: ['artikelen.volledig'],
