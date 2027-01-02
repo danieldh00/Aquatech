@@ -96,7 +96,7 @@ final class ArticleDataTakeover
     private function take(iterable $lines, ArticleDataReport $report, bool $trial, bool $replaceOwn, bool $restore): ?string
     {
         $head = null;
-        $prepared = $ended = false;
+        $prepared = $ended = $blocked = false;
         $received = 0;
         $table = '';
         /** @var list<stdClass> $waiting */
@@ -106,7 +106,8 @@ final class ArticleDataTakeover
         /** @var list<array{table: string, id: string, column: string, value: string}> $late */
         $late = [];
         foreach ($lines as $line) {
-            if (trim($line) === '') {
+            // Something stands in the way of a trial: the report is complete. Read on, so the other side of the pipe can finish too.
+            if ($blocked || trim($line) === '') {
                 continue;
             }
             // A row as an object, so an empty {} in a column stays one; the other lines as arrays.
@@ -124,9 +125,9 @@ final class ArticleDataTakeover
             } else {
                 if (! $prepared) {
                     $prepared = true;
-                    if (! $this->prepare($report, $trial, $replaceOwn, $restore)) {
-                        // A trial that met something that stands in the way: the report is complete, the rest cannot be tried.
-                        return null;
+                    $blocked = ! $this->prepare($report, $trial, $replaceOwn, $restore);
+                    if ($blocked) {
+                        continue;
                     }
                 }
                 if (isset($entry['end'])) {
@@ -165,6 +166,9 @@ final class ArticleDataTakeover
                 }
                 $waiting[] = $row;
             }
+        }
+        if ($blocked) {
+            return null;
         }
         // The end is missing when the other side stopped halfway.
         if (! $ended) {
