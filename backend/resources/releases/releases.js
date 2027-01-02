@@ -13,6 +13,316 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.151.2',
+      date: '2027-01-02',
+      title: 'Codes van nieuwe subartikelen bovenaan plakken',
+      items: [
+        { text: 'Het vak "Codes van nieuwe subartikelen" staat nu bovenaan het blok Subartikelen, boven de lijst. Plak daar je codes: elke code wordt een nieuwe rij onderaan de lijst.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.151.1',
+      date: '2027-01-02',
+      title: 'Vracht in het Excel-bestand van Voorraad boeken tot op de cent',
+      items: [],
+    },
+    {
+      version: '1.151.0',
+      date: '2027-01-02',
+      title: 'Eén Excel-bestand voor artikelen, met leveranciers',
+      items: [
+        { text: 'In het Excel-bestand van de artikelen vul je nu ook merk, fabrikantcode, "Bestellen per webshop" en de minimum en maximum voorraad in.', for: ['artikelen.importexport'] },
+        { text: 'Je kunt ook alleen de artikelen van een merk, categorie of zoekterm exporteren. Een bestand mag 5000 artikelen hebben.', for: ['artikelen.importexport'] },
+        { text: 'Op het nieuwe tabblad Leveranciers vul je per artikel meer leveranciers in, met leverancierscode, inkoopprijs, bestelaantal, levertijd en voorkeur.', for: ['gegevens.inkoopprijzen'] },
+        { text: 'De controle van "Bulk bewerken" noemt een nieuwe verkoopprijs alleen nog als die echt bij Prijzen na te kijken komt.', for: ['gegevens.inkoopprijzen'] },
+      ],
+    },
+    {
+      version: '1.150.7',
+      date: '2027-01-02',
+      title: 'Transportkosten invullen in het Excel-bestand van Voorraad boeken',
+      items: [
+        { text: 'Vul je bij een ontvangst in het Excel-bestand van Voorraad boeken "Transportkosten per eenheid" in, dan tellen die nu mee in de kostprijs en de voorraadwaarde.', for: ['gegevens.inkoopprijzen'] },
+        { text: 'Staat de voorraad er al in? Kies bij Soort "Transportkosten aanvullen" en lees hetzelfde bestand nog een keer in. De aantallen blijven gelijk en er wordt niets dubbel geboekt.', for: ['gegevens.inkoopprijzen'] },
+      ],
+    },
+    {
+      version: '1.150.6',
+      date: '2027-01-02',
+      title: 'Voorraad en voorraadwaarde per categorie',
+      items: [
+        { text: 'Op Voorraad kies je nu een categorie. Onderliggende categorieën en subartikelen tellen mee.' },
+        { text: 'De tegel "Waarde inkoop" telt precies de artikelen die je hebt gekozen of gezocht, en noemt welke dat zijn. Het Excel-bestand heeft een totaalregel.', for: ['gegevens.inkoopprijzen'] },
+      ],
+    },
+    {
+      version: '1.150.5',
+      date: '2027-01-02',
+      title: 'Een categorie kiezen neemt alle subartikelen mee',
+      items: [
+        { text: 'Kies je een categorie bij de tellijst, Voorraad boeken of een nieuwe telling, dan staan nu ook alle subartikelen van de hoofdproducten in die categorie erin. In de tellijst is de kolom Categorie bij die artikelen gevuld.', for: ['voorraad.inzien'] },
+      ],
+    },
+    {
+      version: '1.150.4',
+      date: '2027-01-02',
+      title: 'Waarschuwing bij een aantal dat geen volle doos is',
+      items: [
+        { text: 'Typ je op een inkooporder een aantal dat niet past bij "Bestellen per" van de leverancier, dan zie je bijvoorbeeld "Gaat per 20." met de knop "Maak er 40 van". Bestellen met je eigen aantal kan nog steeds.', for: ['inkoop.bewerken'] },
+      ],
+    },
+    {
+      version: '1.150.3',
+      date: '2027-01-02',
+      title: 'Leverancier instellen bij veel artikelen tegelijk',
+      items: [
+        { text: 'In "Bulk bewerken" kun je nu ook een leverancier kiezen. Dat geldt ook voor de subartikelen van een gekozen hoofdartikel. Je kiest zelf of hij erbij komt of de huidige voorkeursleverancier vervangt, en je ziet eerst een controle.', for: ['gegevens.inkoopprijzen'] },
+      ],
+    },
+    {
+      version: '1.150.2',
+      date: '2027-01-02',
+      title: 'Pompcurve vanzelf bij een nieuw subartikel',
+      items: [
+        { text: 'Een nieuw subartikel van een pomp krijgt de pompcurve vanzelf uit de PDF van het hoofdproduct. Bij twijfel staat er "Controleer" met de reden, en komt de grafiek pas in de webshop na "Klopt". Bij het subartikel zie je nu ook de PDF\'s van het hoofdproduct.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.150.1',
+      date: '2027-01-02',
+      title: 'Codes van nieuwe subartikelen plakken',
+      items: [
+        { text: 'Onder de laatste rij van Subartikelen staat nu altijd een leeg vak "Hier plakken". Elke code die je daar plakt, wordt een nieuwe rij. De bestaande rijen veranderen niet, en een code die al in de lijst staat wordt niet nog een keer toegevoegd.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.150.0',
+      date: '2027-01-02',
+      title: 'Pakketten volgen bij DHL, op elke inkooporder',
+      items: [
+        { text: 'Track & trace en de link voor de leverancier staan nu op elke bestelde inkooporder, ook voor de eigen voorraad. In de lijst met inkooporders zie je de status en de verwachte dag.', for: ['inkoop.inzien'] },
+        { text: 'De status van pakketten van DHL komt nu rechtstreeks van DHL. 17TRACK is niet meer nodig. Voor andere vervoerders open je de link en zet je de status met de hand.', for: ['inkoop.inzien'] },
+        { text: 'Staat in een link geen volgnummer, dan vraagt de pagina van de leverancier er meteen om.', for: ['inkoop.inzien'] },
+        { text: 'Kies je op een inkooporder "Adres van de klant", dan staat het adres van de klantorder er meteen. Verandert het adres op de klantorder, dan gaat een concept mee. Een order met een onvolledig adres kun je niet meer versturen.', for: ['inkoop.inzien'] },
+        { text: 'Bij Beheer > Koppelingen > Track & trace staat welke vervoerders vanzelf worden gevolgd. Voor DHL Express en DHL buiten Nederland zet je daar een gratis sleutel van DHL.', for: ['instellingen.inzien'] },
+      ],
+    },
+    {
+      version: '1.149.0',
+      date: '2027-01-02',
+      title: 'Vooraf betalen per bank in de webshop',
+      items: [
+        { text: 'Klanten kunnen in de webshop kiezen voor "Vooraf overmaken per bank", ook zonder account en ook als online betalen uit staat. Het bedrag, de IBAN, de naam en het bestelnummer staan op de bestelpagina en in de mail. Op de pagina staat ook een QR-code voor de bank-app.' },
+        { text: 'Zo\'n bestelling wacht op "Betaling ontvangen". Daarna komt de factuur en kan de bestelling gepickt worden.', for: ['verkooporders.bewerken'] },
+        { text: 'Staat er nog geen IBAN of naam bij de bankgegevens, dan zie je dat bij Webshop > Betalen. De keuze is dan niet zichtbaar in de webshop.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.148.3',
+      date: '2027-01-02',
+      title: 'Hoofdsleutel en servercontrole op de VPS',
+      items: [],
+    },
+    {
+      version: '1.148.2',
+      date: '2027-01-02',
+      title: 'Een verkeerd tunneltoken wordt meteen herkend',
+      items: [
+        { text: 'Het vaste commando op de VPS herkent een verkeerd token van de Cloudflare-tunnel en vraagt het opnieuw.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.148.1',
+      date: '2027-01-02',
+      title: 'Webshop past op elke telefoon',
+      items: [
+        { text: 'De webshop schuift op een telefoon niet meer opzij. Lange bestandsnamen, titels en codes lopen door op de volgende regel, ook bij Downloads op de productpagina.' },
+        { text: 'In de winkelwagen staat de knop "Wijzig" er niet meer. Een ander aantal wordt al vanzelf opgeslagen.' },
+      ],
+    },
+    {
+      version: '1.148.0',
+      date: '2027-01-02',
+      title: 'Veiliger inloggen',
+      items: [
+        { text: 'Werk je met klanten, offertes, verkooporders of facturen? Dan stel je eenmalig tweestapsverificatie in. De app brengt je er vanzelf heen: scan de code met een app zoals Microsoft Authenticator en vul de code in. Daarna log je in met je wachtwoord en een code.', for: ['klanten.inzien', 'offertes.inzien', 'verkooporders.inzien', 'facturen.inzien', 'beheer'] },
+        { text: 'Monteurs en magazijnmedewerkers loggen in met alleen hun wachtwoord.' },
+        { text: 'Een nieuw wachtwoord dat bekend is uit een datalek, wordt geweigerd.' },
+      ],
+    },
+    {
+      version: '1.147.6',
+      date: '2027-01-02',
+      title: 'Pompcurve alleen met pompen van hetzelfde debiet',
+      items: [
+        { text: 'De grafiek "Pompcurve" in de webshop toont alleen nog de gekozen pomp en de pompen met hetzelfde debiet. Zo blijft hij leesbaar als een serie veel varianten heeft.' },
+      ],
+    },
+    {
+      version: '1.147.5',
+      date: '2027-01-02',
+      title: 'Fabrikantcodes uit de PDF',
+      items: [
+        { text: 'Staan er in een PDF codes per uitvoering, dan komen die na het lezen als voorstel in de lege vakken "Fabrikantcode" bij Subartikelen. Je controleert ze en klikt op Opslaan. Staan er geen codes in, dan zie je dat ook.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.147.4',
+      date: '2027-01-02',
+      title: 'Variant toevoegen met een klik',
+      items: [
+        { text: 'Is alles over een ontbrekende variant duidelijk in de PDF, dan voegt "Toevoegen" hem meteen toe met de juiste naam en optiewaarde. Alleen als iets niet duidelijk is, vraagt het systeem dat eerst.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.147.3',
+      date: '2027-01-02',
+      title: 'Fabrikantnummer heet nu Fabrikantcode',
+      items: [
+        { text: 'De kolom "Fabrikantnummer" bij "Subartikelen" heet voortaan "Fabrikantcode". Er verandert verder niets.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.147.2',
+      date: '2027-01-02',
+      title: 'Naam van een toegevoegde variant',
+      items: [
+        { text: 'Voeg je een ontbrekende variant uit de PDF toe, dan volgen de naam en de optiewaarde de andere subartikelen. Je controleert ze eerst. Wat niet duidelijk in de PDF staat, staat tussen [ ] en vul je zelf in.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.147.1',
+      date: '2027-01-02',
+      title: 'Pompcurve: geen tekst onder de grafiek',
+      items: [],
+    },
+    {
+      version: '1.147.0',
+      date: '2027-01-02',
+      title: 'Track & trace en bezorglocaties bij inkooporders',
+      items: [
+        { text: 'Plak bij een inkooporder voor een klant de link van track & trace. De klant ziet bij zijn bestelling de verwachte dag en hoe ver de levering is, zonder vervoerder, nummer of link. Er gaat geen mail met een code meer naar de klant.', for: ['inkoop.inzien'] },
+        { text: 'In de mail met een inkooporder voor een klant staat een eigen link waarmee de leverancier zelf track & trace invult. Je krijgt daar een mail van.', for: ['inkoop.inzien'] },
+        { text: 'Kies op elke inkooporder het afleveradres. Je locaties zet je bij Beheer > Inkoop: bezorglocaties, en per leverancier kies je een vaste locatie.', for: ['inkoop.inzien'] },
+        { text: 'Bij Beheer > Koppelingen > Track & trace zet je een gratis sleutel van 17TRACK, zodat de status elk uur vanzelf wordt bijgewerkt.', for: ['instellingen.inzien'] },
+      ],
+    },
+    {
+      version: '1.146.4',
+      date: '2027-01-02',
+      title: 'Ontbrekende varianten blijven bewaard',
+      items: [
+        { text: 'De varianten die in de PDF staan maar nog niet in het systeem, blijven bij "Subartikelen" staan als je het artikel later weer opent. Ze verdwijnen pas als je ze toevoegt of op "Niet voeren" zet. De PDF hoeft daarvoor niet opnieuw gelezen te worden.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.146.3',
+      date: '2027-01-02',
+      title: 'Pompcurve: kortere teksten',
+      items: [],
+    },
+    {
+      version: '1.146.2',
+      date: '2027-01-02',
+      title: 'Specificaties: ook bestaande teksten in het Nederlands',
+      items: [
+        { text: '"Informatie ophalen uit PDF of foto" en "Kenmerken opzoeken" zetten nu ook teksten die al ingevuld waren in het Nederlands, bijvoorbeeld "STAINLESS STEEL AISI 304" wordt "RVS 304". Onder het veld staat wat er stond; pas na "Opslaan" wordt het bewaard.', for: ['artikelen.volledig'] },
+        { text: 'De tabel met specificaties blijft klein na het ophalen: onder elk veld staat één korte regel, en de uitleg zie je na een klik.', for: ['artikelen.volledig'] },
+      ],
+    },
+    {
+      version: '1.146.1',
+      date: '2027-01-02',
+      title: 'Auditlog van zichtbaar gemaakte PDF\'s klopt ook bij een keuze met de hand',
+      items: [],
+    },
+    {
+      version: '1.146.0',
+      date: '2027-01-02',
+      title: 'Meerdere subartikelen tegelijk verplaatsen',
+      items: [
+        { text: 'Vink in de lijst Subartikelen meerdere rijen aan en klik op "Verplaatsen". Ze gaan in één keer naar een bestaand of een nieuw hoofdartikel. Code, voorraad en prijzen blijven gelijk.', for: ['artikelen.bewerken'] },
+        { text: 'Zoek je losse artikelen bij "Onder hoofdproduct zetten", dan vink je er meerdere aan en voeg je ze samen toe. De zoekopdracht blijft staan.', for: ['artikelen.bewerken'] },
+        { text: 'Ook vanuit de artikellijst kun je nu subartikelen onder een ander hoofdproduct zetten. Je ziet vooraf dat ze hun huidige hoofdproduct verlaten.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.145.0',
+      date: '2027-01-02',
+      title: 'Subartikelen vergelijken met de PDF',
+      items: [
+        { text: 'Plak je fabrikantnummers bij Subartikelen en heeft het hoofdproduct een PDF, dan zie je per rij als een nummer volgens de PDF bij een andere variant hoort. Na "Opslaan" krijgt het blok "Specificaties" een voorstel uit de PDF.', for: ['artikelen.bewerken'] },
+        { text: 'Varianten die wel in de PDF staan maar nog niet in het systeem, staan nu onderaan dezelfde lijst Subartikelen, met "Toevoegen" en "Niet voeren".', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.144.1',
+      date: '2027-01-02',
+      title: 'PDF\'s van artikelen staan standaard in de webshop',
+      items: [
+        { text: 'Een PDF die je bij een artikel toevoegt, staat nu meteen op de productpagina. Je kunt er meer tegelijk kiezen. Bij elke PDF zie je of klanten hem zien, en met een klik zet je hem uit. De PDF\'s die er al stonden, worden na deze update een keer vanzelf zichtbaar gemaakt. Zet wat niet voor klanten is daarna zelf uit.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.144.0',
+      date: '2027-01-02',
+      title: 'Fabrikantnummers plakken bij Subartikelen',
+      items: [
+        { text: 'In de lijst Subartikelen staat een eigen kolom "Fabrikantnummer". Klik in het eerste vak en plak een kolom uit Excel: de lijst vult zich van boven naar beneden en extra nummers worden nieuwe rijen. Er wordt pas iets bewaard als je op "Opslaan" klikt.', for: ['artikelen.bewerken'] },
+        { text: 'Een nummer dat al bestaat, wordt nooit een tweede artikel. Een los artikel wordt gekoppeld; staat het nummer ergens anders, dan zie je waar.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.143.2',
+      date: '2027-01-02',
+      title: 'Zoektermen en aanwijzingen per kenmerk',
+      items: [
+        { text: 'Bij Beheer > Specificaties kun je per kenmerk opschrijven hoe leveranciers het noemen en wat juist niet bedoeld is. "Informatie ophalen uit PDF of foto" en "Kenmerken opzoeken" gebruiken dat bij elk artikel. Klanten zien het niet.', for: ['artikelen.volledig'] },
+      ],
+    },
+    {
+      version: '1.143.1',
+      date: '2027-01-02',
+      title: 'Specificaties uit een PDF met meer rijen per variant',
+      items: [
+        { text: 'Staat een variant met twee motoren in de PDF, dan kiest het uitlezen de juiste rij op basis van wat je al invulde, bijvoorbeeld de koeling van de motor. Lukt dat niet, dan kies je zelf, met één klik voor alle varianten.', for: ['artikelen.bewerken'] },
+        { text: 'Ampère en afmetingen worden beter herkend, maten van de verpakking tellen niet mee, en een veld dat leeg blijft zegt waarom.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.143.0',
+      date: '2027-01-02',
+      title: 'Ontbrekende varianten uit een PDF',
+      items: [
+        { text: 'Lees je de PDF van een hoofdproduct uit, dan zie je bij Subartikelen welke varianten van de serie nog niet in het systeem staan. Met "Toevoegen" maak je de variant met de kenmerken uit de PDF als voorstel, met "Niet voeren" wordt hij niet meer gemeld.', for: ['artikelen.bewerken'] },
+        { text: 'Zo\'n nieuwe variant heeft een voorlopige artikelcode en komt pas in de webshop als je een eigen code en een prijs invult en hem aanzet.', for: ['artikelen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.142.9',
+      date: '2027-01-02',
+      title: 'Specificaties uit een PDF in het Nederlands',
+      items: [
+        { text: '"Informatie ophalen uit PDF of foto" en "Kenmerken opzoeken" geven teksten nu in het Nederlands, ook bij een Engelse PDF. Hetzelfde gegeven staat bij elke variant gelijk geschreven, zoals "RVS 304", en wat voor de hele serie geldt komt bij alle varianten. Lange waarden passen nu in hun veld.', for: ['artikelen.volledig'] },
+      ],
+    },
+    {
+      version: '1.142.8',
+      date: '2027-01-02',
+      title: 'Pompcurve bij pompen',
+      items: [
+        { text: 'Bij Beheer > Artikelen: specificaties zet je per categorie "Pompcurve" aan. Het artikelscherm krijgt dan een blok "Pompcurve", waar je de punten per variant invult of met "Uit PDF lezen" laat voorstellen. De webshop tekent er een grafiek van, met de gekozen pomp in blauw en de rest van de serie in grijs.', for: ['artikelen.volledig'] },
+      ],
+    },
+    {
+      version: '1.142.7',
+      date: '2027-01-02',
+      title: 'Kortere lijst met specificaties in de webshop',
+      items: [
+        { text: 'Op een productpagina staan eerst de bovenste 8 specificaties, met daaronder de knop "Toon alle specificaties". Welke bovenaan staan, bepaal je door de kenmerken te slepen bij Beheer > Artikelen: specificaties.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.142.6',
       date: '2027-01-02',
       title: 'Website overzetten: vergelijking van afbeeldingen',
