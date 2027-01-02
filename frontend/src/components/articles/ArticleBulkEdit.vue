@@ -260,7 +260,8 @@ const phaseOutWarning = computed(() => {
     facts.purchase_orders.length > 0 ? `Nog in bestelling: ${some(facts.purchase_orders)}.` : '',
   ].filter((text) => text !== '').join(' ')
 })
-const newSalePrices = computed(() => supplierPreview.value?.rows.some((row) => row.sale !== null) === true)
+/** Left out when the purchase price or category changes too: the server calculates with the values of now. */
+const newSalePrices = computed(() => pricePreview.value === null && category.value === KEEP && supplierPreview.value?.rows.some((row) => row.sale !== null) === true)
 const blocked = computed(() => [...(setPreview.value?.blocked ?? []), ...(archivePreview.value?.blocked ?? [])])
 
 /**

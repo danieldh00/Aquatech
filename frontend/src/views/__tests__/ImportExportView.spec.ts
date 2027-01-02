@@ -15,11 +15,18 @@ function button(wrapper: VueWrapper, label: string) {
 const preview = {
   unknown: ['Kleur'],
   counts: { nieuw: 1, wijzigt: 0, ongewijzigd: 0, fout: 1 },
+  hidden: 0,
   rows: [
-    { line: 2, status: 'nieuw', code: 'NIEUW.1', name: 'Nieuw', problems: [], changes: [] },
-    { line: 3, status: 'fout', code: 'FOUT.1', name: 'Fout', problems: ['Kies een eenheid.'], changes: [] },
+    { line: 2, sheet: '', status: 'nieuw', code: 'NIEUW.1', name: 'Nieuw', problems: [], changes: [] },
+    { line: 3, sheet: '', status: 'fout', code: 'FOUT.1', name: 'Fout', problems: ['Kies een eenheid.'], changes: [] },
   ],
 }
+
+/** What the page reads for the choices of the export. */
+const choices = {
+  'GET /api/articles/export/choices': [200, { brands: ['Bosta', 'Unidelta'] }],
+  'GET /api/articles/catalogue': [200, { brands: [], kinds: [], categories: [], suppliers: [], units: [], settings: null }],
+} satisfies Parameters<typeof stubFetch>[0]
 
 describe('ImportExportView', () => {
   beforeEach(async () => {
@@ -126,5 +133,62 @@ describe('ImportExportView', () => {
     expect(wrapper.text()).not.toContain('niet bereikbaar')
     expect(calls).not.toContain('POST /api/articles/import')
     expect(button(wrapper, 'Controleren').attributes('disabled')).toBeDefined()
+  })
+
+  it('exports everything, or what fits the chosen term, brand and category', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }))
+    vi.stubGlobal('fetch', (url: string) => {
+      urls.push(url)
+      if (url.endsWith('/choices')) return Promise.resolve(new Response(JSON.stringify({ brands: ['Bosta', 'Unidelta'] }), { status: 200 }))
+      return Promise.resolve(new Response('PK', { status: 200 }))
+    })
+    const wrapper = mount(ImportExportView, { attachTo: document.body })
+    await flushPromises()
+    await button(wrapper, 'Exporteer alles naar Excel').trigger('click')
+    await flushPromises()
+    expect(urls[urls.length - 1]).toMatch(/\/api\/articles\/export$/)
+
+    await wrapper.get('input[maxlength="100"]').setValue(' koppeling ')
+    await button(wrapper, 'Exporteer selectie naar Excel').trigger('click')
+    await flushPromises()
+    expect(urls[urls.length - 1]).toMatch(/\/api\/articles\/export\?search=koppeling$/)
+  })
+
+  it('shows on which sheet a line is and that a large file is not shown whole', async () => {
+    const rows = [
+      { line: 4, sheet: '', status: 'wijzigt', code: 'A.1', name: 'A', problems: [], changes: [{ field: 'brand', label: 'Merk', from: '', to: 'Unidelta' }] },
+      { line: 4, sheet: 'Leveranciers', status: 'nieuw', code: 'B.1', name: 'B', problems: [], changes: [{ field: 'supplier', label: 'Leveranciers', from: '', to: 'Bosta erbij (voorkeur)' }] },
+    ]
+    stubFetch({ ...choices, 'POST /api/articles/import': [200, { ...preview, hidden: 900, rows }] })
+    const wrapper = mount(ImportExportView, { attachTo: document.body })
+    await choose(wrapper, new File(['x'], 'artikelen.xlsx'))
+    await button(wrapper, 'Controleren').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Je ziet hier 2 regels')
+    expect(wrapper.text()).toContain('Merk: (leeg) wordt Unidelta')
+    expect(wrapper.text()).toContain('Bosta erbij (voorkeur)')
+    expect(wrapper.text()).toContain('Wordt aangemaakt.')
+  })
+
+  it('goes on with the rest of a large file and adds the parts up', async () => {
+    const parts = [
+      { created: 1, updated: 2, skipped: 0, unchanged: 4, failed: [], remaining: 2 },
+      { created: 0, updated: 2, skipped: 0, unchanged: 7, failed: [], remaining: 0 },
+    ]
+    let sent = 0
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const answer = url.endsWith('/choices') ? { brands: [] } : init?.body instanceof FormData && init.body.has('apply') ? parts[sent++] : { ...preview, counts: { ...preview.counts, fout: 0 } }
+      return Promise.resolve(new Response(JSON.stringify(answer), { status: 200 }))
+    })
+    const wrapper = mount(ImportExportView, { attachTo: document.body })
+    await choose(wrapper, new File(['x'], 'artikelen.xlsx'))
+    await button(wrapper, 'Controleren').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find((item) => item.text().endsWith('opslaan'))?.trigger('click')
+    await flushPromises()
+    expect(sent).toBe(2)
+    expect(wrapper.text()).toContain('1 nieuw, 4 bijgewerkt, 4 ongewijzigd')
+    expect(wrapper.text()).not.toContain('Bezig met opslaan')
   })
 })

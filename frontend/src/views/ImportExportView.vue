@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
+import { categoryLabels, fetchCatalogue, type Catalogue } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import {
   applyArticleImport,
   downloadArticleExport,
   downloadArticleTemplate,
+  fetchExportBrands,
   previewArticleImport,
   type TransferDone,
   type TransferPreview,
@@ -22,24 +24,54 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useImportFile } from '@/composables/useImportFile'
 import { can, moduleOn } from '@/session'
 import { saveFile } from '@/utils/save-file'
 
 /**
- * Import and export of articles in Excel (ADR 0042), all on one page: download every article, download the example
- * file, and read a file in. The file goes up twice: first to check it (nothing is written), then to write it.
+ * Import and export of articles in Excel (ADR 0042), all on one page: download the articles (all, or a brand, category or
+ * search term, TAK-0674), download the example file, and read a file in. The file goes up twice: first to check it (nothing is written), then to write it.
  */
 
 const { file, checked, pick: pickFile, readForCheck } = useImportFile()
 const preview = ref<TransferPreview | null>(null)
 const done = ref<TransferDone | null>(null)
+/** Rows still to write while a large file is saved in parts. */
+const remaining = ref(0)
 const error = ref<string | null>(null)
 const busy = ref(false)
 const skipErrors = ref(false)
+
+const search = ref('')
+const brand = ref('')
+const categoryId = ref('')
+const choicesError = ref<string | null>(null)
+const brands = ref<string[]>([])
+const categories = ref<Catalogue['categories']>([])
+const brandOptions = computed(() => [{ value: '', label: 'Alle merken' }, ...brands.value.map((name) => ({ value: name, label: name }))])
+const categoryOptions = computed(() => {
+  const list = categories.value.filter((category) => !category.archived)
+  const labels = categoryLabels(list)
+  return [{ value: '', label: 'Alle categorieën' }, ...list.map((category) => ({ value: category.id, label: labels.get(category.id) ?? category.name }))]
+})
+const selected = computed(() => search.value.trim() !== '' || brand.value !== '' || categoryId.value !== '')
+const seesSuppliers = computed(() => can('gegevens.inkoopprijzen'))
+
+onMounted(async () => {
+  try {
+    const [names, catalogue] = await Promise.all([fetchExportBrands(), fetchCatalogue()])
+    brands.value = names
+    categories.value = catalogue.categories
+  } catch (caught) {
+    choicesError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+  }
+})
 
 const columns = [
   { key: 'line', label: 'Regel', width: 'small' as const },
@@ -65,7 +97,7 @@ async function run(action: () => Promise<void>): Promise<void> {
   try {
     await action()
   } catch (caught) {
-    const fileProblem = caught instanceof ApiValidationError ? caught.fieldErrors.file?.[0] : undefined
+    const fileProblem = caught instanceof ApiValidationError ? (caught.fieldErrors.file?.[0] ?? caught.fieldErrors.search?.[0]) : undefined
     error.value = fileProblem ?? (caught instanceof ApiError ? caught.userMessage : 'Onbekende fout')
   } finally {
     busy.value = false
@@ -80,9 +112,9 @@ function pick(event: Event): void {
   error.value = null
 }
 
-function exportAll(): Promise<void> {
+function exportArticles(): Promise<void> {
   return run(async () => {
-    const result = await downloadArticleExport()
+    const result = await downloadArticleExport({ search: search.value, brand: brand.value, categoryId: categoryId.value })
     saveFile(result.blob, result.filename)
   })
 }
@@ -108,8 +140,14 @@ function apply(): Promise<void> | undefined {
   const chosen = checked.value
   if (chosen === null) return undefined
   return run(async () => {
-    done.value = await applyArticleImport(chosen, skipErrors.value)
-    preview.value = null
+    try {
+      done.value = await applyArticleImport(chosen, skipErrors.value, (left) => {
+        remaining.value = left
+      })
+      preview.value = null
+    } finally {
+      remaining.value = 0
+    }
   })
 }
 </script>
@@ -133,15 +171,57 @@ function apply(): Promise<void> | undefined {
         Artikelen exporteren
       </h2>
       <p class="intro">
-        Alle artikelen in één Excel-bestand, met dezelfde kolommen als de import. Zo kun je prijzen in Excel aanpassen en
-        het bestand daarna weer inlezen.
+        Alle artikelen in één Excel-bestand, of alleen een merk, categorie of zoekterm. Vul het bestand aan en lees het
+        hieronder weer in.<template v-if="seesSuppliers">
+          Op het tabblad Leveranciers staat per artikel een regel voor elke leverancier.
+        </template>
       </p>
+      <UiAlert
+        v-if="choicesError"
+        tone="error"
+      >
+        {{ choicesError }} De merken en categorieën om uit te kiezen zijn niet geladen.
+      </UiAlert>
+      <UiFormGrid>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Zoekterm"
+          hint="Code, naam, merk of leverancier."
+        >
+          <UiInput
+            :id="id"
+            v-model="search"
+            maxlength="100"
+            :aria-describedby="describedBy"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id }"
+          label="Merk"
+        >
+          <UiSelect
+            :id="id"
+            v-model="brand"
+            :options="brandOptions"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id }"
+          label="Categorie"
+        >
+          <UiSelect
+            :id="id"
+            v-model="categoryId"
+            :options="categoryOptions"
+          />
+        </UiField>
+      </UiFormGrid>
       <div class="row">
         <UiButton
           :busy="busy"
-          @click="exportAll"
+          @click="exportArticles"
         >
-          Exporteer naar Excel
+          {{ selected ? 'Exporteer selectie naar Excel' : 'Exporteer alles naar Excel' }}
         </UiButton>
         <UiButton
           :busy="busy"
@@ -158,12 +238,12 @@ function apply(): Promise<void> | undefined {
       </h2>
       <p class="intro">
         Een bestaand artikel wordt herkend aan de code. Een lege cel laat het artikel zoals het is; oude nummers worden
-        alleen toegevoegd. Artikelgroepen en subartikelen maak je op het artikelscherm.
+        alleen toegevoegd en een leverancier verdwijnt nooit. Artikelgroepen en subartikelen maak je op het artikelscherm.
       </p>
       <UiField
         v-slot="{ id, describedBy }"
         label="Excel-bestand"
-        hint="Hoogstens 1000 regels en 2 MB. De eerste regel bevat de kolomnamen."
+        hint="Hoogstens 5000 artikelen en 10 MB. De eerste regel bevat de kolomnamen."
       >
         <input
           :id="id"
@@ -224,13 +304,27 @@ function apply(): Promise<void> | undefined {
         Deze kolommen worden niet gebruikt: {{ preview.unknown.join(', ') }}.
       </UiAlert>
 
+      <p
+        v-if="preview.hidden > 0"
+        class="intro"
+      >
+        Je ziet hier {{ preview.rows.length }} regels, de foute eerst. De aantallen hierboven gaan over het hele bestand.
+      </p>
+
       <UiTable
         :columns="columns"
         :rows="preview.rows"
-        :row-key="(row) => String(row.line)"
+        :row-key="(row) => `${row.sheet}-${String(row.line)}`"
         caption="Controle van het bestand"
         empty="Het bestand bevat geen artikelen."
       >
+        <template #cell-line="{ row }">
+          {{ row.line }}
+          <span
+            v-if="row.sheet !== ''"
+            class="sub"
+          >{{ row.sheet }}</span>
+        </template>
         <template #cell-status="{ row }">
           <UiPill :tone="statusLabel[row.status].tone">
             {{ statusLabel[row.status].label }}
@@ -253,13 +347,13 @@ function apply(): Promise<void> | undefined {
             </li>
             <li
               v-for="change in row.changes"
-              :key="change.field"
+              :key="change.label"
             >
               {{ change.label }}: {{ change.from === '' ? '(leeg)' : change.from }} wordt {{ change.to === '' ? '(leeg)' : change.to }}
             </li>
           </ul>
           <span
-            v-else
+            v-if="row.problems.length === 0 && (row.changes.length === 0 || row.status === 'nieuw')"
             class="sub"
           >{{ row.status === 'nieuw' ? 'Wordt aangemaakt.' : 'Geen verschil.' }}</span>
         </template>
@@ -285,6 +379,13 @@ function apply(): Promise<void> | undefined {
           {{ writable }} artikelen opslaan
         </UiButton>
       </div>
+      <p
+        v-if="remaining > 0"
+        class="intro"
+        role="status"
+      >
+        Bezig met opslaan: nog {{ remaining }} artikelen. Laat deze pagina open.
+      </p>
     </UiCard>
 
     <NewArticleImportCard v-if="can('artikelen.prijzen')" />

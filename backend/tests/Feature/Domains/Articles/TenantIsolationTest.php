@@ -10,6 +10,7 @@ use App\Domains\Articles\Media\ArticleDocument;
 use App\Domains\Articles\Media\ArticleImage;
 use App\Domains\Articles\Unit;
 use App\Domains\Suppliers\Supplier;
+use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -225,5 +226,22 @@ final class TenantIsolationTest extends TestCase
         $this->postJson('/api/articles/import', ['file' => $file, 'apply' => true])->assertOk()->assertJsonPath('created', 1);
         $this->assertSame('Artikel van een ander', Article::query()->withoutGlobalScopes()->where('tenant_id', $this->other->id)->where('code', 'ANDERS.9')->value('name'));
         $this->assertSame($own->id, Article::query()->where('code', 'EIGEN.1')->value('id'));
+    }
+
+    public function test_brands_and_suppliers_of_another_organisation_are_not_in_the_article_file(): void
+    {
+        $this->articleOf('EIGEN.1');
+        $this->foreign(new Brand, ['name' => 'Merk elders', 'code' => 'ME']);
+        $this->foreign(new Supplier, ['name' => 'Leverancier elders']);
+        $this->foreign(new ShopArticleTerms, ['article_id' => $this->foreignArticle()->id, 'brand' => 'Los merk elders']);
+
+        $this->getJson('/api/articles/export/choices')->assertOk()->assertJsonPath('brands', []);
+        $choices = (new XlsxReader)->read((string) $this->get('/api/articles/export')->assertOk()->getContent(), 5000, 'Keuzes');
+        $this->assertStringNotContainsString('elders', json_encode($choices, JSON_THROW_ON_ERROR));
+        $file = UploadedFile::fake()->createWithContent('a.xlsx', (new XlsxWriter)->build([
+            ['name' => 'Artikelen', 'header' => ['Code', 'Merk'], 'rows' => [['EIGEN.1', 'Merk elders']]],
+            ['name' => 'Leveranciers', 'header' => ['Code', 'Leverancier'], 'rows' => [['EIGEN.1', 'Leverancier elders'], ['ANDERS.1', 'Leverancier elders']]],
+        ]));
+        $this->postJson('/api/articles/import', ['file' => $file])->assertOk()->assertJsonPath('counts.fout', 2)->assertJsonPath('counts.wijzigt', 0);
     }
 }

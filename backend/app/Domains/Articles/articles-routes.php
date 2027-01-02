@@ -20,6 +20,7 @@ use App\Domains\Articles\Http\DeleteKindController;
 use App\Domains\Articles\Http\DeleteUnitController;
 use App\Domains\Articles\Http\DutchSpecsController;
 use App\Domains\Articles\Http\ExportArticlesController;
+use App\Domains\Articles\Http\ExportChoicesController;
 use App\Domains\Articles\Http\ExportPriceOverviewController;
 use App\Domains\Articles\Http\ImportArticlesController;
 use App\Domains\Articles\Http\ImportNewArticlesController;
@@ -244,6 +245,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen', 'module:e
 // Excel in and out: the whole catalogue is read or written, so these have a limit of their own.
 Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:artikelen'])->prefix('articles')->group(function (): void {
     Route::get('/export', ExportArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.export');
+    Route::get('/export/choices', ExportChoicesController::class)->middleware('right:artikelen.importexport')->name('articles.export.choices');
     Route::get('/import/template', ImportTemplateController::class)->middleware('right:artikelen.importexport')->name('articles.import.template');
     Route::post('/import', ImportArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.import');
     Route::get('/import-new/template', NewImportTemplateController::class)->middleware(['right:artikelen.importexport', 'right:artikelen.prijzen'])->name('articles.import-new.template');

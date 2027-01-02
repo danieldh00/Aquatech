@@ -3,17 +3,24 @@
 namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Transfer\ArticleExport;
-use Illuminate\Http\Request;
+use App\Support\Spreadsheet\SpreadsheetException;
 use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 
 /**
- * All articles as an Excel file, in the columns of the import.
+ * All articles, or a selection, as an Excel file in the columns of the import.
  */
 final class ExportArticlesController
 {
-    public function __invoke(Request $request, ArticleExport $export): Response
+    public function __invoke(ExportArticlesRequest $request, ArticleExport $export): Response
     {
-        return new Response($export->build($request->user()), 200, [
+        try {
+            $file = $export->build($request->user(), $request->selection());
+        } catch (SpreadsheetException $exception) {
+            throw ValidationException::withMessages(['search' => [$exception->getMessage()]]);
+        }
+
+        return new Response($file, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="artikelen-'.now()->timezone('Europe/Amsterdam')->format('Y-m-d').'.xlsx"',
             'Cache-Control' => 'no-store',

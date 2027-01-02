@@ -17,7 +17,7 @@ final class ImportArticlesRequest extends FormRequest
     {
         return [
             // The content is checked by the reader (a real .xlsx), not the name or MIME type the browser sends.
-            'file' => ['required', 'file', 'max:2048'],
+            'file' => ['required', 'file', 'max:10240'],
             'apply' => ['nullable', 'boolean'],
             'skip_errors' => ['nullable', 'boolean'],
         ];

@@ -50,4 +50,27 @@ final class Category extends Model
             'archived_at' => 'immutable_datetime',
         ];
     }
+
+    /**
+     * Every category with its path ("Main > Second > Third"), also archived ones.
+     *
+     * @return array<string, array{path: string, level: int, archived: bool}> by id
+     */
+    public static function paths(): array
+    {
+        $all = [];
+        foreach (self::query()->get(['id', 'parent_id', 'name', 'level', 'archived_at']) as $category) {
+            $all[$category->id] = $category;
+        }
+        $paths = [];
+        foreach ($all as $id => $category) {
+            $names = [];
+            for ($step = $category, $guard = 0; $step !== null && $guard < self::MAX_LEVEL; $step = $all[$step->parent_id ?? ''] ?? null, $guard++) {
+                array_unshift($names, trim($step->name));
+            }
+            $paths[$id] = ['path' => implode(' > ', $names), 'level' => $category->level, 'archived' => $category->archived_at !== null];
+        }
+
+        return $paths;
+    }
 }
