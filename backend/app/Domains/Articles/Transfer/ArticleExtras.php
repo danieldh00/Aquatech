@@ -200,7 +200,7 @@ final class ArticleExtras
         if (isset($wanted['shop_pack'])) {
             $pack = (int) $wanted['shop_pack'];
             [$from, $to] = [$this->shopMinimumNow[$articleId] ?? 1, $this->minimumFor($articleId, $pack)];
-            if ($from !== $to && $to !== $pack) {
+            if ($from !== $to && ($this->shopMinimum[$articleId] ?? 1) > 1) {
                 $changes[] = ['field' => 'shop_minimum', 'label' => 'Minimale afname webshop', 'from' => (string) $from, 'to' => (string) $to];
             }
         }

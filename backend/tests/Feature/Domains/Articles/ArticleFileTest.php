@@ -376,6 +376,46 @@ final class ArticleFileTest extends TestCase
         $this->postJson('/api/articles/import', ['file' => $this->upload($bytes), 'apply' => true, 'from' => -1])->assertUnprocessable()->assertJsonValidationErrors('from');
     }
 
+    public function test_a_group_that_changes_never_makes_its_sub_articles_wrong_in_a_later_part(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $group = $this->article('G.1', ['is_group' => true, 'vat_rate' => 21, 'options' => [['name' => 'Maat', 'values' => ['1', '2']]]]);
+        $subs = array_map(fn (string $size): Article => $this->article("S.$size", ['group_id' => $group->id, 'sub_values' => ['Maat' => $size]]), ['1', '2']);
+        $bytes = (string) $this->file([
+            ['Code' => 'G.1', 'Btw %' => '9'],
+            ['Code' => 'S.1', 'Btw %' => '21', 'Inkoopprijs (€)' => '11,00'],
+            ['Code' => 'S.2', 'Btw %' => '21', 'Inkoopprijs (€)' => '12,00'],
+        ])->get();
+        $this->assertSame([2, 3, 4], array_column($this->import($this->upload($bytes))->assertOk()->assertJsonPath('counts.fout', 0)->json('rows'), 'line'));
+
+        $import = app(ArticleImport::class);
+        $from = 0;
+        for ($part = 0; $part < 3; $part++) {
+            $done = $import->apply($import->plan($bytes, $admin, $from), $admin->id, 0.0, true);
+            $this->assertSame([1, []], [$done['updated'], $done['failed']]);
+            $from = (int) $done['next'];
+        }
+        $this->assertNull($done['next']);
+        $this->assertSame([[9, 1100], [9, 1200]], array_map(static fn (Article $sub): array => array_values($sub->refresh()->only(['vat_rate', 'cost_price_cents'])), $subs));
+    }
+
+    public function test_a_row_that_became_wrong_in_a_later_part_is_named_and_the_rest_is_saved(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->category();
+        $new = ['Naam' => 'Nieuw', 'Eenheid' => 'st', 'Categorie' => 'Beregening > Sproeiers', 'EAN-code' => '8712345678906'];
+        $file = fn (): UploadedFile => $this->file([['Code' => 'NIEUW.1', ...$new], ['Code' => 'NIEUW.2', ...$new], ['Code' => 'NIEUW.3', ...$new, 'EAN-code' => '']]);
+        // What an earlier part wrote.
+        $this->article('NIEUW.1', ['ean' => '8712345678906']);
+
+        $this->postJson('/api/articles/import', ['file' => $file(), 'apply' => true])->assertConflict();
+        $this->postJson('/api/articles/import', ['file' => $file(), 'apply' => true, 'from' => 1])->assertOk()
+            ->assertJsonPath('created', 1)->assertJsonPath('skipped', 0)->assertJsonPath('next', null)
+            ->assertJsonPath('failed', [['line' => 3, 'message' => 'Deze EAN-code hoort al bij een ander artikel of een verpakking.']]);
+        $this->assertSame(['NIEUW.1', 'NIEUW.3'], Article::query()->orderBy('code')->pluck('code')->all());
+    }
+
     public function test_a_file_with_more_than_2000_new_articles_is_refused(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -418,6 +458,8 @@ final class ArticleFileTest extends TestCase
 
         $this->import($file('4'))->assertOk()->assertJsonCount(1, 'rows.0.changes')
             ->assertJsonPath('rows.1.changes.1', ['field' => 'shop_minimum', 'label' => 'Minimale afname webshop', 'from' => '10', 'to' => '12']);
+        // Also when the new minimum equals the pack: the chosen 10 is gone afterwards.
+        $this->import($file('50'))->assertOk()->assertJsonCount(1, 'rows.0.changes')->assertJsonPath('rows.1.changes.1.to', '50');
         $this->import($file('50'), true)->assertOk();
         $this->assertSame([[50, 50], [50, 50]], [$terms($follows), $terms($own)]);
         // A typing mistake that is put right leaves nothing behind.

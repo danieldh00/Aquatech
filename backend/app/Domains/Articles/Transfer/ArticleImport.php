@@ -239,6 +239,7 @@ final class ArticleImport
         $classIds = $this->shippingClassIds();
         $seen = [];
         $rows = [];
+        $groups = [];
         $costPrices = [];
         $targets = [];
         $new = 0;
@@ -258,7 +259,7 @@ final class ArticleImport
             $this->extras->load($codes);
             $keywordsOf = $this->currentKeywords($existing);
             foreach ($lines as $line) {
-                $row = $this->checkRow($line['line'], $line['values'], $existing, $categories, $seen, $keywordsOf, $classIds, $viewer === null || $viewer->hasRight('voorraad.bewerken'), count($rows) >= $from);
+                $row = $this->checkRow($line['line'], $line['values'], $existing, $categories, $seen, $keywordsOf, $classIds, $viewer === null || $viewer->hasRight('voorraad.bewerken'), count($rows) >= $from || ($existing[Str::lower($line['values']['code'] ?? '')]->is_group ?? false));
                 if ($row['code'] !== '' && $seen[Str::lower($row['code'])] === $row['line']) {
                     $cost = $row['input']['cost_price_cents'] ?? $row['existing']['cost_price_cents'] ?? null;
                     $costPrices[Str::lower($row['code'])] = is_int($cost) ? $cost : null;
@@ -266,9 +267,11 @@ final class ArticleImport
                 if ($row['existing'] === null && ++$new > self::MAX_NEW) {
                     throw new SpreadsheetException(ArticleText::get('import_too_many_new', ['max' => self::MAX_NEW]));
                 }
-                $rows[] = $row;
+                $row['existing']['group'] ?? false ? $groups[] = $row : $rows[] = $row;
             }
         }
+        // Article groups last: they change their sub-articles too, and the rows of those are judged against what they had before.
+        $rows = [...$rows, ...$groups];
         $others = array_diff(array_map(static fn (array $line): string => Str::lower($line['values']['code'] ?? ''), $supplierLines), array_map(strval(...), array_keys($targets)));
         foreach (array_chunk($others, self::BLOCK) as $block) {
             foreach ($this->existing($block) as $key => $article) {
@@ -373,9 +376,10 @@ final class ArticleImport
      * does not fit in one request: after `$seconds` it stops and `next` says where the same file goes on
      * (`$from` of plan), so no row is ever written twice. The counts are about the rows of this part only.
      *
+     * @param  bool  $tellWrong  a wrong row is a failed one: in a later part nobody saw it in the check
      * @return array{created: int, updated: int, unchanged: int, skipped: int, remaining: int, next: int|null, failed: list<array{line: int, message: string}>}
      */
-    public function apply(ArticleImportPlan $plan, string $actorId, float $seconds): array
+    public function apply(ArticleImportPlan $plan, string $actorId, float $seconds, bool $tellWrong = false): array
     {
         $done = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'remaining' => 0, 'next' => null, 'failed' => []];
         $start = microtime(true);
@@ -388,6 +392,11 @@ final class ArticleImport
                 $done['remaining'] = count(array_filter($left, static fn (array $row): bool => in_array($row['status'], [ArticleImportPlan::NEW, ArticleImportPlan::CHANGED], true)));
 
                 break;
+            }
+            if ($tellWrong && $row['status'] === ArticleImportPlan::WRONG) {
+                $done['failed'][] = ['line' => $row['line'], 'message' => $row['problems'][0] ?? ArticleText::get('import_row_failed')];
+
+                continue;
             }
             if (! $writes) {
                 $row['status'] === ArticleImportPlan::WRONG ? $done['skipped']++ : $done['unchanged']++;

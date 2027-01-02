@@ -43,11 +43,13 @@ final class ImportArticlesController
         }
 
         $counts = $plan->counts();
-        if ($counts[ArticleImportPlan::WRONG] > 0 && ! $request->skippingErrors()) {
+        // Only before anything is saved: a later part says which rows it could not save (`failed`) and goes on with the rest.
+        $first = $request->from() === 0;
+        if ($first && $counts[ArticleImportPlan::WRONG] > 0 && ! $request->skippingErrors()) {
             return new JsonResponse(['message' => ArticleText::get('import_has_errors'), 'code' => 'has_errors', ...$plan->preview($actor)], 409);
         }
 
-        $done = $import->apply($plan, $actor->id, max(self::LEAST_SECONDS, self::SECONDS - (microtime(true) - $start)));
+        $done = $import->apply($plan, $actor->id, max(self::LEAST_SECONDS, self::SECONDS - (microtime(true) - $start)), tellWrong: ! $first && ! $request->skippingErrors());
         $audit->record('articles.imported', $actor->id, [
             'created' => $done['created'], 'updated' => $done['updated'], 'skipped' => $done['skipped'], 'failed' => count($done['failed']),
         ]);

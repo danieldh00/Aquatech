@@ -92,6 +92,8 @@ final class ArticleImportPlan
             $shown = array_filter($shown, static fn (array $row): bool => $row['status'] !== self::UNCHANGED);
             usort($shown, static fn (array $left, array $right): int => [$left['status'] !== self::WRONG, $left['line']] <=> [$right['status'] !== self::WRONG, $right['line']]);
             $shown = array_slice($shown, 0, self::PREVIEW_ROWS);
+        } else {
+            usort($shown, static fn (array $left, array $right): int => [$left['sheet'] ?? '', $left['line']] <=> [$right['sheet'] ?? '', $right['line']]);
         }
         $rows = [];
         foreach ($shown as $row) {
