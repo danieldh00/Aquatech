@@ -86,7 +86,7 @@ async function save(): Promise<void> {
 <template>
   <UiCard
     title="Past bij"
-    :help="`Dit artikel wordt in de webshop getoond bij deze artikelen (Past bij) en zij staan ook bij dit artikel; hoogstens ${String(max)}.`"
+    :help="`Deze artikelen staan in de webshop op de pagina van dit artikel, onder Past bij; hoogstens ${String(max)}. Andersom niet: wil je dit artikel ook bij een van hen tonen, zet het dan in de lijst van dat artikel.`"
   >
     <UiAlert
       v-if="loadError"
