@@ -323,8 +323,8 @@ async function book(): Promise<void> {
       throw caught
     }
     attempt.done()
-    // Without one booked article there is no receipt yet, so the files wait for the next try.
-    if (receipt && result.updated + result.already_booked.length > 0) {
+    // Without a booked receipt (also when only other fields changed) the files wait for the next try.
+    if (receipt && result.receipts > 0) {
       filesOf.value = { batch: input.batch, start: files.value }
       files.value = []
     }

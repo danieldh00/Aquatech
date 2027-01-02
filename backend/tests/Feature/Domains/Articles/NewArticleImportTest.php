@@ -23,7 +23,7 @@ final class NewArticleImportTest extends TestCase
     use ArticleTestHelpers, RefreshDatabase;
 
     private const array HEADER = [
-        'Artikelcode intern', 'Omschrijving', 'Leverancier (nummer)', 'Leverancierscode', 'Inkoopprijs excl. btw', 'Eenheid',
+        'Artikelcode intern', 'Omschrijving', 'Nummer leverancier', 'Leverancierscode', 'Inkoopprijs excl. btw', 'Eenheid',
         'Hoofdcategorie', 'Categorie', 'Merk', 'Voorraadstatus', 'Prijsbepaling', 'Waarde',
     ];
 
@@ -85,7 +85,7 @@ final class NewArticleImportTest extends TestCase
             $this->good('FOUT.1', ['Eenheid' => 'onbekend']),
             $this->good('FOUT.2', ['Categorie' => 'Bestaat niet']),
             $this->good('FOUT.3', ['Merk' => 'Onbekend']),
-            $this->good('FOUT.4', ['Leverancier (nummer)' => '99']),
+            $this->good('FOUT.4', ['Nummer leverancier' => '99']),
             $this->good('FOUT.5', ['Voorraadstatus' => 'op voorraad']),
             $this->good('FOUT.6', ['Prijsbepaling' => 'Anders']),
             $this->good('ARCH.1', ['Inkoopprijs excl. btw' => '5,00']),
@@ -108,7 +108,7 @@ final class NewArticleImportTest extends TestCase
         $article->forceFill(['code' => 'BEST.1', 'name' => 'Bestaand', 'unit' => 'st', 'vat_rate' => 21, 'cost_price_cents' => 1000, 'sale_price_cents' => 1500, 'price_mode' => 'vast'])->save();
         $this->actingAs(User::factory()->admin()->create());
         $rows = [
-            $this->good('NIEUW.1', ['Merk' => 'ud brand', 'Leverancier (nummer)' => 'l1', 'Leverancierscode' => 'FAB-1']),
+            $this->good('NIEUW.1', ['Merk' => 'ud brand', 'Nummer leverancier' => 'l1', 'Leverancierscode' => 'FAB-1']),
             $this->good('NIEUW.2', ['Prijsbepaling' => 'Vaste prijs', 'Waarde' => '14,95']),
             $this->good('BEST.1', ['Omschrijving' => 'Andere naam', 'Inkoopprijs excl. btw' => '12,00']),
             $this->good('FOUT.1', ['Eenheid' => 'onbekend']),
@@ -138,12 +138,26 @@ final class NewArticleImportTest extends TestCase
         $this->category();
         $this->supplier()->forceFill(['code' => 'L1'])->save();
         $this->actingAs(User::factory()->admin()->create());
-        $older = array_map(static fn (string $heading): string => ['Leverancier (nummer)' => 'Leveranciersnummer', 'Leverancierscode' => 'Artikelcode leverancier'][$heading] ?? $heading, self::HEADER);
-        $cells = $this->good('NIEUW.1', ['Leverancier (nummer)' => 'L1', 'Leverancierscode' => 'LEV-1']);
+        $older = array_map(static fn (string $heading): string => ['Nummer leverancier' => 'Leveranciersnummer', 'Leverancierscode' => 'Artikelcode leverancier'][$heading] ?? $heading, self::HEADER);
+        $cells = $this->good('NIEUW.1', ['Nummer leverancier' => 'L1', 'Leverancierscode' => 'LEV-1']);
         $file = UploadedFile::fake()->createWithContent('nieuw.xlsx', (new XlsxWriter)->build([['name' => 'Artikelen', 'header' => $older, 'rows' => [array_map(static fn (string $heading): string => $cells[$heading] ?? '', self::HEADER)]]]));
 
         $this->postJson('/api/articles/import-new', ['file' => $file, 'apply' => true])->assertOk()->assertJsonPath('created', 1);
         $this->assertSame('LEV-1', ArticleSupplier::query()->value('supplier_sku'));
+    }
+
+    public function test_a_column_with_the_name_of_the_supplier_is_not_read_as_its_number(): void
+    {
+        $this->category();
+        $this->supplier()->forceFill(['code' => 'L1'])->save();
+        $this->actingAs(User::factory()->admin()->create());
+        foreach (['Leveranciersnummer', 'Nummer leverancier', 'Leverancier (nummer)'] as $index => $heading) {
+            $cells = ['Leverancier' => 'Naam van de leverancier', $heading => 'L1', ...array_diff_key($this->good('NIEUW.'.$index, ['Leverancierscode' => 'LEV-'.$index]), ['Nummer leverancier' => ''])];
+            $file = UploadedFile::fake()->createWithContent('nieuw.xlsx', (new XlsxWriter)->build([['name' => 'Artikelen', 'header' => array_keys($cells), 'rows' => [array_values($cells)]]]));
+
+            $this->postJson('/api/articles/import-new', ['file' => $file, 'apply' => true])->assertOk()->assertJsonPath('created', 1);
+        }
+        $this->assertSame(3, ArticleSupplier::query()->count());
     }
 
     public function test_errors_come_as_excel(): void
