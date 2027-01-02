@@ -31,10 +31,11 @@ final class ArticleDataExport
             if (DB::transactionLevel() === 1) {
                 DB::statement('set transaction isolation level repeatable read, read only');
             }
-            $write(StartDataRows::json(['format' => self::FORMAT, 'migration' => StartDataExport::lastMigration(), 'notes' => $this->stock->notes()]));
+            $write(StartDataRows::json(['format' => self::FORMAT, 'migration' => StartDataExport::lastMigration(), 'equal_since' => $this->tables->equalSince(), 'notes' => $this->stock->notes()]));
             foreach (ArticleDataTables::all() as $table => $rules) {
+                $made = $this->tables->made($table);
                 foreach (array_chunk($this->tables->fingerprints($table, $rules), self::PRINTS_PER_LINE, true) as $prints) {
-                    $write(StartDataRows::json(['prints' => $table, 'rows' => $prints]));
+                    $write(StartDataRows::json(['prints' => $table, 'rows' => $prints, 'made' => array_intersect_key($made, $prints)]));
                 }
             }
             $count = 0;

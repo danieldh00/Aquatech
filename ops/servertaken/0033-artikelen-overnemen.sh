@@ -7,7 +7,8 @@
 # Gebruik:   sudo ops/servertaken/0033-artikelen-overnemen.sh hub-prod [--proef|--overnemen|--terug] [--vervangen]
 #              --proef      (default) does everything in one transaction and takes it back: shows the numbers and what stands in the way
 #              --overnemen  the real thing, after a back-up of the whole database and an encrypted copy of the article data as it was
-#              --terug      puts that newest copy back: only the article data and the stock, so requests of after the move stay
+#              --terug      puts that newest copy back: only the article data and the stock, so requests of after the move stay.
+#                           Articles deleted after the move come back too
 #              --vervangen  also replaces what was changed in hub-prod itself since both were equal; without it such a change stops the task
 #            On the VPS: `STACK=hub-prod aquatech-servertaken taak 0033 [--overnemen]`. The trial is also VPS task 019.
 # Vereist:   root; docker; both stacks (0001) on the same version (0002); the master key (0021).
@@ -80,7 +81,7 @@ log "back-up gemaakt: $UPDATE_BACKUP"
 
 if [ "$MODE" = --terug ]; then
   log "de artikelgegevens van $(basename "$copy") terugzetten"
-  decrypt_file "$copy" | artisan "$STACK" artikelgegevens:overnemen ${REPLACE[@]+"${REPLACE[@]}"} \
+  decrypt_file "$copy" | artisan "$STACK" artikelgegevens:overnemen --terugzetten ${REPLACE[@]+"${REPLACE[@]}"} \
     || die "terugzetten mislukt; er is niets gewijzigd (zie de melding hierboven)"
   log "klaar: artikelen en voorraad van $STACK staan weer zoals voor het overnemen"
   exit 0

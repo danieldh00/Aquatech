@@ -14,7 +14,7 @@ ADR: 0192, 0200
 - `php artisan artikelgegevens:exporteren` and `artikelgegevens:overnemen [--proef] [--vervangen]`, again only through a pipe. Rows are matched on id: new, different and deleted ones follow the other Hub. Every row and all stock is compared at the end; not equal means nothing is kept.
 - Comes along: the tables of `ArticleDataTables` and the stock with its value. Stays out: roles, settings, quote terms, customers, orders, purchase orders, stock history, reservations, files with receipts, website and mail.
 - Stock is booked as one movement "Voorraad overgenomen uit een andere Hub" per article; freight that came from an invoice becomes freight entered by hand.
-- Stops on: another version, data without its tail, own changes here (unless `--vervangen`), an open count here, a deleted row that a document here still uses.
+- Stops on: another version, data without its tail, own changes and deletions here (unless `--vervangen`), an open count here, a deleted row that a document here still uses.
 - The report also names what to look at first: an open count or open purchase orders on the other side, and articles whose stock was moved there by orders or work orders (often tests).
 - A new unique column in one of these tables needs a line in `ArticleDataTables::LET_GO` (ArticleDataTakeoverTest).
 - Runbook: docs/vps-develop.md, "Article data and stock to production once more".

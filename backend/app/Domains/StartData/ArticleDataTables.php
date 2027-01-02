@@ -35,7 +35,50 @@ final class ArticleDataTables
         'article_suppliers' => ['preferred' => 'false'],
     ];
 
+    /**
+     * Tables whose rows are deleted before the new ones come, next to the loose() ones. Saving the suppliers of an article makes
+     * all its links again, so the same article and supplier return under another id. Only their packs point at them, and a pack of
+     * a link that goes is gone or different itself.
+     *
+     * @var list<string>
+     */
+    public const array GO_FIRST = ['article_suppliers'];
+
+    /** The events after which this Hub was equal to another one: what is newer was done here. */
+    private const array EQUAL_EVENTS = ['start_data.imported', 'article_data.taken_over'];
+
+    /** After the way back this Hub is equal to itself of before, so the moment of back then counts again. */
+    public const string RESTORED_EVENT = 'article_data.restored';
+
     public function __construct(private readonly Tenancy $tenancy) {}
+
+    /** Since when a difference with the other Hub was made here; null when this Hub was never equal to another one. */
+    public function equalSince(): ?string
+    {
+        $last = DB::table('audit_log')->where('tenant_id', $this->tenancy->id())->whereIn('event', [...self::EQUAL_EVENTS, self::RESTORED_EVENT])
+            ->orderByDesc('occurred_at')->orderByDesc('id')->selectRaw("event, occurred_at, context->>'equal_since' as restored_to")->first();
+        $moment = $last?->event === self::RESTORED_EVENT ? $last->restored_to : $last?->occurred_at;
+
+        return is_string($moment) ? $moment : null;
+    }
+
+    /**
+     * When every row was made, in seconds: a row that is missing in the other Hub but is older than the moment both were equal
+     * was deleted there.
+     *
+     * @return array<string, int> by id
+     */
+    public function made(string $table): array
+    {
+        $made = [];
+        foreach (DB::table($table)->where('tenant_id', $this->tenancy->id())->whereNotNull('created_at')->selectRaw('id::text as id, extract(epoch from created_at)::bigint as made')->get() as $row) {
+            if (is_string($row->id) && is_int($row->made)) {
+                $made[$row->id] = $row->made;
+            }
+        }
+
+        return $made;
+    }
 
     /**
      * @return array<string, StartTable>

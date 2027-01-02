@@ -5,6 +5,7 @@ namespace App\Domains\StartData;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Stock\StockTakeover;
 use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -26,13 +27,13 @@ final class ArticleDataTakeover
 
     private const int IDS_PER_QUERY = 1000;
 
-    /** The events after which this Hub was equal to another one: what is newer was done here. */
-    private const array EQUAL_EVENTS = ['start_data.imported', 'article_data.taken_over'];
-
     private const array STOCK_TABLES = ['stock_movements', 'stock_layers', 'stock_cost_entries', 'stock_counts'];
 
     /** @var array<string, array<string, string>> fingerprint by id, per table, in the other Hub */
     private array $theirs = [];
+
+    /** @var array<string, array<string, int>> when it was made by id, per table, in the other Hub */
+    private array $made = [];
 
     /** @var array<string, array<string, true>> the ids to write, per table */
     private array $write = [];
@@ -55,22 +56,23 @@ final class ArticleDataTakeover
      * @param  iterable<string>  $lines
      * @param  bool  $trial  take everything back at the end
      * @param  bool  $replaceOwn  also replace what was changed in this Hub itself
+     * @param  bool  $restore  the lines are of this Hub itself, from before it took something over
      *
      * @throws StartDataRefused nothing was changed
      */
-    public function run(iterable $lines, bool $trial, bool $replaceOwn): ArticleDataReport
+    public function run(iterable $lines, bool $trial, bool $replaceOwn, bool $restore = false): ArticleDataReport
     {
-        $this->theirs = $this->write = $this->gone = [];
+        $this->theirs = $this->made = $this->write = $this->gone = [];
         $report = new ArticleDataReport($trial);
         try {
-            DB::transaction(function () use ($lines, $trial, $replaceOwn, $report): void {
+            DB::transaction(function () use ($lines, $trial, $replaceOwn, $restore, $report): void {
                 $this->lock();
-                $report->equalSince = $this->equalSince();
-                $this->take($lines, $report, $trial, $replaceOwn);
+                $report->equalSince = $this->tables->equalSince();
+                $equalBefore = $this->take($lines, $report, $trial, $replaceOwn, $restore);
                 if ($trial) {
                     throw new TrialEnded;
                 }
-                $this->audit->record('article_data.taken_over', null, $report->forAuditLog());
+                $this->audit->record($restore ? ArticleDataTables::RESTORED_EVENT : 'article_data.taken_over', null, [...$report->forAuditLog(), ...($restore ? ['equal_since' => $equalBefore] : [])]);
             });
         } catch (TrialEnded) {
             // Meant to be: nothing was kept.
@@ -87,17 +89,11 @@ final class ArticleDataTakeover
         DB::statement('lock table '.implode(', ', [...array_keys(ArticleDataTables::all()), ...self::STOCK_TABLES]).' in share row exclusive mode');
     }
 
-    private function equalSince(): ?string
-    {
-        $moment = DB::table('audit_log')->where('tenant_id', $this->tenancy->id())->whereIn('event', self::EQUAL_EVENTS)->max('occurred_at');
-
-        return is_string($moment) ? $moment : null;
-    }
-
     /**
      * @param  iterable<string>  $lines
+     * @return string|null since when the Hub that wrote the lines was equal to another one
      */
-    private function take(iterable $lines, ArticleDataReport $report, bool $trial, bool $replaceOwn): void
+    private function take(iterable $lines, ArticleDataReport $report, bool $trial, bool $replaceOwn, bool $restore): ?string
     {
         $head = null;
         $prepared = $ended = false;
@@ -124,12 +120,13 @@ final class ArticleDataTakeover
                 $report->notes($entry['notes'] ?? null);
             } elseif (is_string($entry['prints'] ?? null) && ! $prepared) {
                 $this->theirs[$this->known($entry['prints'])] = ($this->theirs[$entry['prints']] ?? []) + $this->prints($entry['rows'] ?? null);
+                $this->made[$entry['prints']] = ($this->made[$entry['prints']] ?? []) + $this->moments($entry['made'] ?? null);
             } else {
                 if (! $prepared) {
                     $prepared = true;
-                    if (! $this->prepare($report, $trial, $replaceOwn)) {
+                    if (! $this->prepare($report, $trial, $replaceOwn, $restore)) {
                         // A trial that met something that stands in the way: the report is complete, the rest cannot be tried.
-                        return;
+                        return null;
                     }
                 }
                 if (isset($entry['end'])) {
@@ -182,6 +179,8 @@ final class ArticleDataTakeover
         }
         $report->stock($this->stockBefore, $stock, $this->stock->take($stock, $this->stockBefore));
         $this->compare($stock);
+
+        return is_string($head['equal_since'] ?? null) ? $head['equal_since'] : null;
     }
 
     /**
@@ -190,10 +189,10 @@ final class ArticleDataTakeover
      *
      * @return bool false when a trial cannot go on
      */
-    private function prepare(ArticleDataReport $report, bool $trial, bool $replaceOwn): bool
+    private function prepare(ArticleDataReport $report, bool $trial, bool $replaceOwn, bool $restore): bool
     {
         $this->stockBefore = $this->stock->current();
-        $different = [];
+        $different = $deleted = [];
         foreach (ArticleDataTables::all() as $table => $rules) {
             $mine = $this->tables->fingerprints($table, $rules);
             $theirs = $this->theirs[$table] ?? [];
@@ -204,9 +203,14 @@ final class ArticleDataTakeover
             $report->table($table, count($theirs), count($mine), count($new), count($different[$table]), count($this->gone[$table]));
             $own = $this->changedHere($table, [...$this->gone[$table], ...$different[$table]], $report->equalSince);
             $report->own($table, $this->labels($table, $own));
+            // On the way back this cannot be told from what the takeover deleted; it returns either way.
+            $count = $restore ? 0 : $this->deletedHere($table, $new, $report->equalSince);
+            if ($count > 0) {
+                $deleted[] = "{$table} ({$count}x)";
+            }
         }
         $report->own('voorraad', $this->labels('articles', $this->stock->bookedSince($report->equalSince)));
-        $report->own('verwijderd of samengevoegd', $this->deletedHere($report->equalSince));
+        $report->own('verwijderd of samengevoegd', $deleted);
         if ($report->hasOwn() && ! $trial && ! $replaceOwn) {
             throw new StartDataRefused("In deze Hub is zelf iets aan artikelen of voorraad gewijzigd; er is niets overgenomen. Dit zou verloren gaan:\n".implode("\n", $report->ownLines()));
         }
@@ -220,6 +224,10 @@ final class ArticleDataTakeover
             if (in_array($table, $loose, true)) {
                 $this->delete($table, [...$this->gone[$table], ...$different[$table]]);
                 $this->gone[$table] = [];
+            } elseif (in_array($table, ArticleDataTables::GO_FIRST, true)) {
+                $this->delete($table, $this->gone[$table]);
+                $this->gone[$table] = [];
+                $this->letGo($table, $different[$table]);
             } else {
                 $this->letGo($table, [...$this->gone[$table], ...$different[$table]]);
             }
@@ -250,17 +258,15 @@ final class ArticleDataTakeover
     }
 
     /**
-     * What was deleted or merged here leaves no row behind, only a line in the audit log.
+     * The given rows of the other Hub that were there when both were equal, so they were deleted or merged here since.
      *
-     * @return list<string>
+     * @param  array<string, string>  $missing  by id
      */
-    private function deletedHere(?string $since): array
+    private function deletedHere(string $table, array $missing, ?string $since): int
     {
-        $events = DB::table('audit_log')->where('tenant_id', $this->tenancy->id())->when($since !== null, static fn (Builder $query): Builder => $query->where('occurred_at', '>', $since))
-            ->whereRaw("event ~ '^(articles|suppliers|stock|freight)\\..*(deleted|removed|merged|unstocked)$'")
-            ->groupBy('event')->orderBy('event')->selectRaw("event || ' (' || count(*) || 'x)' as line")->pluck('line')->all();
+        $equal = $since === null ? 0 : CarbonImmutable::parse($since)->getTimestamp();
 
-        return array_values(array_filter($events, is_string(...)));
+        return count(array_filter(array_keys($missing), fn (string $id): bool => ($this->made[$table][$id] ?? PHP_INT_MAX) < $equal));
     }
 
     /**
@@ -415,6 +421,21 @@ final class ArticleDataTakeover
         }
 
         return $prints;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function moments(mixed $rows): array
+    {
+        $moments = [];
+        foreach (is_array($rows) ? $rows : [] as $id => $made) {
+            if (is_string($id) && is_int($made)) {
+                $moments[$id] = $made;
+            }
+        }
+
+        return $moments;
     }
 
     /**

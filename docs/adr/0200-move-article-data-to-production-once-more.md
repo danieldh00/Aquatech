@@ -14,13 +14,14 @@ because that needs an empty Hub. After this move everything is entered in produc
    every row and all stock again. Not equal means nothing is kept: it is one transaction.
 3. **Stock as a count.** An article gets one movement to the new quantity, and the open purchase layers with price, freight and date. The
    history of the test stand stays there, because its orders and purchase orders do too.
-4. **Own work is not lost silently.** What was changed in production after both were equal stops the run, unless `--vervangen` is given. A row
+4. **Own work is not lost silently.** What was changed or deleted in production after both were equal stops the run, unless `--vervangen` is given. A deletion
+   is found by the date the row was made on the test stand, not by the names of audit events. A row
    that a document in production uses is never deleted, and an open stock count stops the run; there is no option around those two.
 5. **The trial is the real run, rolled back.** So it meets the same errors. It is VPS task 019 and writes nothing on the server.
 6. **The move itself is not in the list of open tasks.** The list is started as a whole; this step waits for the owner, with the result of the
    trial in front of him.
 7. **Two ways back.** A back-up of the whole database, and an encrypted copy of only the article data and stock. `--terug` uses the second, so
-   requests and customers of after the move stay.
+   requests and customers of after the move stay. After it production is its old self, so its own changes of before the move count again.
 
 ## Alternatives
 - Restore the database of the test stand in production: overwrites requests, users, settings and the website.

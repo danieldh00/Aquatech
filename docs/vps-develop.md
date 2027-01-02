@@ -67,7 +67,7 @@ Moves what was entered on the test stand after the first fill. Every step on the
 3. The move: `taak 0033 --overnemen`, with `--vervangen` only when the trial named own changes and the owner gives those up. For the gate this
    needs a line of its own in `vps.txt`, added after his yes. It makes a back-up and a copy first, and ends with "elke rij en alle voorraad is gelijk".
 4. Wrong after all: `taak 0033 --terug`. Articles and stock go back to the copy of before (kept 30 days); requests and customers stay. Work on
-   articles or stock of after the move stops it, unless `--vervangen` is given.
+   articles or stock of after the move stops it, unless `--vervangen` is given; what was deleted after the move comes back with it.
 5. From then on everything is entered in production. Switching off the test stand is a step of its own.
 
 ## Copy of production on develop (0016 + 0017)

@@ -69,6 +69,7 @@ grep -qx 'hub-prod artikelgegevens:overnemen --vervangen --no-interaction' "$FAK
 pass "the move makes a back-up and an encrypted copy first"
 
 run hub-prod --terug || fail "the way back"
+grep -qx 'hub-prod artikelgegevens:overnemen --terugzetten --no-interaction' "$FAKE_STATE/calls" || fail "as its own data, so own changes stay known"
 grep -q 'geheime rij van hub-prod' "$FAKE_STATE/received" || fail "puts the article data of production itself back"
 grep -q '^hub-test' "$FAKE_STATE/calls" && fail "the test stand has no part in it"
 echo kapot >>"$(find "$COPIES" -name '*.enc' | sort | tail -n1)"

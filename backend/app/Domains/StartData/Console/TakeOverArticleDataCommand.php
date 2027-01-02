@@ -13,14 +13,15 @@ final class TakeOverArticleDataCommand extends Command
 {
     protected $signature = 'artikelgegevens:overnemen
         {--proef : Doe alles en draai het weer terug; laat zien wat er zou veranderen}
-        {--vervangen : Vervang ook wat in deze Hub zelf aan artikelen of voorraad is gewijzigd}';
+        {--vervangen : Vervang ook wat in deze Hub zelf aan artikelen of voorraad is gewijzigd}
+        {--terugzetten : De gegevens zijn van deze Hub zelf, van voor het overnemen}';
 
     protected $description = 'Maak artikelen, leveranciers, prijzen en voorraad gelijk aan die van een andere Hub (van stdin); alles of niets';
 
     public function handle(ArticleDataTakeover $takeover): int
     {
         try {
-            $report = $takeover->run($this->lines(), $this->option('proef') === true, $this->option('vervangen') === true);
+            $report = $takeover->run($this->lines(), $this->option('proef') === true, $this->option('vervangen') === true, $this->option('terugzetten') === true);
         } catch (StartDataRefused $refused) {
             $this->error($refused->getMessage());
 

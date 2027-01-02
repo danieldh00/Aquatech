@@ -40,6 +40,7 @@ final class ArticleDataTakeoverTest extends TestCase
         app(TestDataSet::class)->fill();
         $this->travel(-3)->days();
         DB::table('articles')->update(['created_at' => now(), 'updated_at' => now()]);
+        DB::table('stock_movements')->update(['created_at' => now()]);
         $this->article = $this->text(DB::table('articles')->where('is_group', false)->orderBy('code')->value('id'));
         $this->second = $this->text(DB::table('articles')->where('is_group', false)->orderBy('code')->offset(1)->value('id'));
         $this->travelBack();
@@ -54,12 +55,14 @@ final class ArticleDataTakeoverTest extends TestCase
 
         // Production as it was: another category, another name, no picture, and a supplier that is gone on the test stand.
         $this->otherKey();
+        $this->travel(-2)->days();
         $old = $this->insert('item_categories', ['name' => 'Oud', 'level' => 1]);
         DB::table('articles')->where('id', $this->article)->update(['category_id' => $old, 'name' => 'Oude naam', 'sale_price_cents' => 1]);
         DB::table('article_images')->delete();
         DB::table('item_categories')->where('id', $category)->delete();
         $supplier = $this->insert('suppliers', ['name' => 'Weg BV', 'code' => 'WEG']);
-        $this->equalNow();
+        $this->travelBack();
+        $this->equalNow(daysAgo: 1);
         $customers = DB::table('customers')->orderBy('id')->get()->toJson();
         $settings = DB::table('settings')->orderBy('id')->get()->toJson();
         $quotes = DB::table('quote_lines')->orderBy('id')->get()->toJson();
@@ -158,16 +161,19 @@ final class ArticleDataTakeoverTest extends TestCase
 
     public function test_what_was_done_in_this_hub_itself_is_only_replaced_when_asked(): void
     {
+        $link = $this->insert('article_suppliers', ['article_id' => $this->second, 'supplier_id' => $this->insert('suppliers', ['name' => 'Enige BV', 'code' => 'ENIG'])]);
+        DB::table('article_suppliers')->where('id', $link)->update(['created_at' => now()->subDays(3)]);
         $lines = $this->export();
         $this->emptyStock();
         $this->equalNow(daysAgo: 1);
+        // The only supplier of an article was taken away here: no row is left that says so.
+        DB::table('article_suppliers')->where('id', $link)->delete();
         $made = $this->insert('suppliers', ['name' => 'Hier gemaakt BV', 'code' => 'HIER']);
         DB::table('articles')->where('id', $this->article)->update(['name' => 'Hier veranderd', 'updated_at' => now()]);
         app(StockLedger::class)->book($this->second, Quantity::SCALE, StockMovement::RECEIPT, 'handmatig', '', null, 100);
-        DB::table('audit_log')->insert(['id' => Str::uuid7()->toString(), 'tenant_id' => app(Tenancy::class)->id(), 'event' => 'articles.deleted', 'occurred_at' => now()]);
 
         $refused = $this->refusal($lines);
-        foreach (['Hier gemaakt BV', 'Hier veranderd', 'voorraad: 1', 'articles.deleted (1x)'] as $part) {
+        foreach (['Hier gemaakt BV', 'Hier veranderd', 'voorraad: 1', 'article_suppliers (1x)'] as $part) {
             $this->assertStringContainsString($part, $refused);
         }
         $this->assertTrue(DB::table('suppliers')->where('id', $made)->exists());
@@ -195,25 +201,65 @@ final class ArticleDataTakeoverTest extends TestCase
 
     public function test_the_way_back_removes_what_the_takeover_added(): void
     {
-        $theirs = $this->export();
         $new = $this->article;
+        DB::table('articles')->where('id', $new)->update(['created_at' => now()]);
+        $theirs = $this->export();
         foreach (['quote_lines', 'web_order_lines', 'invoice_lines'] as $table) {
             DB::table($table)->where('article_id', $new)->update(['article_id' => null]);
         }
         $this->emptyStock();
         DB::table('article_components')->delete();
         DB::table('articles')->where('id', $new)->delete();
-        $this->equalNow();
+        $this->equalNow(daysAgo: 1);
         $mine = $this->export();
         $before = DB::table('articles')->orderBy('id')->get()->toJson();
 
         $this->takeOver($theirs);
         $this->assertSame(1, DB::table('stock_movements')->where('article_id', $new)->count());
-        $this->takeOver($mine);
+        $this->takeOver($mine, restore: true);
 
         $this->assertSame($before, DB::table('articles')->orderBy('id')->get()->toJson());
         $this->assertSame([], array_filter($this->onHand(), static fn (mixed $quantity): bool => $quantity !== '0.0000'));
         $this->assertSame([[], []], array_values(array_slice(app(StockConsistency::class)->differences(), 0, 2)));
+    }
+
+    public function test_after_the_way_back_own_work_is_still_recognised(): void
+    {
+        $theirs = $this->export();
+        $this->equalNow(daysAgo: 2);
+        DB::table('articles')->where('id', $this->article)->update(['name' => 'Hier veranderd', 'updated_at' => now()->subDay()]);
+        $mine = $this->export();
+
+        $this->takeOver($theirs, replaceOwn: true);
+        $this->takeOver($mine, restore: true);
+
+        $this->assertSame('Hier veranderd', DB::table('articles')->where('id', $this->article)->value('name'));
+        $this->assertStringContainsString('Hier veranderd', $this->refusal($theirs));
+        $this->takeOver($theirs, replaceOwn: true);
+        $this->assertNotSame('Hier veranderd', DB::table('articles')->where('id', $this->article)->value('name'));
+    }
+
+    public function test_suppliers_that_were_saved_again_come_along_under_their_new_id(): void
+    {
+        $supplier = $this->insert('suppliers', ['name' => 'Opnieuw BV', 'code' => 'OPN']);
+        DB::table('article_suppliers')->where('article_id', $this->article)->delete();
+        $link = fn (int $cents): string => $this->insert('article_suppliers', ['article_id' => $this->article, 'supplier_id' => $supplier, 'preferred' => true, 'cost_price_cents' => $cents]);
+        $pack = fn (string $of): string => $this->insert('article_supplier_packs', ['article_supplier_id' => $of, 'name' => 'Doos', 'qty' => 10, 'sort' => 0]);
+        $new = $link(200);
+        $newPack = $pack($new);
+        $lines = $this->export();
+
+        // Saving the suppliers of an article deletes its links and makes them again.
+        DB::table('article_suppliers')->where('id', $new)->delete();
+        $pack($link(100));
+        DB::table('article_suppliers')->where('article_id', $this->article)->update(['created_at' => now()->subDays(3), 'updated_at' => now()->subDays(3)]);
+        DB::table('article_supplier_packs')->update(['created_at' => now()->subDays(3), 'updated_at' => now()->subDays(3)]);
+        $this->equalNow(daysAgo: 1);
+        $this->takeOver($lines, trial: true);
+        $this->takeOver($lines);
+
+        $this->assertSame([$new => 200], DB::table('article_suppliers')->where('article_id', $this->article)->pluck('cost_price_cents', 'id')->all());
+        $this->assertSame([$newPack], DB::table('article_supplier_packs')->pluck('id')->all());
     }
 
     public function test_an_open_count_incomplete_foreign_or_older_data_changes_nothing(): void
@@ -240,8 +286,8 @@ final class ArticleDataTakeoverTest extends TestCase
         foreach ($fixed as $table) {
             foreach (DB::table('pg_indexes')->whereRaw('schemaname = current_schema()')->where('tablename', $table)->where('indexdef', 'like', 'CREATE UNIQUE%')->where('indexname', 'not like', '%_pkey')->pluck('indexdef') as $index) {
                 $index = $this->text($index);
-                // The pair of an article and a supplier never moves to another row.
-                if (str_contains($index, '(tenant_id, article_id, supplier_id)')) {
+                // A pair that returns under another id: the old row is deleted first.
+                if (in_array($table, ArticleDataTables::GO_FIRST, true) && str_contains($index, '(tenant_id, article_id, supplier_id)')) {
                     continue;
                 }
                 $covered = array_filter(array_keys(ArticleDataTables::LET_GO[$table] ?? []), static fn (string $column): bool => str_contains($index, $column));
@@ -253,9 +299,9 @@ final class ArticleDataTakeoverTest extends TestCase
     /**
      * @param  list<string>  $lines
      */
-    private function takeOver(array $lines, bool $trial = false, bool $replaceOwn = false): ArticleDataReport
+    private function takeOver(array $lines, bool $trial = false, bool $replaceOwn = false, bool $restore = false): ArticleDataReport
     {
-        return app()->make(ArticleDataTakeover::class)->run($lines, $trial, $replaceOwn);
+        return app()->make(ArticleDataTakeover::class)->run($lines, $trial, $replaceOwn, $restore);
     }
 
     /**
