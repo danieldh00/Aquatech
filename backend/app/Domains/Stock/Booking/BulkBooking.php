@@ -330,7 +330,7 @@ final class BulkBooking
                 $problems[] = StockText::get('book_cost', ['value' => $costText]);
             }
         }
-        $freight = $kind === self::RECEIPT && $quantity !== null ? $this->freight($row['transport'], $quantity, $problems) : null;
+        $freight = $kind === self::RECEIPT && $quantity !== null ? $this->freight(self::ownFreight($row, $line), $quantity, $problems) : null;
         [$fields, $linkId] = $this->fields($row, $line, $suppliers, $links, $problems);
         if ($problems !== []) {
             return [...$plan, 'status' => CountImport::ERROR, 'problems' => $problems];
@@ -368,8 +368,8 @@ final class BulkBooking
             if ($cost !== null && $cost !== $line['cost_price_cents']) {
                 $changes[] = ['label' => 'Inkoopprijs', 'from' => self::euro($line['cost_price_cents']), 'to' => self::euro($cost)];
             }
-            if ($freight !== null && CountImport::cents($row['transport']) !== $line['transport_cost_cents']) {
-                $changes[] = ['label' => 'Transportkosten per eenheid', 'from' => self::euro($line['transport_cost_cents'], 'leeg'), 'to' => self::perUnit($freight, $quantity)];
+            if ($freight !== null && ! self::sameFreight($row, $line)) {
+                $changes[] = ['label' => 'Transportkosten per eenheid', 'from' => $line['freight_unit'] === null ? self::euro($line['transport_cost_cents'], 'leeg') : self::unitAmount($line['freight_unit']), 'to' => self::perUnit($freight, $quantity)];
             }
         }
         foreach ($fields as $name => $new) {
@@ -396,7 +396,7 @@ final class BulkBooking
         $text = trim($row['quantity']);
         $quantity = CountImport::quantity($text);
         // Without a quantity the line is the article as it was downloaded, unless another amount was filled in.
-        if (trim($row['transport']) === '' || ($text === '' && CountImport::cents($row['transport']) === $line['transport_cost_cents'])) {
+        if (trim($row['transport']) === '' || ($text === '' && self::sameFreight($row, $line))) {
             return [...$plan, 'warnings' => [StockText::get('book_no_freight')]];
         }
         $problems = [];
@@ -438,6 +438,30 @@ final class BulkBooking
     }
 
     /**
+     * Whether the freight cell holds what the downloaded file filled in.
+     *
+     * @param  BookRow  $row
+     * @param  BookLine  $line
+     */
+    private static function sameFreight(array $row, array $line): bool
+    {
+        $before = $line['freight_unit'] ?? ($line['transport_cost_cents'] === null ? null : $line['transport_cost_cents'] * 100);
+
+        return $before !== null && CountImport::amount(trim($row['transport'])) === $before;
+    }
+
+    /**
+     * The freight cell of a receipt; empty when it is the untouched estimate, because CostLayers then works out the exact one.
+     *
+     * @param  BookRow  $row
+     * @param  BookLine  $line
+     */
+    private static function ownFreight(array $row, array $line): string
+    {
+        return $line['freight_unit'] !== null && self::sameFreight($row, $line) ? '' : $row['transport'];
+    }
+
+    /**
      * The freight of a whole receipt in cents, from the amount per unit in the file (up to four decimals, so a small amount
      * per unit still adds up to the invoice); null for an empty cell.
      *
@@ -450,7 +474,7 @@ final class BulkBooking
             return null;
         }
         $perUnit = CountImport::amount($text);
-        $freight = $perUnit === null ? null : round($perUnit / 100 * $quantity / Quantity::SCALE);
+        $freight = $perUnit === null ? null : round($perUnit * $quantity / (100 * Quantity::SCALE));
         if ($freight === null || $freight > self::MAX_FREIGHT) {
             $problems[] = StockText::get('book_freight', ['value' => $text]);
 
@@ -625,6 +649,12 @@ final class BulkBooking
     /** Freight of a whole receipt as an amount per unit: two decimals, or up to four when it needs them. */
     private static function perUnit(int $freightCents, int $quantity): string
     {
-        return '€ '.(string) preg_replace('/00$/', '', number_format($freightCents / 100 * Quantity::SCALE / $quantity, 4, ',', '.'));
+        return self::unitAmount((int) round($freightCents * 100 * Quantity::SCALE / $quantity));
+    }
+
+    /** Ten-thousandths of a euro: two decimals, or four when it needs them. */
+    private static function unitAmount(int $amount): string
+    {
+        return '€ '.(string) preg_replace('/00$/', '', number_format($amount / 10000, 4, ',', '.'));
     }
 }

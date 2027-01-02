@@ -6,15 +6,17 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\CategoryScope;
 use App\Domains\Stock\Quantity;
+use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Suppliers\Supplier;
 
 /**
  * The articles of the page "Voorraad boeken" (Melding: TAK-0322) with what the page and the Excel file show: stock,
  * purchase price, transport, cost price, minimum and maximum stock and the order unit of the supplier line. The same
- * list feeds the page, the Excel download and the check of the import.
+ * list feeds the page, the Excel download and the check of the import. `freight_unit` is the freight per unit of the last
+ * receipt with freight in ten-thousandths of a euro: what a new receipt gets as its estimate (Melding: TAK-0679).
  *
- * @phpstan-type BookLine array{id: string, code: string, name: string, unit: string, group_code: string, group_name: string, on_hand: int, cost_price_cents: int|null, transport_cost_cents: int|null, landed_cents: int|null, min_qty: int, max_qty: int|null, supplier_link_id: string|null, supplier: string, manufacturer_code: string, order_qty: int|null}
+ * @phpstan-type BookLine array{id: string, code: string, name: string, unit: string, group_code: string, group_name: string, on_hand: int, cost_price_cents: int|null, transport_cost_cents: int|null, freight_unit: int|null, landed_cents: int|null, min_qty: int, max_qty: int|null, supplier_link_id: string|null, supplier: string, manufacturer_code: string, order_qty: int|null}
  */
 final class BookArticles
 {
@@ -91,6 +93,16 @@ final class BookArticles
             }
         }
 
+        $freight = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            // The same layer as CostLayers::estimateFreight().
+            $last = StockLayer::query()->selectRaw('distinct on (article_id) article_id, quantity, freight_cents')->whereIn('article_id', $chunk)->whereNotNull('freight_cents')
+                ->orderBy('article_id')->orderByDesc('received_at')->orderByDesc('created_at')->orderByDesc('id')->get();
+            foreach ($last as $layer) {
+                $freight[$layer->article_id] = (int) round((int) $layer->freight_cents * 100 * Quantity::SCALE / Quantity::parse($layer->quantity));
+            }
+        }
+
         $links = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
             foreach (ArticleSupplier::query()->whereIn('article_id', $chunk)->orderByDesc('preferred')->orderBy('id')->get() as $link) {
@@ -114,6 +126,7 @@ final class BookArticles
                 'on_hand' => $level === null ? 0 : Quantity::parse($level->on_hand),
                 'cost_price_cents' => $article->cost_price_cents,
                 'transport_cost_cents' => $article->transport_cost_cents,
+                'freight_unit' => $freight[$article->id] ?? null,
                 'landed_cents' => Article::landedCost($article->cost_price_cents, $article->transport_cost_cents),
                 'min_qty' => $level === null ? 0 : Quantity::parse($level->min_qty),
                 'max_qty' => $level?->reorder_qty === null ? null : Quantity::parse($level->reorder_qty),

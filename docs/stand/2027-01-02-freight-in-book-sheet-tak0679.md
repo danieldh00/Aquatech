@@ -4,3 +4,4 @@
 - New kind "Transportkosten aanvullen" for receipts that are booked already: same file, no stock movement, sets the freight of the layer.
 - Choices: the freight is stored per receipt in whole cents from an amount per unit of up to four decimals; the article shows it per unit in whole cents, as before. The sales price does not follow freight. A line that fits two receipts is never guessed.
 - No migration. Not on the page itself: freight is filled in in the file.
+- Follow-up: the downloaded file carries the freight per unit of the last receipt in four decimals (`freight_unit`). Left as it is, a receipt keeps the exact estimate; another amount counts as typed.

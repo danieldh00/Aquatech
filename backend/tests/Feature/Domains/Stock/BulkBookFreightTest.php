@@ -7,6 +7,7 @@ use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockMovement;
 use App\Models\User;
+use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -89,6 +90,37 @@ final class BulkBookFreightTest extends TestCase
         $this->send('transport', [['A', '', '1,00', '0,40']])->assertOk()->assertJsonPath('counts.fout', 1);
         $this->send('transport', [['B', '', '1,00', '0,40']])->assertOk()->assertJsonPath('counts.wijzigt', 1);
         $this->send('transport', [['B', '', '1,00', '0,20'], ['C', '', '1,00', '']])->assertOk()->assertJsonPath('counts.overgeslagen', 2);
+    }
+
+    public function test_a_downloaded_file_with_only_quantities_keeps_the_exact_estimate(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('999', 81);
+        $this->send('ontvangst', [['999', '1000', '0,81', '0,1044']], true)->assertOk();
+
+        $sheet = (new XlsxReader)->read((string) $this->get('/api/stock/book-sheet?articles[]='.$article->id)->assertOk()->getContent());
+        $column = array_search('Transportkosten per eenheid', $sheet['headers'], true);
+        $this->assertIsInt($column);
+        $filled = str_replace('.', ',', (string) $sheet['rows'][0]['cells'][$column]);
+        $this->assertSame('0,1044', $filled, 'not rounded to whole cents');
+
+        $this->travel(1)->minutes();
+        $check = $this->send('ontvangst', [['999', '500', '0,81', $filled]])->assertOk()->assertJsonPath('totals.freight_cents', 0);
+        $this->assertSame(['Voorraad'], $check->json('rows.0.changes.*.label'));
+        $this->send('ontvangst', [['999', '500', '0,81', $filled]], true)->assertOk();
+        $last = StockLayer::query()->orderByDesc('received_at')->orderByDesc('id')->firstOrFail();
+        $this->assertSame([5220, CostLayers::ESTIMATED], [$last->freight_cents, $last->freight_source]);
+
+        // An amount typed by hand that only differs after the cents still counts, and is shown.
+        $typed = $this->send('ontvangst', [['999', '500', '0,81', '0,10']])->assertOk()->assertJsonPath('totals.freight_cents', 5000);
+        $this->assertSame(['label' => 'Transportkosten per eenheid', 'from' => '€ 0,1044', 'to' => '€ 0,10'], $typed->json('rows.0.changes.1'));
+    }
+
+    public function test_half_a_cent_is_rounded_up(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->article('999', 81);
+        $this->send('ontvangst', [['999', '150', '0,81', '0,0029']])->assertOk()->assertJsonPath('totals.freight_cents', 44);
     }
 
     public function test_a_freight_invoice_stays_and_a_later_one_replaces_the_amount_of_the_file(): void
