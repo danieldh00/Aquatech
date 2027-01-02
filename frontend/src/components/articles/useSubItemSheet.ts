@@ -6,7 +6,7 @@ import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /** Same limit as the server (SubItemRowsRequest). */
 const MAX_ROWS = 200
-const TOO_MANY = `Plak hoogstens ${String(MAX_ROWS)} nummers tegelijk. Er is niets ingevuld.`
+export const TOO_MANY = `Plak hoogstens ${String(MAX_ROWS)} nummers tegelijk. Er is niets ingevuld.`
 const CHECK_DELAY_MS = 400
 
 type SubRow = Article['sub_items'][number]
@@ -25,7 +25,7 @@ export interface AddedRow {
   thread: string
   linkId: string | null
   confirmed: boolean
-  /** From the empty field below the list and not changed since: it leaves again when its article is in the list already. */
+  /** From the field for new codes and not changed since: it leaves again when its article is in the list already. */
   loose: boolean
 }
 
@@ -55,7 +55,7 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
   const proposed = ref<Record<string, string>>({})
   const checks = ref<Record<string, SubItemRowCheck>>({})
   const error = ref<string | null>(null)
-  /** What the empty field below the list did not add, because it is in the list already. */
+  /** What the field for new codes did not add, because it is in the list already. */
   const skipped = ref<string[]>([])
   const saving = ref(false)
   let sequence = 0
@@ -170,7 +170,7 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     added.value = [...added.value, newRow(number, value)]
   }
 
-  /** The empty field below the list: one new row per number that is not in the list yet; the rows that are there stay as they are. */
+  /** The field for new codes: one new row per number that is not in the list yet; the rows that are there stay as they are. */
   function addNumbers(numbers: readonly string[]): void {
     if (saving.value) return
     const listed = new Map([...added.value.map((row) => [numberKey(row.number), 'nieuwe rij'] as const), ...rows.value.map((row) => [numberKey(numberOf(row)), row.code] as const)])
@@ -195,7 +195,7 @@ export function useSubItemSheet(group: () => Article, rows: Ref<SubRow[]>, emitS
     if (fresh.length > 0) added.value = [...added.value, ...fresh]
   }
 
-  /** Everything that is pasted in the empty field counts, one number too. */
+  /** Everything that is pasted in the field for new codes counts, one number too. */
   function pasteNew(event: ClipboardEvent): void {
     event.preventDefault()
     addNumbers(pastedColumn(event.clipboardData?.getData('text/plain') ?? ''))
