@@ -1,3 +1,5 @@
+import { ApiValidationError } from '@/api/errors'
+
 import { fetchPushState, forgetPhone, registerPhone, type PhoneSubscription } from './api/push'
 import { platformOf, runsAsApp } from './install-tip'
 
@@ -111,7 +113,13 @@ export async function enablePush(publicKey: string): Promise<boolean> {
   subscription ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) })
   const phone = asPhone(subscription)
   if (phone === null) return false
-  await registerPhone(phone, deviceLabel(navigator.userAgent))
+  try {
+    await registerPhone(phone, deviceLabel(navigator.userAgent))
+  } catch (error) {
+    // Refused for good, not a lost connection: a subscription that stays would say that notifications are on.
+    if (error instanceof ApiValidationError) await subscription.unsubscribe().catch(() => undefined)
+    throw error
+  }
   localStorage.removeItem(RESUME_KEY)
   return true
 }

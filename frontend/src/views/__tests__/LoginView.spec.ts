@@ -173,6 +173,15 @@ describe('LoginView', () => {
     expect(wrapper.get('label[for="code"]').text()).toBe('Herstelcode')
   })
 
+  it('no longer speaks of Microsoft after going back to the password', async () => {
+    const { wrapper } = await mountAt('/inloggen?stap=code', { 'POST /api/auth/login': [200, { two_factor: true }] })
+    expect(wrapper.text()).toContain('Microsoft vroeg niet om een tweede stap')
+    await wrapper.findAll('button').find((b) => b.text() === 'Terug naar inloggen')?.trigger('click')
+    await signIn(wrapper)
+    expect(wrapper.find('#code').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Microsoft vroeg niet')
+  })
+
   it('goes back from the code to the password', async () => {
     const { wrapper } = await mountAt('/inloggen', { 'POST /api/auth/login': [200, { two_factor: true }] })
     await signIn(wrapper)

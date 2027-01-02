@@ -67,7 +67,8 @@ const ownFrame = computed(() => ['login', 'first-start', 'set-password', 'micros
 const signedIn = computed(() => session.user !== null)
 /** A customer (role of the kind klant) gets no sidebar, like in the old app: only the navy top bar with the title "Mijn portaal". */
 const customerOnly = computed(() => session.user?.role?.kind === 'klant')
-const hasSidebar = computed(() => signedIn.value && !customerOnly.value)
+const forStaff = computed(() => signedIn.value && !customerOnly.value)
+const hasSidebar = computed(() => forStaff.value && !ownFrame.value)
 
 /** A while after signing in, so it never competes with the first screen. */
 const SHOP_IMAGES_DELAY = 20_000
@@ -99,7 +100,7 @@ onBeforeUnmount(() => {
 /** Recomputed when the session changes, so another user never sees the previous user's entries. */
 const allGroups = computed<NavGroup[]>(() => (session.user === null ? [] : visibleNavigation(navigation, can)))
 /** Choosing between the parts of the company only makes sense for somebody who sees something of both (Melding: TAK-0621). */
-const showParts = computed(() => hasSidebar.value && partsIn(allGroups.value).size === PARTS.length)
+const showParts = computed(() => forStaff.value && partsIn(allGroups.value).size === PARTS.length)
 // The choice of an earlier role would keep filtering the lists without a switch to change it.
 watch(() => session.user !== null && !showParts.value && part.value !== '', (left) => {
   if (left) choosePart('')

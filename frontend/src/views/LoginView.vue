@@ -17,8 +17,8 @@ const router = useRouter()
 const { busy, error, fieldError, run } = useSubmit()
 
 /** Coming from Microsoft, which asked for no second step (MicrosoftTerugView): the own code follows here. */
-const fromMicrosoft = route.query.stap === 'code'
-const step = ref<'password' | 'code'>(fromMicrosoft ? 'code' : 'password')
+const fromMicrosoft = ref(route.query.stap === 'code')
+const step = ref<'password' | 'code'>(fromMicrosoft.value ? 'code' : 'password')
 const microsoft = ref(false)
 const useRecovery = ref(false)
 const email = ref('')
@@ -34,7 +34,7 @@ const passwordSet = route.query.wachtwoord === 'ingesteld'
 /** A fresh install has no account yet: the first-start screen takes over (closed by the server once an account exists). */
 onMounted(async () => {
   void microsoftEnabled().then((enabled) => { microsoft.value = enabled }).catch(() => undefined)
-  if (fromMicrosoft) {
+  if (fromMicrosoft.value) {
     codeInput.value?.focus()
     // A reload starts over: the step before the code is only known to the server, and for a short time.
     await router.replace({ name: 'login', query: { ...route.query, stap: undefined } })
@@ -92,6 +92,7 @@ function toggleRecovery(): void {
 /** Another account, or no phone at hand: start over. */
 function backToPassword(): void {
   step.value = 'password'
+  fromMicrosoft.value = false
   useRecovery.value = false
   code.value = ''
   error.value = null
