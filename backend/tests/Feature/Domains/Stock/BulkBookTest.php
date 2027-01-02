@@ -229,7 +229,7 @@ final class BulkBookTest extends TestCase
 
         $response = $this->get('/api/stock/book-sheet?categories[]='.$child->id)->assertOk();
         $table = (new XlsxReader)->read((string) $response->getContent());
-        $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'], $table['headers']);
+        $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad (alleen info)', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs (alleen info)', 'Waarde (alleen info)', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'], $table['headers']);
         $this->assertCount(1, $table['rows']);
         $cells = $table['rows'][0]['cells'];
         $this->assertSame('A.1', $cells[0]);

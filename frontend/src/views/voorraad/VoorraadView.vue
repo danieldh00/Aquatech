@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import { categoryLabels, fetchCatalogue } from '@/api/articles'
 import { ApiError } from '@/api/errors'
 import {
   bookMovement,
@@ -38,13 +39,13 @@ import { formatQuantity, inputToQuantity, quantityToInput } from '@/utils/quanti
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import { can } from '@/session'
 import type { SortState } from '@/components/ui/sort'
-import { choiceField, dayField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
+import { choiceField, dayField, idField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 import StockThen from './StockThen.vue'
 
 /**
  * Artikelen > Voorraad: stock per article with location and minimum, the KPI's (in stock, below minimum, shortage,
- * value at purchase price) and per article the settings, a booking by hand (receipt, correction, count) and the log.
+ * value at purchase price, of what is found) and per article the settings, a booking by hand (receipt, correction, count) and the log.
  * With "Stand op" it shows the stock and its value at the end of an earlier day (Melding: TAK-0543).
  */
 
@@ -57,6 +58,8 @@ const notice = ref<string | null>(null)
 
 const search = ref('')
 const show = ref<StockShow>('actief')
+const category = ref('')
+const categoryOptions = ref<{ value: string; label: string }[]>([])
 /** An earlier day; empty or today = the stock of now. */
 const date = ref('')
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' })
@@ -88,15 +91,36 @@ const showOptions = [
 const kindOptions = MOVEMENT_KINDS.filter((kind) => (can('voorraad.correctie') ? ['ontvangst', 'correctie', 'telling'] : ['ontvangst']).includes(kind.value)).map((kind) => ({ value: kind.value, label: kind.label }))
 const kindLabels = new Map<string, string>(MOVEMENT_KINDS.map((kind) => [kind.value, kind.label]))
 
+/** What the tiles count: everything, or the articles found (Melding: TAK-0678). */
+const counted = ref({ category: '', narrowed: false })
+
+function selectionText(selection: { category: string; narrowed: boolean }): string {
+  if (selection.narrowed) return 'deze selectie'
+  if (selection.category === '') return 'alle voorraad'
+  return categoryOptions.value.find((option) => option.value === selection.category)?.label.split(' › ').pop() ?? 'deze selectie'
+}
+
+async function loadCategories(): Promise<void> {
+  try {
+    const categories = (await fetchCatalogue()).categories.filter((item) => !item.archived)
+    const labels = categoryLabels(categories)
+    categoryOptions.value = [{ value: '', label: 'Alle categorieën' }, ...categories.map((item) => ({ value: item.id, label: labels.get(item.id) ?? item.name }))]
+  } catch {
+    // Without the list there is no choice; the stock itself still works.
+    categoryOptions.value = []
+  }
+}
+
 const kpis = computed(() => {
   const values = kpiValues.value
   if (values === null) return []
+  const counts = selectionText(counted.value)
   return [
     { label: 'Op voorraad', value: String(values.in_stock) },
     { label: 'Onder minimum', value: String(values.below_minimum) },
     { label: 'Tekort', value: String(values.shortage) },
     ...(can('gegevens.inkoopprijzen')
-      ? [{ label: values.unknown_articles > 0 ? `Waarde inkoop (${String(values.unknown_articles)} zonder prijs)` : 'Waarde inkoop', value: formatCents(values.value_cents) }]
+      ? [{ label: values.unknown_articles > 0 ? `Waarde inkoop ${counts} (${String(values.unknown_articles)} zonder prijs)` : `Waarde inkoop ${counts}`, value: formatCents(values.value_cents) }]
       : []),
   ]
 })
@@ -116,11 +140,13 @@ async function load(): Promise<void> {
   }
   loading.value = true
   try {
-    const result = await fetchStock({ search: search.value, show: show.value, page: page.value, perPage: pageSize.value })
+    const asked = { category: category.value, narrowed: search.value.trim() !== '' || !['actief', 'alle'].includes(show.value) }
+    const result = await fetchStock({ search: search.value, category: category.value, show: show.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     lines.value = result.data
     total.value = result.total
     kpiValues.value = result.kpis
+    counted.value = asked
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -133,7 +159,7 @@ async function load(): Promise<void> {
 /** Excel of the list with the current search and "Toon" choice, like the export of the old screen. */
 async function exportExcel(): Promise<void> {
   try {
-    const result = await downloadStock(earlier.value ? { search: search.value, date: date.value } : { search: search.value, show: show.value })
+    const result = await downloadStock(earlier.value ? { search: search.value, category: category.value, date: date.value } : { search: search.value, category: category.value, show: show.value })
     saveFile(result.blob, result.filename)
   } catch (error) {
     loadError.value = errorText(error)
@@ -142,12 +168,14 @@ async function exportExcel(): Promise<void> {
 
 const { filtered } = useListAddress({
   zoek: textField(search),
+  categorie: idField(category),
   show: choiceField(show, showOptions),
   stand_op: dayField(date),
   sorteer: rowSortField(sort, () => columns),
 }, { page, pageSize, load })
 
 onMounted(async () => {
+  void loadCategories()
   if (filtered) {
     // The preloaded first page is the unfiltered list.
     await load()
@@ -302,6 +330,14 @@ function dateTime(value: string): string {
         autocomplete="off"
       />
       <UiSelect
+        v-if="categoryOptions.length > 1"
+        id="v-category"
+        v-model="category"
+        class="auto category"
+        aria-label="Categorie"
+        :options="categoryOptions"
+      />
+      <UiSelect
         v-if="!earlier"
         id="v-show"
         class="auto"
@@ -338,6 +374,8 @@ function dateTime(value: string): string {
         v-model:page-size="pageSize"
         :date="date"
         :search="search"
+        :category="category"
+        :counted="selectionText({ category, narrowed: search.trim() !== '' })"
       />
       <div
         v-else
@@ -613,6 +651,14 @@ function dateTime(value: string): string {
 </template>
 
 <style scoped>
+/* A long category path would push the other filters to a second row. */
+@media (width > 760px) {
+  .art-filters .category {
+    flex: 0 1 220px;
+    width: 220px;
+  }
+}
+
 .on-date {
   display: inline-flex;
   gap: 8px;

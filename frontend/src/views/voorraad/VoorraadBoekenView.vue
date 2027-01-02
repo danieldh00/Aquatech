@@ -48,7 +48,8 @@ import { saveFile } from '@/utils/save-file'
  * "Controleren" shows what will be booked (nothing is written); "Boeken" books one movement per article. The same
  * list is an Excel file (download, fill in, read in again) that can also update manufacturer code, minimum and
  * maximum stock and the order unit. Another choice of articles keeps what is typed for articles that stay in the list, and
- * asks before typed articles leave it (Melding: TAK-0530).
+ * asks before typed articles leave it (Melding: TAK-0530). The freight per unit comes from the file: with a receipt, or
+ * afterwards on booked receipts with the kind "Transportkosten aanvullen" (Melding: TAK-0679).
  */
 
 const kind = ref<BookKind>('ontvangst')
@@ -68,7 +69,7 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 /** The last check and the input it belongs to: other input makes it void, so nothing unchecked is ever booked. */
 const checked = ref<{ input: string; result: CountImportPreview } | null>(null)
-const done = ref<BookingDone | null>(null)
+const done = ref<(BookingDone & { freight: boolean }) | null>(null)
 // Key of the booking attempt that is running or broke: sending the same input again books no article twice (TAK-0333).
 const attempt = createAttempt()
 const skipErrors = ref(false)
@@ -83,7 +84,7 @@ const hasFilter = computed(() => categoryIds.value.length > 0 || supplier.value 
 const filter = computed<BookFilter>(() => ({ categories: categoryIds.value, supplier: supplier.value, articles: selectedArticles.value }))
 /** Whoever may not see purchase prices books at the current one, and only the extra action brings more than a receipt (TAK-0350). */
 const seesCost = can('gegevens.inkoopprijzen')
-const kinds = can('voorraad.correctie') ? BOOK_KINDS : BOOK_KINDS.filter((item) => item.value === 'ontvangst')
+const kinds = can('voorraad.correctie') ? BOOK_KINDS.filter((item) => seesCost || item.value !== 'transport') : BOOK_KINDS.filter((item) => item.value === 'ontvangst')
 const showsPrice = computed(() => seesCost && kind.value !== 'afboeken')
 
 /** The lines under their article group, in the order the server gave (group, then code). */
@@ -296,6 +297,7 @@ async function book(): Promise<void> {
   if (refused()) return
   await run(async () => {
     const chosen = file.value
+    const freight = kind.value === 'transport'
     const input = { ...options(), batch: attempt.keyFor([checkInput.value, note.value.trim()]) }
     let result: BookingDone
     try {
@@ -312,7 +314,7 @@ async function book(): Promise<void> {
     quantities.value = {}
     prices.value = {}
     await load()
-    done.value = result
+    done.value = { ...result, freight }
   })
 }
 
@@ -349,7 +351,9 @@ const statusLabel: Record<CountImportStatus, { label: string; tone: 'info' | 'ne
 const writable = computed(() => preview.value?.counts.wijzigt ?? 0)
 const wrong = computed(() => preview.value?.counts.fout ?? 0)
 const canBook = computed(() => writable.value > 0 && (wrong.value === 0 || skipErrors.value))
-const canCheck = computed(() => file.value !== null || filled.value.length > 0)
+/** Freight for booked receipts only comes from the file. */
+const fileOnly = computed(() => kind.value === 'transport' && file.value === null)
+const canCheck = computed(() => file.value !== null || (!fileOnly.value && filled.value.length > 0))
 const kindMissing = computed(() => kind.value === 'afboeken' && reason.value === '')
 </script>
 
@@ -397,7 +401,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
           Downloaden kan zodra je een categorie of leverancier kiest. Een ingevuld bestand inlezen kan meteen.
         </template>
         <template v-else>
-          Vul het gedownloade bestand in en lees het weer in. Daarin kun je ook {{ seesCost ? 'Fabrikantcode, Minimum, Maximum voorraad en Bestellen per' : 'Minimum en Maximum voorraad' }} aanpassen; een lege cel verandert niets.
+          Vul het gedownloade bestand in en lees het weer in. Daarin kun je ook {{ seesCost ? 'Transportkosten per eenheid, Fabrikantcode, Minimum, Maximum voorraad en Bestellen per' : 'Minimum en Maximum voorraad' }} aanpassen; een lege cel verandert niets.
         </template>
       </p>
     </div>
@@ -495,6 +499,14 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         class="sub"
       >
         De aantallen komen uit het bestand. Kies hierboven de soort boeking en klik op Controleren.
+      </p>
+      <p
+        v-else-if="fileOnly"
+        class="sub"
+        data-test="book-transport-note"
+      >
+        Lees bij Excel inlezen hetzelfde bestand in waarmee je de ontvangst hebt geboekt, met Transportkosten per eenheid ingevuld.
+        De aantallen blijven gelijk en er wordt niets dubbel geboekt.
       </p>
       <p
         v-else-if="!hasFilter"
@@ -644,13 +656,13 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         </table>
       </div>
       <p
-        v-if="file === null && lines.length > 0"
+        v-if="file === null && !fileOnly && lines.length > 0"
         class="sub"
       >
         Een leeg Aantal wordt overgeslagen.
         <template v-if="seesCost">
           Inkoopprijs staat voorgevuld met de huidige prijs; een andere prijs wordt de nieuwe inkoopprijs van het artikel.
-          Transport en kostprijs zijn alleen ter info.
+          Transport en kostprijs zijn hier alleen ter info; transportkosten vul je in het Excel-bestand in.
         </template>
       </p>
 
@@ -669,7 +681,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
           data-test="book-summary"
         >
           <template v-if="file !== null">Bestand gekozen: {{ file.name }}</template>
-          <template v-else>{{ filled.length }} regels ingevuld, {{ formatQuantity(String(Math.round(filledTotal * 10000) / 10000)) }} stuks</template>
+          <template v-else-if="!fileOnly">{{ filled.length }} regels ingevuld, {{ formatQuantity(String(Math.round(filledTotal * 10000) / 10000)) }} stuks</template>
         </span>
         <UiButton
           v-if="file !== null"
@@ -702,7 +714,8 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
       :tone="done.failed.length > 0 ? 'warning' : 'success'"
       data-test="book-done"
     >
-      {{ done.updated }} artikelen geboekt, {{ done.unchanged }} ongewijzigd, {{ done.skipped }} overgeslagen. De mutaties staan bij Voorraad > Mutaties.
+      {{ done.updated }} artikelen {{ done.freight ? 'bijgewerkt' : 'geboekt' }}, {{ done.unchanged }} ongewijzigd, {{ done.skipped }} overgeslagen.
+      {{ done.freight ? 'De transportkosten tellen nu mee in de kostprijs en de voorraadwaarde.' : 'De mutaties staan bij Voorraad > Mutaties.' }}
       <p v-if="done.already_booked.length > 0">
         Al eerder geboekt in deze poging en nu overgeslagen: {{ done.already_booked.map((item) => item.code).join(', ') }}.
       </p>
@@ -739,6 +752,13 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
           data-test="book-value"
         >
           Waarde {{ formatCents(preview.totals.value_difference_cents) }}
+        </UiPill>
+        <UiPill
+          v-if="seesCost && (preview.totals.freight_cents ?? 0) > 0"
+          tone="neutral"
+          data-test="book-freight"
+        >
+          Transport in dit bestand {{ formatCents(preview.totals.freight_cents ?? 0) }}
         </UiPill>
       </div>
       <p

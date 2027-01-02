@@ -328,6 +328,14 @@ final class CountImport
     /** An amount in euros from a cell ("1,10", "€ 1.234,56", "1.10") in whole cents; null when it is no amount. */
     public static function cents(string $text): ?int
     {
+        $amount = self::amount($text);
+
+        return $amount === null ? null : intdiv($amount + 50, 100);
+    }
+
+    /** The same amount in ten-thousandths of a euro, for a price per unit of less than a cent. */
+    public static function amount(string $text): ?int
+    {
         $clean = str_replace(['€', ' ', "\u{a0}"], '', $text);
         if (str_contains($clean, ',') && str_contains($clean, '.')) {
             $clean = str_replace('.', '', $clean);
@@ -337,9 +345,8 @@ final class CountImport
             return null;
         }
         [$whole, $fraction] = array_pad(explode('.', $clean), 2, '');
-        $tenThousandths = (int) $whole * 10000 + (int) str_pad($fraction, 4, '0');
 
-        return intdiv($tenThousandths + 50, 100);
+        return (int) $whole * 10000 + (int) str_pad($fraction, 4, '0');
     }
 
     /** A date as dd-mm-jjjj, dd/mm/jjjj, dd.mm.jjjj or jjjj-mm-dd (also with a time) to jjjj-mm-dd; null when it does not exist. */

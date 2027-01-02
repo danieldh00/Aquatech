@@ -14,6 +14,7 @@ export const BOOK_KINDS = [
   { value: 'ontvangst', label: 'Ontvangst (erbij)' },
   { value: 'afboeken', label: 'Afboeken (eraf)' },
   { value: 'telling', label: 'Telling (voorraad wordt dit aantal)' },
+  { value: 'transport', label: 'Transportkosten aanvullen (voorraad blijft gelijk)' },
 ] as const
 export type BookKind = (typeof BOOK_KINDS)[number]['value']
 

@@ -16,7 +16,10 @@ use App\Support\Spreadsheet\XlsxWriter;
  */
 final class BookSheetExport
 {
-    public const array HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'];
+    /** Behind the heading of a figure that the import does not read (Melding: TAK-0679). */
+    private const string INFO = ' (alleen info)';
+
+    public const array HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad'.self::INFO, 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs'.self::INFO, 'Waarde'.self::INFO, 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'];
 
     /** Hoofdproduct is only there to filter on, so a long name does not widen the sheet. */
     private const int GROUP_WIDTH = 20;
@@ -50,7 +53,7 @@ final class BookSheetExport
         }
 
         return $this->writer->build(SensitiveData::sheets([['name' => 'Voorraad boeken', 'header' => self::HEADER, 'rows' => $rows]], [
-            SensitiveData::PURCHASE => ['Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde'],
+            SensitiveData::PURCHASE => ['Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs'.self::INFO, 'Waarde'.self::INFO],
         ], $viewer), ['Hoofdproduct' => self::GROUP_WIDTH]);
     }
 

@@ -17,7 +17,7 @@ import { formatQuantity } from '@/utils/quantity'
  * Artikelen > Voorraad with "Stand op": every article that had stock at the end of that day, archived ones too, with its
  * value then (Melding: TAK-0543). Location, minimum and reservations are only known for now, so they are not here.
  */
-const props = defineProps<{ date: string; search: string }>()
+const props = defineProps<{ date: string; search: string; category: string; counted: string }>()
 
 /** The page is that of the screen, which keeps it in the address and goes back to 1 for another day or search. */
 const page = defineModel<number>('page', { required: true })
@@ -38,7 +38,7 @@ const columns = [
 const stats = computed(() => (result.value === null ? [] : [
   { label: `Artikelen op ${shortDay(result.value.date)}`, value: String(result.value.total) },
   ...(can('gegevens.inkoopprijzen')
-    ? [{ label: result.value.kpis.unknown_articles > 0 ? `Waarde inkoop (${String(result.value.kpis.unknown_articles)} zonder prijs)` : 'Waarde inkoop', value: formatCents(result.value.kpis.value_cents) }]
+    ? [{ label: result.value.kpis.unknown_articles > 0 ? `Waarde inkoop ${props.counted} (${String(result.value.kpis.unknown_articles)} zonder prijs)` : `Waarde inkoop ${props.counted}`, value: formatCents(result.value.kpis.value_cents) }]
     : []),
 ]))
 
@@ -48,7 +48,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const answer = await fetchStockOnDate({ date: props.date, search: props.search, page: page.value, perPage: pageSize.value })
+    const answer = await fetchStockOnDate({ date: props.date, search: props.search, category: props.category, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     result.value = answer
     loadError.value = null
@@ -63,7 +63,7 @@ async function load(): Promise<void> {
 
 // Typing a year or a search text changes the question several times: ask once it stands still.
 let timer: ReturnType<typeof setTimeout> | undefined
-watch(() => [props.date, props.search], () => {
+watch(() => [props.date, props.search, props.category], () => {
   clearTimeout(timer)
   timer = setTimeout(() => void load(), LOAD_DELAY_MS)
 })
