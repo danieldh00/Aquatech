@@ -142,6 +142,7 @@ final class ArticleData
                 'id' => $sub->id,
                 'code' => $sub->code,
                 'name' => $sub->name,
+                'manufacturer_code' => $sub->manufacturer_code,
                 'sub_values' => (object) $sub->sub_values,
                 'sale_price_cents' => $sub->sale_price_cents,
                 'archived' => $sub->archived_at !== null,

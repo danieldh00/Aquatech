@@ -102,7 +102,7 @@ final class ArticleListFilter
      *
      * @return list<string>
      */
-    private static function withDescendants(string $categoryId): array
+    public static function withDescendants(string $categoryId): array
     {
         $children = [];
         foreach (Category::query()->select(['id', 'parent_id'])->whereNotNull('parent_id')->get() as $category) {

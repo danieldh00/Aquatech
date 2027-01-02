@@ -15,7 +15,7 @@ const groups = [
   { id: ids.article, code: 'WC-64', name: 'Knie \\" x tyleen' },
 ]
 
-const sub = (id: string, code: string, value: string) => ({ id, code, name: `Sub ${code}`, sub_values: { Variant: value }, sale_price_cents: 100, archived: false })
+const sub = (id: string, code: string, value: string) => ({ id, code, name: `Sub ${code}`, manufacturer_code: '', sub_values: { Variant: value }, sale_price_cents: 100, archived: false })
 
 const answers: Routes = {
   [`GET /api/articles/${ids.group}`]: [200, article({ id: ids.group, code: 'WC-64-2', is_group: true, sub_items: [sub(third, 'WC-64-2-25', '25')] })],

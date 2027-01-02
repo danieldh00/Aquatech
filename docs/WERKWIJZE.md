@@ -48,6 +48,11 @@ Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from col
 - **A bug always with a test:** first a test that shows the bug, then the fix.
 - **Visual:** a new screen or other look first gets mockup options on the report; build after approval.
 - **Public repo:** in PRs, commits and code only `Melding: TAK-xxxx`, never names, customer data or screenshots.
+- **Items of a second dashboard project** (Daniël 2027-01-01): the hourly run also picks up the meldingen and tasks of a project whose product moves into this one. For AquaTech that is aquatechservice.nl (PRJ-0010), marked `[website]`; every other project stays untouched.
+  - They are built in the Hub (`docs/features/website.md`), not in the old repository, and keep their own TAK code: codes are unique over all projects, so `Melding: TAK-xxxx`, the release gate and "done" work as for any other melding. Link the PR with its full URL.
+  - What visitors of the website see is approved by a person (Daniël 2026-12-29), not by Claude. Screens of the Hub follow the normal rule.
+  - Until the website runs from the Hub (`docs/website-overzetten.md`): texts, images and settings are changed in the admin of the live site, because the take-over brings them along and refuses after a change in the Hub. A PR that changes a public page stays a draft until after the switch, outside the PR of the builder thread: the switch itself changes nothing for visitors, and server task 0031 refuses it when the title, description, canonical address, headings or images of a page differ from the live site.
+  - Something broken on the live site goes to the owner right away and is fixed in the old repository by its own rules; its release waits for the owner. The same fix in the Hub gets its own task in AquaTech. That PR is the exception to the draft rule: it is merged and released together with the live fix, before the switch, because the take-over brings content along and no templates.
 
 ## Do not wait
 - Park what waits on the user and continue with the rest.

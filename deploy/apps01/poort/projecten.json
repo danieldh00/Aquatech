@@ -1,0 +1,38 @@
+{
+  "aquatech": {
+    "repo": "danieldh00/Aquatech",
+    "branch": "develop",
+    "script": "deploy/apps01/pve/servertaken.sh",
+    "no_approval_list": "deploy/apps01/pve/zonder-akkoord.txt",
+    "dir_name": "APP_DIR",
+    "dir": "/opt/apps/aquatech",
+    "checks": ["Claude code review", "Claude security review"]
+  },
+  "avanta": {
+    "repo": "danieldh00/Avanta-reizen",
+    "branch": "main",
+    "script": "deploy/apps01/servertaken.sh",
+    "no_approval_list": "deploy/apps01/zonder-akkoord.txt",
+    "dir_name": "BASE_DIR",
+    "dir": "/opt/apps/avanta",
+    "checks": ["Claude code review", "Claude security review"]
+  },
+  "basisproject": {
+    "repo": "danieldh00/Basisproject",
+    "branch": "master",
+    "script": "ops/servertaken.sh",
+    "no_approval_list": "ops/zonder-akkoord.txt",
+    "dir_name": "BASE_DIR",
+    "dir": "/opt/dashboard",
+    "checks": ["Claude code review", "Claude security review"]
+  },
+  "hardlooptool": {
+    "repo": "danieldh00/Hardlooptool",
+    "branch": "master",
+    "script": "ops/servertaken.sh",
+    "no_approval_list": "ops/zonder-akkoord.txt",
+    "dir_name": "BASE_DIR",
+    "dir": "/opt/hardlopen",
+    "checks": ["review", "security"]
+  }
+}

@@ -50,6 +50,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $incoterm
  * @property string $discount_note
  * @property string $notes
+ * @property string|null $delivery_location_id
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -73,7 +74,7 @@ final class Supplier extends Model
     public const array INCOTERMS = ['EXW', 'FCA', 'FOB', 'CIF', 'DAP', 'DDP'];
 
     /** @var list<string> */
-    protected $fillable = self::FIELDS;
+    protected $fillable = [...self::FIELDS, 'delivery_location_id'];
 
     /**
      * @return array<string, string>

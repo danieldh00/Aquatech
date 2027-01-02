@@ -148,6 +148,13 @@ final class Grants
             ->update(['revoked_at' => now(), 'access_hash' => null, 'refresh_hash' => null, 'updated_at' => now()]) > 0;
     }
 
+    /** Ends every consent of a user. */
+    public function revokeAll(string $userId): void
+    {
+        OAuthGrant::query()->where('user_id', $userId)->whereNull('revoked_at')
+            ->update(['revoked_at' => now(), 'access_hash' => null, 'refresh_hash' => null, 'updated_at' => now()]);
+    }
+
     /** Revokes the consent of an access or refresh token of this app (RFC 7009); unknown tokens do nothing. */
     public function revokeByToken(string $token, Client $client, bool $signedClient = true): void
     {

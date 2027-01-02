@@ -15,6 +15,7 @@ use App\Support\Spreadsheet\XlsxWriter;
 use App\Support\Spreadsheet\ZipReader;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -174,6 +175,27 @@ final class SpecificationsTest extends TestCase
         $this->putJson($url, [...$fields, 'customer_help' => " Hoe hoog de pomp perst.\n10 meter is 1 bar. "])->assertOk()->assertJsonPath('customer_help', "Hoe hoog de pomp perst.\n10 meter is 1 bar.");
         $this->putJson($url, $fields)->assertOk()->assertJsonPath('customer_help', "Hoe hoog de pomp perst.\n10 meter is 1 bar.");
         $this->putJson($url, [...$fields, 'customer_help' => ''])->assertOk()->assertJsonPath('customer_help', '');
+    }
+
+    /** Melding: TAK-0642. */
+    public function test_search_hints_are_stored_per_attribute_and_only_sent_to_beheer(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->postJson('/api/articles/spec-attributes', ['name' => 'Stroom', 'type' => 'getal', 'unit' => 'A', 'search_hints' => " In, rated current.\nNiet: Imax. "])
+            ->assertCreated()->assertJsonPath('search_hints', "In, rated current.\nNiet: Imax.")->json('id');
+        $id = is_string($id) ? $id : '';
+        $url = '/api/articles/spec-attributes/'.$id;
+        $fields = ['name' => 'Stroom', 'type' => 'getal', 'unit' => 'A'];
+        $this->putJson($url, [...$fields, 'search_hints' => str_repeat('a', 1001)])->assertUnprocessable()->assertJsonValidationErrors('search_hints');
+        // Not sent by a screen from before this field: stays.
+        $this->putJson($url, $fields)->assertOk()->assertJsonPath('search_hints', "In, rated current.\nNiet: Imax.");
+        $this->getJson('/api/articles/spec-attributes')->assertOk()->assertJsonPath('attributes.0.search_hints', "In, rated current.\nNiet: Imax.");
+
+        $category = $this->category('Bronpompen', 'Losse bronpompen');
+        $this->link($category, [['spec_attribute_id' => $id, 'position' => 0]]);
+        $article = $this->article('POMP-1', $category);
+        $this->assertStringNotContainsString('Imax', (string) $this->getJson("/api/articles/{$article->id}/specs")->assertOk()->getContent());
+        $this->putJson($url, [...$fields, 'search_hints' => ''])->assertOk()->assertJsonPath('search_hints', '');
     }
 
     public function test_subcategories_inherit_attributes_and_can_override_the_settings(): void
@@ -407,6 +429,34 @@ final class SpecificationsTest extends TestCase
         // Changed but the mark left in place: say so instead of skipping it silently.
         $edited = (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Materiaal', 'Vermogen (kW)'], 'rows' => [['LOS', 'Messing (standaard categorie)', '2,2']]]]);
         $upload($edited)->assertOk()->assertJsonPath('change_count', 1)->assertJsonPath('changes.0.new', '2,2 kW')->assertJsonPath('error_count', 1);
+    }
+
+    /** The type "bereik" is gone; what was filled in stays as text (Melding: TAK-0640). */
+    public function test_a_range_of_before_becomes_a_text_without_losing_a_number(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $migration = require database_path('migrations/0704_turn_range_spec_attributes_into_text.php');
+        $this->assertInstanceOf(Migration::class, $migration);
+        $this->assertTrue(method_exists($migration, 'down') && method_exists($migration, 'up'));
+        $migration->down();
+        $category = $this->category('Bronpompen', 'Losse bronpompen');
+        $flow = $this->attribute('Min - max debiet', 'bereik', 'liter per uur');
+        $other = $this->attribute('Max debiet', SpecAttribute::NUMBER, 'liter per uur');
+        $this->link($category, [['spec_attribute_id' => $flow->id, 'position' => 0]]);
+        CategorySpecAttribute::query()->update(['default_values' => json_encode(['-10', '40.5'])]);
+        $stored = [];
+        foreach (['A' => ['1800', '5400'], 'B' => ['10800'], 'C' => ['0.5', '2.25']] as $code => $values) {
+            $stored[$code] = ArticleSpecValue::query()->create(['article_id' => $this->article($code, $category)->id, 'spec_attribute_id' => $flow->id, 'values' => $values])->id;
+        }
+        $number = ArticleSpecValue::query()->create(['article_id' => Article::query()->where('code', 'A')->sole()->id, 'spec_attribute_id' => $other->id, 'values' => ['5400']]);
+
+        $migration->up();
+
+        $this->assertSame(SpecAttribute::TEXT, $flow->refresh()->type);
+        $this->assertSame([['1.800 - 5.400 liter per uur'], ['10.800 liter per uur'], ['0,5 - 2,25 liter per uur']], array_map(static fn (string $id): array => ArticleSpecValue::query()->findOrFail($id)->values, array_values($stored)));
+        $this->assertSame(['-10 tot 40,5 liter per uur'], CategorySpecAttribute::query()->sole()->default_values);
+        $this->assertSame([SpecAttribute::NUMBER, ['5400']], [$other->refresh()->type, $number->refresh()->values]);
+        $this->postJson('/api/articles/spec-attributes', ['name' => 'Nog een', 'type' => 'bereik', 'unit' => ''])->assertJsonValidationErrors('type');
     }
 
     /**

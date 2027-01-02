@@ -312,20 +312,17 @@ final class CartPageModel
     /**
      * The sentence about the payment methods (paymentNote in storefront-order-pages.js).
      *
-     * @param  list<string>  $options  'online' and/or 'rekening'.
+     * @param  list<string>  $options  'online', 'rekening' and/or 'overboeking'.
      */
     private static function paymentNote(array $options): string
     {
-        $online = in_array('online', $options, true);
-        $invoice = in_array('rekening', $options, true);
-        if ($online && $invoice) {
-            return 'Betalen kan online (iDEAL en andere methodes) of op rekening.';
-        }
-        if ($online) {
+        if ($options === ['online']) {
             return 'Betalen kan online met iDEAL of een andere betaalmethode.';
         }
+        $ways = array_values(array_intersect_key(['online' => 'online (iDEAL en andere methodes)', 'overboeking' => 'vooraf per bank', 'rekening' => 'op rekening'], array_flip($options)));
+        $last = array_pop($ways);
 
-        return $invoice ? 'Betalen kan op rekening.' : '';
+        return $last === null ? '' : 'Betalen kan '.($ways === [] ? '' : implode(', ', $ways).' of ').$last.'.';
     }
 
     /**

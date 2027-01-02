@@ -10,6 +10,10 @@ Security updates run by themselves (Melding: TAK-0547):
 - It opens the PR with `RELEASE_PUSH_TOKEN` (environment `release`), because a PR made with the standard token starts no checks. The
   token needs "Pull requests: write" besides "Contents: write".
 - In a PR the audit only blocks when that PR changes the lock file, so a new advisory no longer stops unrelated work.
-- Images: Trivy in `images.yml`. Secrets: gitleaks in `security.yml`.
+- Images: Trivy in `images.yml`. Secrets: gitleaks in `security.yml`; `.gitleaks.toml` exempts only the made-up keys of the tests, by value.
+- Base images and GitHub Actions are pinned to a digest or SHA. Dependabot (`.github/dependabot.yml`, read from `master`) opens at most one PR a week to
+  `develop` for each of: Dockerfiles, compose files, Actions. No new main versions of a database or runtime.
+  GitHub gives a run that Dependabot starts no secrets, so the Claude reviews stay red at first. Update the branch from `develop` under an own account: then all
+  checks run as usual. The PR of the Actions changes workflow files, so the owner merges it.
 
 Ordinary updates (no advisory) are made by hand in their own PR. PostgreSQL stays on 17: see `docs/postgres-versiewissel.md`.

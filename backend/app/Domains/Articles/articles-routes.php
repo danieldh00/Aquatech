@@ -6,8 +6,10 @@ use App\Domains\Articles\Http\ApplyCodeConversionController;
 use App\Domains\Articles\Http\ApplySizeConversionController;
 use App\Domains\Articles\Http\ArchiveArticleController;
 use App\Domains\Articles\Http\BulkArticlesController;
+use App\Domains\Articles\Http\BulkSupplierController;
 use App\Domains\Articles\Http\CatalogueController;
 use App\Domains\Articles\Http\ChangeArticleCodeController;
+use App\Domains\Articles\Http\CheckSubItemRowsController;
 use App\Domains\Articles\Http\CodeProposalController;
 use App\Domains\Articles\Http\CopySubItemController;
 use App\Domains\Articles\Http\DecideSpecDraftsController;
@@ -16,7 +18,9 @@ use App\Domains\Articles\Http\DeleteBrandController;
 use App\Domains\Articles\Http\DeleteCategoryController;
 use App\Domains\Articles\Http\DeleteKindController;
 use App\Domains\Articles\Http\DeleteUnitController;
+use App\Domains\Articles\Http\DutchSpecsController;
 use App\Domains\Articles\Http\ExportArticlesController;
+use App\Domains\Articles\Http\ExportChoicesController;
 use App\Domains\Articles\Http\ExportPriceOverviewController;
 use App\Domains\Articles\Http\ImportArticlesController;
 use App\Domains\Articles\Http\ImportNewArticlesController;
@@ -39,6 +43,7 @@ use App\Domains\Articles\Http\RegroupSubItemController;
 use App\Domains\Articles\Http\RenameArticleController;
 use App\Domains\Articles\Http\ReorderSubItemsController;
 use App\Domains\Articles\Http\RestoreArticleController;
+use App\Domains\Articles\Http\SaveSubItemRowsController;
 use App\Domains\Articles\Http\SetSubValueController;
 use App\Domains\Articles\Http\ShowArticleController;
 use App\Domains\Articles\Http\ShowArticleDeliveryController;
@@ -85,6 +90,14 @@ use App\Domains\Articles\Media\Http\StoreDocumentController;
 use App\Domains\Articles\Media\Http\StoreImageController;
 use App\Domains\Articles\Media\Http\StoreThumbController;
 use App\Domains\Articles\Media\Http\UpdateDocumentController;
+use App\Domains\Articles\PumpCurves\Http\ReadPumpCurvesController;
+use App\Domains\Articles\PumpCurves\Http\ShowPumpCurvesController;
+use App\Domains\Articles\PumpCurves\Http\UpdatePumpCurvesController;
+use App\Domains\Articles\SeriesVariants\Http\AddSeriesVariantController;
+use App\Domains\Articles\SeriesVariants\Http\DeleteUnstockedVariantController;
+use App\Domains\Articles\SeriesVariants\Http\ReadSeriesVariantsController;
+use App\Domains\Articles\SeriesVariants\Http\ShowSeriesVariantsController;
+use App\Domains\Articles\SeriesVariants\Http\StoreUnstockedVariantController;
 use App\Domains\Articles\Specifications\Http\DeleteSpecAttributeController;
 use App\Domains\Articles\Specifications\Http\ExportSpecsController;
 use App\Domains\Articles\Specifications\Http\ImportSpecsController;
@@ -108,6 +121,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::post('/composition/preview', PreviewCompositionController::class)->name('articles.composition.preview');
     Route::post('/bulk', BulkArticlesController::class)->middleware('right:artikelen.volledig')->name('articles.bulk');
     Route::post('/bulk-image', BulkImageController::class)->middleware('throttle:30,1,articles-bulk-image')->middleware('right:artikelen.volledig')->name('articles.bulk-image');
+    Route::post('/bulk-supplier', BulkSupplierController::class)->middleware(['right:artikelen.volledig', 'right:gegevens.inkoopprijzen'])->name('articles.bulk-supplier');
     Route::post('/bulk-prices/preview', PreviewBulkPricesController::class)->middleware(['right:artikelen.prijzen', 'right:gegevens.inkoopprijzen'])->name('articles.bulk-prices.preview');
     Route::post('/bulk-prices', ApplyBulkPricesController::class)->middleware('throttle:10,1,articles-bulk-prices')->middleware(['right:artikelen.prijzen', 'right:gegevens.inkoopprijzen'])->name('articles.bulk-prices.apply');
     Route::post('/', StoreArticleController::class)->name('articles.store');
@@ -134,10 +148,13 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::post('/{article}/copy', CopySubItemController::class)->whereUuid('article')->name('articles.copy');
     Route::put('/{article}/sub-value', SetSubValueController::class)->whereUuid('article')->name('articles.sub-value');
     Route::put('/{article}/name', RenameArticleController::class)->whereUuid('article')->name('articles.name');
+    Route::post('/{article}/sub-items/check', CheckSubItemRowsController::class)->whereUuid('article')->name('articles.sub-items.check');
+    Route::put('/{article}/sub-items', SaveSubItemRowsController::class)->whereUuid('article')->middleware('throttle:30,1,articles-sub-item-rows')->name('articles.sub-items.save');
     Route::put('/{article}/sub-items/order', ReorderSubItemsController::class)->whereUuid('article')->name('articles.sub-items.order');
     Route::post('/{article}/link-items', LinkSubItemsController::class)->whereUuid('article')->middleware('throttle:20,1,articles-link-items')->name('articles.link-items');
     Route::post('/{article}/regroup', RegroupSubItemController::class)->whereUuid('article')->name('articles.regroup');
     Route::post('/{article}/specs/lookup', LookupSpecsController::class)->middleware('throttle:20,1,articles-specs-lookup')->whereUuid('article')->name('articles.specs.lookup');
+    Route::post('/{article}/specs/dutch', DutchSpecsController::class)->middleware('throttle:20,1,articles-specs-dutch')->whereUuid('article')->name('articles.specs.dutch');
     Route::post('/{article}/specs/drafts', DecideSpecDraftsController::class)->whereUuid('article')->name('articles.specs.drafts');
     Route::post('/{article}/change-code', ChangeArticleCodeController::class)->whereUuid('article')->middleware('throttle:20,1,articles-change-code')->middleware('right:artikelen.volledig')->name('articles.change-code');
     Route::put('/{article}/aliases', UpdateAliasesController::class)->whereUuid('article')->name('articles.aliases.update');
@@ -149,6 +166,12 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::get('/categories/{category}/specs', ShowCategorySpecsController::class)->whereUuid('category')->name('articles.categories.specs.show');
     Route::get('/{article}/specs', ShowArticleSpecsController::class)->whereUuid('article')->name('articles.specs.show');
     Route::put('/{article}/specs', UpdateArticleSpecsController::class)->whereUuid('article')->name('articles.specs.update');
+    Route::get('/{article}/documents/variants', ShowSeriesVariantsController::class)->whereUuid('article')->name('articles.documents.variants.show');
+    Route::post('/{article}/series-variants', AddSeriesVariantController::class)->whereUuid('article')->name('articles.series-variants.store');
+    Route::post('/{article}/unstocked-variants', StoreUnstockedVariantController::class)->whereUuid('article')->name('articles.unstocked-variants.store');
+    Route::delete('/{article}/unstocked-variants/{variant}', DeleteUnstockedVariantController::class)->whereUuid(['article', 'variant'])->name('articles.unstocked-variants.destroy');
+    Route::get('/{article}/pump-curves', ShowPumpCurvesController::class)->whereUuid('article')->name('articles.pump-curves.show');
+    Route::put('/{article}/pump-curves', UpdatePumpCurvesController::class)->whereUuid('article')->name('articles.pump-curves.update');
     Route::get('/{article}/shipping', ShowArticleShippingController::class)->whereUuid('article')->name('articles.shipping.show');
     Route::put('/{article}/shipping', UpdateArticleShippingController::class)->whereUuid('article')->name('articles.shipping.update');
 
@@ -194,6 +217,8 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix(
     Route::post('/{article}/image', StoreImageController::class)->whereUuid('article')->name('articles.image.store');
     Route::post('/{article}/documents', StoreDocumentController::class)->whereUuid('article')->name('articles.documents.store');
     Route::post('/{article}/documents/specs', ReadDocumentSpecsController::class)->whereUuid('article')->name('articles.documents.specs');
+    Route::post('/{article}/documents/variants', ReadSeriesVariantsController::class)->whereUuid('article')->name('articles.documents.variants');
+    Route::post('/{article}/documents/pump-curves', ReadPumpCurvesController::class)->whereUuid('article')->name('articles.documents.pump-curves');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix('articles')->group(function (): void {
@@ -220,6 +245,7 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen', 'module:e
 // Excel in and out: the whole catalogue is read or written, so these have a limit of their own.
 Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:artikelen'])->prefix('articles')->group(function (): void {
     Route::get('/export', ExportArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.export');
+    Route::get('/export/choices', ExportChoicesController::class)->middleware('right:artikelen.importexport')->name('articles.export.choices');
     Route::get('/import/template', ImportTemplateController::class)->middleware('right:artikelen.importexport')->name('articles.import.template');
     Route::post('/import', ImportArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.import');
     Route::get('/import-new/template', NewImportTemplateController::class)->middleware(['right:artikelen.importexport', 'right:artikelen.prijzen'])->name('articles.import-new.template');

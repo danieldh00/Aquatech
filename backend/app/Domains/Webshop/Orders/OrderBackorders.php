@@ -178,7 +178,7 @@ final class OrderBackorders
             }
         }
 
-        $dates = $this->incoming->expectedOn(array_keys($articles));
+        $dates = $this->incoming->expectedOn(array_keys($articles), true);
 
         return ['dates' => $dates, 'leads' => $this->terms->leadSentences(array_keys(array_diff_key($articles, $dates)))];
     }

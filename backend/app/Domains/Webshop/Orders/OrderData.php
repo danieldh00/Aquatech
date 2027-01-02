@@ -27,6 +27,7 @@ final class OrderData
             'paid_at' => $order->paid_at?->toIso8601String(),
             'created_at' => $order->created_at?->toIso8601String(),
             'source' => $order->source,
+            'bank_transfer' => $order->bank_transfer,
         ];
     }
 

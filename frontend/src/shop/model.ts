@@ -220,6 +220,8 @@ export interface ProductPageModel {
     /** help = the explanation behind the "?" (Melding: TAK-0632). */
     specifications: { name: string; value: string; help?: string }[]
     documents: { id: string; name: string; size: number }[]
+    /** Measuring points of the pumps of this product, only when the shown one has them (Melding: TAK-0637). */
+    pumpCurves?: PumpCurveSeries[]
   }
   related: {
     fits: CardItem[]
@@ -227,6 +229,13 @@ export interface ProductPageModel {
     bundle: { codes: string[]; names: string[]; total: number } | null
   } | null
   readMore: { path: string; title: string }[]
+}
+
+/** The pump curve of one variant: pairs of m³ per hour and metres, sorted by flow. */
+export interface PumpCurveSeries {
+  label: string
+  current: boolean
+  points: [number, number][]
 }
 
 /** One category in the side tree of a browse page; subcategories only along the path to the current page. */
@@ -730,6 +739,18 @@ export interface OrderReturn {
   withdraw: boolean
 }
 
+/** One block "Levering": what the customer wants to know, the steps and the lines in it. */
+export interface OrderDelivery {
+  heading: string
+  steps: { label: string; done: boolean }[]
+  /** How many steps are done; the last one of them is where the delivery is now. */
+  reached: number
+  pickup: boolean
+  /** The line that the carrier asks for next to its data; mostly empty. */
+  credit: string
+  lines: { name: string; qty: string }[]
+}
+
 /** The order page: thank-you page and order detail (Melding: TAK-0179). Prices and dates come formatted. */
 export interface OrderContent {
   kind: 'order'
@@ -744,11 +765,13 @@ export interface OrderContent {
   shipping: { caption: string; price: string } | null
   totals: { subtotal: string; byRate: { rate: number; excl: string; vat: string }[]; total: string; caption: string }
   vatNote: string
+  /** Supplier deliveries of the order (Melding: TAK-0649): only what the customer may know; left out without one. */
+  deliveries?: OrderDelivery[]
   delivery: { pickup: true } | { pickup: false; address: string[]; billing: string[] | null; eta: string; tracking: { url: string; code: string } | null }
   payment:
     | { state: 'paid'; paidOn: string; method: string }
     | { state: 'closed'; cancelled: boolean }
-    | { state: 'open' | 'failed'; error: string; prepay?: { amount_cents: number; transfer: string; online: boolean } }
+    | { state: 'open' | 'failed'; error: string; prepay?: { transfer: string; online: boolean; qr?: { size: number; path: string } } }
     | null
   statusLabel: string
   invoice: string

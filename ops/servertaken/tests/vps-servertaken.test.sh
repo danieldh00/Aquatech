@@ -13,7 +13,7 @@ mkdir -p "$WORK/bin" "$FAKE_STATE" "$FAKE_REPO/deploy/vps" "$FAKE_REPO/ops/serve
 LIST="$REPO_SRC/backend/resources/servertaken/vps.txt"
 cp "$REPO_SRC/deploy/vps/servertaken.sh" "$FAKE_REPO/deploy/vps/"
 cp "$LIST" "$FAKE_REPO/backend/resources/servertaken/"
-cp "$REPO_SRC"/ops/servertaken/{lib,back-up-lib}.sh "$FAKE_REPO/ops/servertaken/"
+cp "$REPO_SRC"/ops/servertaken/{lib,back-up-lib,switch-lib}.sh "$FAKE_REPO/ops/servertaken/"
 
 # Every server task records its call; it fails when $FAKE_STATE/fail names it. 0001 makes the stack like the real one.
 for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving 0024-wordpress-shop 0009-back-ups-beheren 0025-livegang-controle 0030-productie-vullen; do
@@ -47,7 +47,9 @@ case "$url" in
 esac
 SH
 chmod +x "$WORK"/bin/*; export PATH="$WORK/bin:$PATH"
-printf 'tunnel%.0s' $(seq 1 12) >"$WORK/token"; echo een-hoofdsleutel-van-minstens-tweeendertig-tekens >"$WORK/key"
+# Made-up tunnel tokens: base64 of {"a":account,"t":tunnel,"s":secret}.
+tunnel_token() { printf '{"a":"0123456789abcdef0123456789abcdef","t":"%s","s":"%s"}' "$1" "$(printf 'geen-echt-geheim' | base64)" | base64 -w0; }
+tunnel_token 00000000-0000-4000-8000-000000000001 >"$WORK/token"; echo een-hoofdsleutel-van-minstens-tweeendertig-tekens >"$WORK/key"
 export TUNNEL_TOKEN_FILE="$WORK/token" MASTER_KEY_FILE="$WORK/key"
 
 run() { : >"$FAKE_STATE/calls"; : >"$FAKE_STATE/urls"; env -u STACK -u TASKS_REF -u YES "${VARS[@]}" bash "$REPO_SRC/deploy/vps/servertaken.sh" "$@" </dev/null >"$WORK/out" 2>&1; }
@@ -113,12 +115,32 @@ grep -q "^0001 hub-test $SHA$" "$FAKE_STATE/calls" || fail "0001 at the commit"
 grep -q '^INGRESS=cloudflared$' "$STACK_DIR/.env" && grep -q '^APP_DOMAIN=hub.example.test$' "$STACK_DIR/.env" || fail "stand-alone stack settings"
 pass "a new server: tasks run in order, a failure stops the run and stays open"
 
+# The token of a stack that never started (Melding: TAK-0662): at a terminal (`script`), one line of input per question.
+typed() { : >"$FAKE_STATE/calls"; env -u STACK -u TASKS_REF -u YES -u TUNNEL_TOKEN_FILE script -qec "bash '$REPO_SRC/deploy/vps/servertaken.sh' ${2:-}" /dev/null < <(while IFS= read -r line; do sleep 1; printf '%s\n' "$line"; done <<<"$1"; sleep 2) >"$WORK/out" 2>&1; }
+stored() { cat "$STACK_DIR/secrets/tunnel_token"; }
+other="$(tunnel_token 00000000-0000-4000-8000-000000000002)"; wrong="$(printf 'tunnel%.0s' $(seq 1 12))"
+json="$(printf '{"iets":"anders","en":"dit is geen token van een tunnel maar wel base64 van JSON"}' | base64 -w0)"
+typed "$(printf 'ja\n%s\n%s\nsudo cloudflared service install %s' "$wrong" "$json" "$other")" || true
+[ "$(grep -c 'dat is geen tunnel-token' "$WORK/out")" = 2 ] && [ "$(stored)" = "$other" ] || fail "a wrong paste is asked again, the install command is fine"
+grep -qF -e "$wrong" -e "$json" -e "$other" "$WORK/out" && fail "a pasted text was shown"
+typed "$(printf 'ja\n\nx')" || true
+grep -q 'blijft zoals het was' "$WORK/out" && [ "$(stored)" = "$other" ] && grep -q '^0002' "$FAKE_STATE/calls" || fail "Enter keeps the token"
+chmod u+w "$STACK_DIR/secrets/tunnel_token"; printf '%s' "$wrong" >"$STACK_DIR/secrets/tunnel_token"
+typed "$(printf 'ja\n\n%s' "$(cat "$WORK/token")")" || true
+grep -q 'het opgeslagen tunnel-token klopt niet' "$WORK/out" && [ "$(stored)" = "$(cat "$WORK/token")" ] || fail "a wrong token from before is replaced, Enter does not keep it"
+printf '%s' "$wrong" >"$WORK/wrong"; chmod u+w "$STACK_DIR/secrets/tunnel_token"; printf '%s' "$wrong" >"$STACK_DIR/secrets/tunnel_token"; VARS=("TUNNEL_TOKEN_FILE=$WORK/wrong")
+if run --yes; then fail "a wrong token in the file"; fi
+grep -q 'geen geldig tunnel-token; niets opgeslagen' "$WORK/out" && ! grep -q '^0002' "$FAKE_STATE/calls" || fail "a wrong token never reaches the start"
+VARS=(); if run --yes; then fail "0002 still fails"; fi
+[ "$(stored)" = "$(cat "$WORK/token")" ] || fail "the token of the file"
+pass "a wrong tunnel token is asked again, also by a next run as long as the stack never started; nothing pasted is shown"
+
 rm "$FAKE_STATE/fail"; VARS=()
 run --yes || fail "second run"
-[ "$(calls)" = "0001 0002 0006 0021 0021 0002 0002 0002 0024 0009 0002 0002 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
+[ "$(calls)" = "0001 0002 0006 0021 0021 0002 0002 0002 0024 0009 0002 0002 0002 0002 0002 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
 grep -q '^0002 hub-test --force$' "$FAKE_STATE/calls" && grep -q '^0021 hub-test --installeren$' "$FAKE_STATE/calls" || fail "arguments"
 [ "$(stat -c %a "$LEDGER")" = 644 ] || fail "ledger readable by the app"
-node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 14 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
+node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 17 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
 grep -qF -e "$(cat "$WORK/token")" -e "$(cat "$WORK/key")" "$WORK/out" "$FAKE_STATE/calls" && fail "a secret was shown"
 run || fail "third run"
 grep -q 'Niets open' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] || fail "nothing left to do"
@@ -127,7 +149,7 @@ pass "the next run finishes the open tasks; after that there is nothing to do"
 # The VPS as it was set up by hand before this command existed: no ledger, everything in place.
 rm "$LEDGER"; touch "$FAKE_STATE/units-active"; before="$(sha256sum "$STACK_DIR/.env" "$STACK_DIR/secrets/tunnel_token" "$STACK_DIR/server/secrets/master-key")"
 run --yes || fail "existing server"
-[ "$(calls)" = "0001 0015 0001 0002 0021 0002 0002 0002 0024 0009 0002 0002 " ] || fail "existing server: $(calls)"
+[ "$(calls)" = "0001 0015 0001 0002 0021 0002 0002 0002 0024 0009 0002 0002 0002 0002 0002 " ] || fail "existing server: $(calls)"
 [ "$(sha256sum "$STACK_DIR/.env" "$STACK_DIR/secrets/tunnel_token" "$STACK_DIR/server/secrets/master-key")" = "$before" ] || fail "settings and secrets unchanged"
 pass "a server that was set up by hand is taken over without touching its settings or secrets"
 
@@ -149,6 +171,13 @@ if run bijwerken; then fail "bijwerken needs a confirmation"; fi
 [ ! -s "$FAKE_STATE/calls" ] || fail "nothing ran without a confirmation"
 run bijwerken --yes || fail "bijwerken"
 [ "$(cat "$FAKE_STATE/calls")" = "$(printf '0001 hub-test %s\n0002 hub-test --force' "$SHA")" ] || fail "bijwerken moves the checkout and restarts once"
+# The real check gets every file it needs from the fixed command (Melding: TAK-0663).
+mv "$FAKE_REPO/ops/servertaken/0025-livegang-controle.sh" "$WORK/0025.fake"; cp "$REPO_SRC/ops/servertaken/0025-livegang-controle.sh" "$FAKE_REPO/ops/servertaken/"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/docker"; chmod +x "$WORK/bin/docker"
+if run controle; then fail "nothing runs here, so there are red lines"; fi
+grep -q 'onderdelen: niet gezond' "$WORK/out" && grep -q 'geheugen' "$WORK/out" && grep -q 'app-sleutel' "$WORK/out" || fail "the real check runs to the end"
+if grep -q -e 'No such file' -e 'unbound' "$WORK/out"; then fail "the real check misses a file"; fi
+rm "$WORK/bin/docker"; mv "$WORK/0025.fake" "$FAKE_REPO/ops/servertaken/0025-livegang-controle.sh"
 pass "controle only looks; bijwerken moves the server files to the commit and restarts the stack once, after a yes"
 
 # The production Hub next to the test stand (Melding: TAK-0625, ADR 0192).

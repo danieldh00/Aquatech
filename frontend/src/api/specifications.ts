@@ -34,7 +34,10 @@ const attributeSchema = z.object({
 export type SpecAttribute = z.infer<typeof attributeSchema>
 
 const attributeListSchema = z.object({
-  attributes: z.array(z.extend(attributeSchema, { categories: z.int(), defaults: z.int(), articles: z.int() })),
+  attributes: z.array(z.extend(attributeSchema, {
+    /** Search terms and hints for reading and looking up values; only here, never for customers (Melding: TAK-0642). */
+    search_hints: z.string(),
+    categories: z.int(), defaults: z.int(), articles: z.int() })),
 })
 export type SpecAttributeUsage = z.infer<typeof attributeListSchema>['attributes'][number]
 
@@ -55,10 +58,20 @@ const categoryRowSchema = z.extend(attributeSchema, {
 })
 export type CategorySpecRow = z.infer<typeof categoryRowSchema>
 
-const categorySpecsSchema = z.object({ category_id: z.guid(), attributes: z.array(categoryRowSchema) })
+const categorySpecsSchema = z.object({
+  category_id: z.guid(),
+  attributes: z.array(categoryRowSchema),
+  /** The switch "Pompcurve" of this category itself (Melding: TAK-0637). */
+  pump_curve: z.boolean(),
+  /** The parent category that switches it on for this one too. */
+  pump_curve_from: z.nullable(z.guid()),
+})
+export type CategorySpecs = z.infer<typeof categorySpecsSchema>
 
 const valuesSchema = record(z.array(z.string()))
-const gridRowSchema = z.object({ id: z.guid(), code: z.string(), name: z.string(), label: z.string(), values: valuesSchema })
+const gridRowSchema = z.object({ id: z.guid(), code: z.string(), name: z.string(), label: z.string(),
+  /** Added from a PDF: has a temporary code and stays out of the webshop until it has its own (Melding: TAK-0639). */
+  new: z.boolean(), values: valuesSchema })
 export type SpecGridRow = z.infer<typeof gridRowSchema>
 
 const gridSchema = z.object({
@@ -77,6 +90,7 @@ export interface SpecAttributeInput {
   choices: string[]
   multiple: boolean
   customer_help: string
+  search_hints: string
 }
 
 export interface CategorySpecInput {
@@ -109,14 +123,14 @@ export function deleteSpecAttribute(id: string, client: ApiClient = api): Promis
 }
 
 /** The effective attribute set of a category: own rows and the ones inherited from its parents. */
-export async function fetchCategorySpecs(categoryId: string, client: ApiClient = api): Promise<CategorySpecRow[]> {
-  return (await client.request(`/api/articles/categories/${encodeURIComponent(categoryId)}/specs`, { schema: categorySpecsSchema })).attributes
+export function fetchCategorySpecs(categoryId: string, client: ApiClient = api): Promise<CategorySpecs> {
+  return client.request(`/api/articles/categories/${encodeURIComponent(categoryId)}/specs`, { schema: categorySpecsSchema })
 }
 
-/** Replaces the own rows of a category; returns the effective set again. */
-export async function saveCategorySpecs(categoryId: string, rows: CategorySpecInput[], client: ApiClient = api): Promise<CategorySpecRow[]> {
+/** Replaces the own rows of a category and sets its switch "Pompcurve"; returns the effective set again. */
+export function saveCategorySpecs(categoryId: string, rows: CategorySpecInput[], pumpCurve: boolean, client: ApiClient = api): Promise<CategorySpecs> {
   const path = `/api/articles/categories/${encodeURIComponent(categoryId)}/specs`
-  return (await client.request(path, { method: 'PUT', body: { rows }, schema: categorySpecsSchema })).attributes
+  return client.request(path, { method: 'PUT', body: { rows, pump_curve: pumpCurve }, schema: categorySpecsSchema })
 }
 
 /** The values of an article (and its sub-articles) per attribute of its category. */
@@ -132,8 +146,8 @@ export function saveArticleSpecs(articleId: string, cells: Record<string, Record
 const proposalSchema = z.object({
   article: z.guid(),
   attribute: z.guid(),
-  /** `found` fills the field; `no_choice` is not in the list of the attribute; `row_unknown` is not clear for which article. */
-  status: z.enum(['found', 'no_choice', 'row_unknown']),
+  /** `found` fills the field; `no_choice` is not in the list of the attribute; `row_unknown` is not clear for which article; `choose`: the user picks one of `options`. */
+  status: z.enum(['found', 'no_choice', 'row_unknown', 'choose']),
   values: z.array(z.string()),
   /** The value as the source has it. */
   text: z.string(),
@@ -145,23 +159,109 @@ const proposalSchema = z.object({
   converted: z.boolean(),
   /** Why the value needs a look; empty when it is sure. */
   doubt: z.string(),
+  /** The source says it about the whole series, so it also counts for variants in another part of the reading. */
+  series: z.boolean(),
+  /** The rows of the source that can all belong to the article, such as two motors (Melding: TAK-0641). */
+  options: z.array(z.object({ label: z.string(), values: z.array(z.string()), text: z.string(), quote: z.string(), converted: z.boolean(), doubt: z.string() })),
 })
 export type SpecProposal = z.infer<typeof proposalSchema>
 const proposalsSchema = z.object({ proposals: z.array(proposalSchema) })
+
+/** A text on the screen that is not saved yet: the same fact then gets the same spelling (Melding: TAK-0641). */
+export interface KnownSpelling {
+  attribute: string
+  value: string
+}
+
+/** What is filled in on the screen, per article and attribute: it tells which row of a table belongs to the article. */
+export type FilledValues = Record<string, Record<string, string>>
 
 /**
  * Lets the AI of the organisation read values for these attributes from the PDFs and photos of the article (Melding:
  * TAK-0631). Nothing is stored: the answer holds proposals for the fields.
  */
-export async function readArticleSpecs(articleId: string, articles: string[], attributes: string[], client: ApiClient = api): Promise<SpecProposal[]> {
+export async function readArticleSpecs(articleId: string, articles: string[], attributes: string[], known: KnownSpelling[], filled: FilledValues, client: ApiClient = api): Promise<SpecProposal[]> {
   const path = `/api/articles/${encodeURIComponent(articleId)}/documents/specs`
-  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: proposalsSchema })).proposals
+  return (await client.request(path, { method: 'POST', body: { articles, attributes, known, filled }, schema: proposalsSchema })).proposals
 }
 
 /** The same, from pages that the AI finds on the internet. */
-export async function lookUpArticleSpecs(articleId: string, articles: string[], attributes: string[], client: ApiClient = api): Promise<SpecProposal[]> {
+export async function lookUpArticleSpecs(articleId: string, articles: string[], attributes: string[], known: KnownSpelling[], filled: FilledValues, client: ApiClient = api): Promise<SpecProposal[]> {
   const path = `/api/articles/${encodeURIComponent(articleId)}/specs/lookup`
-  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: proposalsSchema })).proposals
+  return (await client.request(path, { method: 'POST', body: { articles, attributes, known, filled }, schema: proposalsSchema })).proposals
+}
+
+const dutchTextsSchema = z.object({
+  changes: z.array(z.object({ attribute: z.guid(), text: z.string(), dutch: z.string() })),
+  /** Why not every text was checked; empty when all were. */
+  problem: z.string(),
+})
+export type DutchTexts = z.infer<typeof dutchTextsSchema>
+
+/** The Dutch text for values on the screen that are in another language or spelling (Melding: TAK-0641). Stores nothing. */
+export function dutchSpecTexts(articleId: string, texts: KnownSpelling[], client: ApiClient = api): Promise<DutchTexts> {
+  return client.request(`/api/articles/${encodeURIComponent(articleId)}/specs/dutch`, { method: 'POST', body: { texts }, schema: dutchTextsSchema })
+}
+
+const missingVariantSchema = z.object({
+  name: z.string(),
+  /** Name of the PDF. */
+  source: z.string(),
+  /** Why to look at it first, such as "Lijkt op …"; empty when it is clear. */
+  doubt: z.string(),
+  /** The proposed name and option value, like those of the existing sub-articles; "[…?]" marks what the PDF does not tell. Empty without a proposal. */
+  title: z.string(),
+  value: z.string(),
+})
+export type MissingVariant = z.infer<typeof missingVariantSchema>
+const unstockedSchema = z.object({ id: z.guid(), name: z.string() })
+export type UnstockedVariant = z.infer<typeof unstockedSchema>
+
+const pdfNumberSchema = z.object({
+  number: z.string(),
+  /** The type it belongs to, as the PDF writes it. */
+  name: z.string(),
+  /** The sub-article of that type; null when it is not in the system or not clear. */
+  article: z.nullable(z.guid()),
+})
+export type PdfNumber = z.infer<typeof pdfNumberSchema>
+
+const seriesVariantsSchema = z.object({
+  /** Whether the main product has a PDF to read. */
+  pdf: z.boolean(),
+  /** False when a PDF was added after the last reading. */
+  all_read: z.boolean(),
+  missing: z.array(missingVariantSchema),
+  unstocked: z.array(unstockedSchema),
+  /** The manufacturer numbers in the PDFs (Melding: TAK-0643). */
+  numbers: z.array(pdfNumberSchema),
+})
+/** `read_at` is there when the PDFs were read on this screen just now, and not for an earlier reading that the server kept. */
+export type SeriesVariants = z.infer<typeof seriesVariantsSchema> & { read_at?: number }
+
+/** The variants of the series in the PDFs of a main product that it does not have, and those that are not stocked (Melding: TAK-0639). One AI request. */
+export async function readMissingVariants(groupId: string, client: ApiClient = api): Promise<SeriesVariants> {
+  return { ...await client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { method: 'POST', schema: seriesVariantsSchema }), read_at: Date.now() }
+}
+
+/** What the last reading of those PDFs says now, without an AI request; null when they were never read. */
+export async function fetchLastVariants(groupId: string, client: ApiClient = api): Promise<SeriesVariants | null> {
+  return (await client.request(`/api/articles/${encodeURIComponent(groupId)}/documents/variants`, { schema: z.object({ variants: z.nullable(seriesVariantsSchema) }) })).variants
+}
+
+/** "Toevoegen": makes the variant under the main product, with the name and option value that were checked; returns its row in the grid. */
+export async function addSeriesVariant(groupId: string, variant: { name: string; title: string; value: string }, client: ApiClient = api): Promise<SpecGridRow> {
+  return (await client.request(`/api/articles/${encodeURIComponent(groupId)}/series-variants`, { method: 'POST', body: variant, schema: z.object({ row: gridRowSchema }) })).row
+}
+
+/** "Niet voeren": the variant is not reported again for this main product. */
+export function unstockVariant(groupId: string, name: string, client: ApiClient = api): Promise<UnstockedVariant> {
+  return client.request(`/api/articles/${encodeURIComponent(groupId)}/unstocked-variants`, { method: 'POST', body: { name }, schema: unstockedSchema })
+}
+
+/** "Toch voeren": takes "Niet voeren" back. */
+export async function stockVariant(groupId: string, variantId: string, client: ApiClient = api): Promise<void> {
+  await client.request(`/api/articles/${encodeURIComponent(groupId)}/unstocked-variants/${encodeURIComponent(variantId)}`, { method: 'DELETE' })
 }
 
 export interface SpecExportQuery {

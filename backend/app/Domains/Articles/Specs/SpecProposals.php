@@ -8,12 +8,12 @@ use App\Domains\Articles\Specifications\SpecValueFormat;
 /**
  * Turns the answer of the AI into proposals for the fields of the block "Specificaties" (Melding: TAK-0631). Kept is
  * only what was asked and what the quoted line proves; a number is converted here, a choice must be one of the list.
- * A PDF goes before a photo. What needs a look gets a reason in `doubt`; nothing is stored.
+ * The same fact gets the same spelling for every article (SpecWording). A PDF goes before a photo. What needs a look gets a reason in `doubt`; nothing is stored.
  *
  * @phpstan-import-type SpecQuestion from ArticleSpecReader
  *
  * @phpstan-type SpecSource array{key: string, kind: string, name: string, article: string, ...}
- * @phpstan-type Proposal array{article: string, attribute: string, status: string, values: list<string>, text: string, source: string, kind: string, row: string, quote: string, converted: bool, doubt: string}
+ * @phpstan-type Proposal array{article: string, attribute: string, status: string, values: list<string>, text: string, source: string, kind: string, row: string, quote: string, converted: bool, doubt: string, series: bool, option: string, options: list<array{label: string, values: list<string>, text: string, quote: string, converted: bool, doubt: string}>}
  */
 final class SpecProposals
 {
@@ -33,6 +33,12 @@ final class SpecProposals
     /** The source has it, but not clear for which article: left empty. */
     public const string ROW_UNKNOWN = 'row_unknown';
 
+    /** The source has several rows for this article, such as two motors: the user picks one of `options` (Melding: TAK-0641). */
+    public const string CHOOSE = 'choose';
+
+    /** The AI gives a fact of the whole series once, with this as the article (Melding: TAK-0641). */
+    public const string SERIES = 'alle';
+
     /**
      * @param  array<mixed>  $answer  ['values' => [...]] as in AnthropicArticleSpecReader::schema()
      * @param  list<SpecSource>  $files  files or web pages
@@ -44,8 +50,7 @@ final class SpecProposals
     {
         $files = array_column($files, null, 'key');
         $attributes = array_column($attributes, null, 'key');
-        /** @var array<string, list<Proposal>> $byCell */
-        $byCell = [];
+        $found = [];
         foreach (is_array($answer['values'] ?? null) ? $answer['values'] : [] as $row) {
             if (! is_array($row)) {
                 continue;
@@ -53,18 +58,85 @@ final class SpecProposals
             $field = static fn (string $name): string => self::text($row[$name] ?? null);
             $file = $files[$field('source')] ?? null;
             $attribute = $attributes[$field('attribute')] ?? null;
-            $article = $field('article');
-            // A photo or PDF of one variant says nothing about another one.
-            if ($file === null || $attribute === null || ! in_array($article, $articles, true) || ($file['article'] !== '' && $file['article'] !== $article)) {
+            if ($file === null || $attribute === null) {
                 continue;
             }
-            $proposal = self::proposal($field, $attribute, $article, $file);
-            if ($proposal !== null) {
-                $byCell[$article.'.'.$attribute['key']][] = $proposal;
+            $series = $field('article') === self::SERIES;
+            foreach ($articles as $article) {
+                // A photo or PDF of one variant says nothing about another one.
+                if ((! $series && $field('article') !== $article) || ($file['article'] !== '' && $file['article'] !== $article)) {
+                    continue;
+                }
+                $proposal = self::proposal($field, $attribute, $article, $file);
+                if ($proposal !== null) {
+                    $found[] = [...$proposal, 'series' => $series && $file['article'] === ''];
+                }
             }
         }
 
-        return array_values(array_map(self::best(...), $byCell));
+        // Before the choice per field: what another source says about one article is no doubt at the others.
+        /** @var array<string, non-empty-list<Proposal>> $byCell */
+        $byCell = [];
+        foreach (self::alike($found, $attributes) as $proposal) {
+            $byCell[$proposal['article'].'.'.$proposal['attribute']][] = $proposal;
+        }
+
+        return array_map(self::pick(...), array_values($byCell));
+    }
+
+    /**
+     * One proposal for a field. `option` names the row of a value when the source has several rows for the article: equal
+     * values need no choice, different ones are for the user (Melding: TAK-0641).
+     *
+     * @param  non-empty-list<Proposal>  $proposals
+     * @return Proposal
+     */
+    private static function pick(array $proposals): array
+    {
+        $best = self::best($proposals);
+        if ($best['status'] !== self::FOUND || $best['option'] === '') {
+            return $best;
+        }
+        $options = [];
+        foreach ($proposals as $proposal) {
+            // Only the rows of one source: another one may name them differently.
+            if ($proposal['status'] === self::FOUND && $proposal['option'] !== '' && $proposal['source'] === $best['source'] && $proposal['series'] === $best['series']) {
+                $options[$proposal['option']] ??= ['label' => $proposal['option'], 'values' => $proposal['values'], 'text' => $proposal['text'], 'quote' => $proposal['quote'], 'converted' => $proposal['converted'], 'doubt' => $proposal['doubt']];
+            }
+        }
+        if (count(array_unique(array_map(static fn (array $option): string => implode(';', $option['values']), $options))) < 2) {
+            return $best;
+        }
+
+        return [...$best, 'status' => self::CHOOSE, 'values' => [], 'text' => '', 'quote' => '', 'row' => '', 'converted' => false, 'doubt' => '', 'options' => array_values($options)];
+    }
+
+    /**
+     * The same fact the same way for every article: one spelling, and a doubt about a line of the source counts for
+     * every article that gets its value from that line (Melding: TAK-0641).
+     *
+     * @param  list<Proposal>  $proposals
+     * @param  array<string, SpecQuestion>  $attributes
+     * @return list<Proposal> in the same order
+     */
+    private static function alike(array $proposals, array $attributes): array
+    {
+        foreach ($attributes as $key => $attribute) {
+            $own = array_filter($proposals, static fn (array $proposal): bool => $proposal['attribute'] === $key && $proposal['status'] === self::FOUND);
+            if ($attribute['type'] === SpecAttribute::TEXT) {
+                $own = array_combine(array_keys($own), SpecWording::align(array_values($own), $attribute['known'] ?? []));
+            }
+            $doubts = [];
+            $line = static fn (array $proposal): string => json_encode([$proposal['values'], $proposal['source'], $proposal['quote']], JSON_THROW_ON_ERROR);
+            foreach ($own as $proposal) {
+                $doubts[$line($proposal)] = ($doubts[$line($proposal)] ?? '') ?: $proposal['doubt'];
+            }
+            foreach ($own as $index => $proposal) {
+                $proposals[$index] = [...$proposal, 'doubt' => $proposal['doubt'] ?: $doubts[$line($proposal)]];
+            }
+        }
+
+        return $proposals;
     }
 
     /**
@@ -78,7 +150,7 @@ final class SpecProposals
         $base = [
             'article' => $article, 'attribute' => $attribute['key'], 'status' => self::FOUND, 'values' => [], 'text' => mb_substr($field('text'), 0, 200),
             'source' => $file['name'], 'kind' => $file['kind'], 'row' => mb_substr($field('row'), 0, 120), 'quote' => mb_substr($field('quote'), 0, 300),
-            'converted' => false, 'doubt' => '',
+            'converted' => false, 'doubt' => '', 'series' => false, 'option' => mb_substr($field('option'), 0, 60), 'options' => [],
         ];
         if ($field('certainty') === 'rij_onbekend') {
             return [...$base, 'status' => self::ROW_UNKNOWN];
@@ -144,6 +216,11 @@ final class SpecProposals
     private static function choice(array $base, array $attribute, string $value): array
     {
         $parsed = SpecValueFormat::parse($attribute, $value);
+        if (isset($parsed['error'])) {
+            // Another spelling or language of a choice: "STAINLESS STEEL 304" is the choice "RVS 304".
+            $same = array_filter($attribute['choices'], static fn (string $choice): bool => SpecWording::key($choice) === SpecWording::key($value));
+            $parsed = $same === [] ? $parsed : ['values' => [reset($same)]];
+        }
         if (isset($parsed['error']) || ($parsed['values'] ?? []) === []) {
             return [...$base, 'status' => self::NO_CHOICE];
         }
@@ -163,13 +240,17 @@ final class SpecProposals
      */
     private static function plain(array $base, array $attribute, string $value): ?array
     {
-        // A text field gets the words of the source; ";" separates choices, a text keeps it as a comma.
-        $parsed = SpecValueFormat::parse($attribute, $attribute['type'] === SpecAttribute::TEXT ? str_replace(';', ',', $value) : $value);
+        if ($attribute['type'] === SpecAttribute::TEXT) {
+            // ";" separates choices, a text keeps it as a comma.
+            $value = SpecWording::dutch(str_replace(';', ',', $value));
+        }
+        $parsed = SpecValueFormat::parse($attribute, $value);
         if (isset($parsed['error']) || ($parsed['values'] ?? []) === []) {
             return null;
         }
-        if ($attribute['type'] === SpecAttribute::TEXT
-            && (! SpecValidator::numbersIn($value, $base['quote']) || (! self::contains($base['text'], $value) && ! self::contains($base['quote'], $value)))) {
+        // A translation that SpecWording knows is as sure as the words of the source; any other one needs a look.
+        if ($attribute['type'] === SpecAttribute::TEXT && (! SpecValidator::numbersIn($value, $base['quote'])
+            || (SpecWording::key($value) !== SpecWording::key($base['text']) && ! array_any([$base['text'], $base['quote'], SpecWording::dutch($base['text']), SpecWording::dutch($base['quote'])], static fn (string $line): bool => self::contains($line, $value))))) {
             $base['doubt'] = $base['doubt'] ?: 'Controleer de waarde: in de bron staat "'.$base['text'].'".';
         }
 
@@ -177,25 +258,45 @@ final class SpecProposals
     }
 
     /**
-     * The proposal to show for one field: a value before a remark, a PDF before a photo, sure before doubt. Another
-     * source with another value makes it a doubt.
+     * The proposal to show for one field: a value before a remark, one of the article itself before one of the whole
+     * series, a PDF before a photo, sure before doubt. Another source with another value makes it a doubt; in the same
+     * source the article may differ from its series.
      *
      * @param  list<Proposal>  $proposals
      * @return Proposal
      */
     private static function best(array $proposals): array
     {
-        $statuses = [self::FOUND => 0, self::NO_CHOICE => 1, self::ROW_UNKNOWN => 2];
-        usort($proposals, static fn (array $left, array $right): int => [$statuses[$left['status']], $left['kind'] === self::PDF ? 0 : 1, $left['doubt'] === '' ? 0 : 1]
-            <=> [$statuses[$right['status']], $right['kind'] === self::PDF ? 0 : 1, $right['doubt'] === '' ? 0 : 1]);
+        usort($proposals, static fn (array $left, array $right): int => self::rank($left) <=> self::rank($right));
         $best = $proposals[0];
         foreach ($proposals as $other) {
-            if ($best['doubt'] === '' && $other['status'] === self::FOUND && $other['values'] !== $best['values']) {
+            $differs = $other['series'] && ! $best['series'] && $other['source'] === $best['source'];
+            if ($best['doubt'] === '' && ! $differs && $other['status'] === self::FOUND && self::facts($other) !== self::facts($best)) {
                 $best['doubt'] = 'Er is ook een andere waarde gevonden: "'.$other['text'].'" in '.$other['source'].'.';
             }
         }
 
         return $best;
+    }
+
+    /**
+     * @param  Proposal  $proposal
+     * @return list<int> the lowest goes first
+     */
+    private static function rank(array $proposal): array
+    {
+        $status = [self::FOUND => 0, self::NO_CHOICE => 1, self::ROW_UNKNOWN => 2][$proposal['status']] ?? 2;
+
+        return [$status, $proposal['series'] ? 1 : 0, $proposal['kind'] === self::PDF ? 0 : 1, $proposal['doubt'] === '' ? 0 : 1];
+    }
+
+    /**
+     * @param  Proposal  $proposal
+     * @return list<string>
+     */
+    private static function facts(array $proposal): array
+    {
+        return array_map(SpecWording::key(...), $proposal['values']);
     }
 
     /** A field as text. The internet search has no enforced schema: there a number or yes/no can come as JSON number or boolean. */

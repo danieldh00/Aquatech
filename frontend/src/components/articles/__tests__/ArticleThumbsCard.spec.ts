@@ -11,7 +11,7 @@ vi.mock('@/utils/resize-image', () => ({ shopImages: makeThumb }))
 const first = '0193a1c2-7d4e-7f00-8a00-0000000e0001'
 const second = '0193a1c2-7d4e-7f00-8a00-0000000e0002'
 const sizes = { thumb: new File(['x'], 'thumb.webp', { type: 'image/webp' }), medium: new File(['xx'], 'medium.webp', { type: 'image/webp' }) }
-const media = { images: [], inherited: null, documents: [] }
+const media = { images: [], group_documents: [], inherited: null, documents: [] }
 const entry = (id: string) => ({ article_id: id, hash: 'a1'.repeat(32) })
 
 describe('ArticleThumbsCard', () => {

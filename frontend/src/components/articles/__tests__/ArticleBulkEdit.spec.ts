@@ -6,14 +6,17 @@ import type { Catalogue } from '@/api/articles'
 
 import ArticleBulkEdit from '../ArticleBulkEdit.vue'
 
+vi.mock('@/session', () => ({ can: () => true }))
+
 const ids = ['0193a1c2-7d4e-7f00-8a00-0000000000d1']
 const categoryId = '0193a1c2-7d4e-7f00-8a00-0000000000e1'
+const supplierId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
 const catalogue: Catalogue = {
   categories: [{ id: categoryId, parent_id: null, level: 2, name: 'Sproeiers', sort: 1, price_factor: null, archived: false, article_count: 0 }],
   brands: [],
   kinds: [],
   units: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', name: 'meter' }],
-  suppliers: [],
+  suppliers: [{ id: supplierId, name: 'Unidelta', archived: false }, { id: '0193a1c2-7d4e-7f00-8a00-0000000000b2', name: 'Oude leverancier', archived: true }],
   vat_rates: [21],
   shipping_classes: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000c1', name: 'Europallet' }],
   kpis: { articles: 0, article_groups: 0, without_category: 0, following_factor: 0, archived: 0 },
@@ -81,6 +84,50 @@ describe('ArticleBulkEdit', () => {
     await flushPromises()
     expect(calls).toEqual(['POST /api/articles/bulk-prices/preview', 'POST /api/articles/bulk-prices'])
     expect(wrapper.emitted('done')?.[0]?.[0]).toContain('prijzen: 1 aangepast')
+  })
+
+  it('links a supplier after a check with the old and new one (TAK-0673)', async () => {
+    const bodies: { url: string; body: Record<string, unknown> }[] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const body = JSON.parse(init?.body as string) as Record<string, unknown>
+      bodies.push({ url, body })
+      const answer = body.preview === true
+        ? { changing: 1, unchanged: 2, rows: [{ id: ids[0], code: 'A-1', name: 'Artikel', before: [{ name: 'Bosta', preferred: true }], after: [{ name: 'Unidelta', preferred: true }], sale: { before: 2000, after: 3000 } }] }
+        : { done: 1 }
+      return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    })
+    const wrapper = mountDialog()
+    const field = selectOf(wrapper, 'Leverancier')
+    expect(field.findAll('option').map((option) => option.text())).toEqual(['Geen verandering', 'Unidelta'])
+    expect(wrapper.text()).not.toContain('Artikel heeft al een andere leverancier')
+    await field.setValue(supplierId)
+    expect((selectOf(wrapper, 'Artikel heeft al een andere leverancier').element as HTMLSelectElement).value).toBe('add')
+    await selectOf(wrapper, 'Artikel heeft al een andere leverancier').setValue('replace')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('1 artikel wordt aangepast')
+    expect(wrapper.text()).toContain('Bosta (voorkeur)')
+    expect(wrapper.text()).toContain('Unidelta (voorkeur)')
+    expect(wrapper.text()).toContain('Bij 2 artikelen verandert niets')
+    expect(wrapper.text()).toContain('30,00')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Doorvoeren')?.trigger('click')
+    await flushPromises()
+    const choice = { ids, supplier_id: supplierId, mode: 'replace' }
+    expect(bodies).toEqual([{ url: '/api/articles/bulk-supplier', body: { ...choice, preview: true } }, { url: '/api/articles/bulk-supplier', body: choice }])
+    expect(wrapper.emitted('done')?.[0]?.[0]).toContain('leverancier: 1 artikel')
+  })
+
+  it('leaves the new sale price out when the category changes in the same go', async () => {
+    vi.stubGlobal('fetch', (url: string) => Promise.resolve(new Response(JSON.stringify(url.includes('supplier')
+      ? { changing: 1, unchanged: 0, rows: [{ id: ids[0], code: 'A-1', name: 'Artikel', before: [], after: [{ name: 'Unidelta', preferred: true }], sale: { before: 2000, after: 3000 } }] }
+      : setPreview), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    const wrapper = mountDialog()
+    await selectOf(wrapper, 'Leverancier').setValue(supplierId)
+    await selectOf(wrapper, 'Categorie').setValue(categoryId)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Unidelta (voorkeur)')
+    expect(wrapper.text()).not.toContain('Verkoop volgens factor')
   })
 
   it('applies a relative price change once when a later part fails and the button is pressed again (TAK-0391)', async () => {

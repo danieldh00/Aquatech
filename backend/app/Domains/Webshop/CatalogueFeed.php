@@ -4,6 +4,7 @@ namespace App\Domains\Webshop;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Articles\Media\ArticleMedia;
+use App\Domains\Articles\PumpCurves\PumpCurves;
 use App\Domains\Articles\RelatedForShop;
 use App\Domains\Articles\Specifications\SpecShopFeed;
 use App\Domains\Settings\Modules;
@@ -39,6 +40,7 @@ final class CatalogueFeed
         private readonly PaymentOptions $paymentOptions,
         private readonly PaymentGateway $payments,
         private readonly SpecShopFeed $specs,
+        private readonly PumpCurves $pumpCurves,
         private readonly Tenancy $tenancy,
     ) {}
 
@@ -87,6 +89,12 @@ final class CatalogueFeed
             ], $rows),
             array_map(static fn (array $group): ?string => $group['category_id'], $groups),
         );
+        // Measuring points of pumps, only in a category with the switch on (Melding: TAK-0637).
+        $specCategories = [];
+        foreach ($rows as ['article' => $article]) {
+            $specCategories[$article['id']] = ($groups[$article['group_id'] ?? '']['category_id'] ?? null) ?? $article['category_id'];
+        }
+        $pumpCurves = $this->pumpCurves->forShop($specCategories);
         $rowById = [];
         foreach ($rows as $row) {
             $rowById[$row['article']['id']] = $row;
@@ -135,7 +143,8 @@ final class CatalogueFeed
                 'specifications' => $specs['rows'][$article['id']] ?? $article['specifications'],
                 'spec_values' => (object) ($specs['values'][$article['id']] ?? []),
                 // The category whose filter settings apply: the article's own, for a sub-article its artikelgroep's.
-                'spec_category_id' => ($groups[$article['group_id'] ?? '']['category_id'] ?? null) ?? $article['category_id'],
+                'spec_category_id' => $specCategories[$article['id']],
+                ...(isset($pumpCurves[$article['id']]) ? ['pump_curve' => $pumpCurves[$article['id']]] : []),
                 'aliases' => [...($aliases[$article['id']] ?? []), ...self::keywordList($terms->keywords)],
                 // The main picture and all pictures, the main one first (Melding: TAK-0634).
                 'image' => $media[$article['id']]['images'][0] ?? null,

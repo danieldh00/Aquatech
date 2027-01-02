@@ -18,7 +18,7 @@ final class ListOrdersController
 {
     public function __invoke(ListOrdersRequest $request, OrderData $data, SupplierDirectory $suppliers): JsonResponse
     {
-        $query = self::filtered($request)->select(['id', 'number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'created_at', 'ordered_at', 'closed_at']);
+        $query = self::filtered($request)->with('parcels')->select(['id', 'number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'created_at', 'ordered_at', 'closed_at']);
 
         $page = $query->paginate(perPage: $request->perPage(), page: $request->pageNumber());
         /** @var list<PurchaseOrder> $orders */

@@ -11,4 +11,7 @@
 011-wordpress-shop|WordPress-shop in eigen containers klaarzetten
 012-controle-voor-livegang|Servertaken bijwerken: controle voor livegang en kortere updates
 013-updates-zonder-onderbreking|Updates zonder dat bezoekers er iets van merken
+014-pakketvolging-toestaan|Dienst voor track & trace toestaan en stack herstarten
+015-wachtwoordcontrole-toestaan|Controle op gelekte wachtwoorden toestaan en stack herstarten
+016-dhl-volgen-toestaan|Volgen van DHL-pakketten toestaan en stack herstarten
 017-pushmeldingen-toestaan|Meldingen op de telefoon toestaan en stack herstarten

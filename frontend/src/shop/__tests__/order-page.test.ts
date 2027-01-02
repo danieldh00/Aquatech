@@ -40,13 +40,34 @@ describe('Checkout page in Vue equals the old page', () => {
   it.each(Object.entries(checkouts))('%s', async (_name, scenario) => {
     // An invalid order key is replaced by a fresh random one on both pages: compare without its value.
     const withoutKey = (html: string): string => html.replace(/name="orderKey" value="[^"]*"/, 'name="orderKey" value=""')
-    expect(normalizeDocument(withoutKey(await newDocument(checkoutModelOf(scenario))))).toBe(normalizeDocument(withoutKey(oldCheckout(scenario))))
+    // A guest may also pay by bank transfer (Melding: TAK-0660), so the text of the old page no longer holds.
+    const upFront = (html: string): string => html.replace('betaalt direct online', 'betaalt vooraf').replace('betaal je direct online', 'betaal je vooraf')
+    expect(normalizeDocument(withoutKey(await newDocument(checkoutModelOf(scenario))))).toBe(normalizeDocument(upFront(withoutKey(oldCheckout(scenario)))))
   })
 })
 
 describe('Order page in Vue equals the old page', () => {
   it.each(Object.entries(orderPages))('%s', async (_name, scenario) => {
     expect(normalizeDocument(await newDocument(orderModelOf(scenario)))).toBe(normalizeDocument(oldOrder(scenario)))
+  })
+})
+
+describe('Block Levering (Melding: TAK-0649)', () => {
+  it('shows the heading, the steps, the lines and the address, and no promise to write', async () => {
+    const model = structuredClone(orderModelOf(Object.values(orderPages).find((scenario) => {
+      const page = orderModelOf(scenario).page
+      return page.kind === 'order' && !page.delivery.pickup
+    }) as OrderScenario))
+    if (model.page.kind !== 'order' || model.page.delivery.pickup) throw new Error('not an order')
+    model.page.delivery.address = ['Jan Tuin', 'Dorpsstraat 1']
+    model.page.deliveries = [{ heading: 'Verwachte levering: do 7 januari', steps: [{ label: 'Besteld', done: true }, { label: 'Onderweg', done: true }, { label: 'Bezorgd', done: false }], reached: 2, pickup: false, credit: 'Delivered by X', lines: [{ name: 'Pomp', qty: '2 st' }] }]
+    const html = await newDocument(model)
+    expect(html).toContain('<h3>Verwachte levering: do 7 januari</h3>')
+    expect(html).toMatch(/<li class="done" aria-current="step">Onderweg<\/li><li[^>]*>Bezorgd<\/li>/)
+    expect(html).toContain('2 st Pomp')
+    expect(html).toContain('Delivered by X</p>')
+    expect(html).toContain('Bezorgadres: Jan Tuin, Dorpsstraat 1')
+    expect(html).not.toContain('laten je weten wanneer')
   })
 })
 
@@ -131,11 +152,25 @@ describe('Checkout and order page behaviour', () => {
   it('tells how to pay a prepaid order by bank and only offers paying online when that is possible', async () => {
     const model = structuredClone(orderModelOf(orderPages['thanks, online waiting with auto pay'] as OrderScenario))
     if (model.page.kind !== 'order') throw new Error('no order')
-    model.page.payment = { state: 'open', error: '', prepay: { amount_cents: 12100, transfer: 'Maak het bedrag over.', online: false } }
+    model.page.payment = { state: 'open', error: '', prepay: { transfer: 'Maak het bedrag over.', online: false } }
     const html = await newDocument(model)
     expect(html).toContain('Maak het bedrag over.')
     expect(html).not.toContain('Nu betalen')
-    model.page.payment = { state: 'open', error: '', prepay: { amount_cents: 12100, transfer: '', online: true } }
+    expect(html).not.toContain('<svg viewBox="-4')
+    model.page.payment = { state: 'open', error: '', prepay: { transfer: 'Maak het bedrag over.', online: false, qr: { size: 2, path: 'M0 0h1v1h-1z' } } }
+    expect(await newDocument(model)).toContain('<svg viewBox="-4 -4 10 10" role="img" aria-label="QR-code met de betaalgegevens"')
+    model.page.payment = { state: 'open', error: '', prepay: { transfer: '', online: true } }
     expect(await newDocument(model)).toContain('Nu betalen')
+  })
+
+  it('offers a bank transfer, alone or next to online payment', async () => {
+    const model = structuredClone(checkoutModelOf(checkouts['guest checkout'] as CheckoutScenario))
+    if (model.page.kind !== 'checkout') throw new Error('no checkout')
+    model.page.payment = { options: ['overboeking'], selected: 'overboeking' }
+    const alone = await newDocument(model)
+    expect(alone).toContain('<input type="hidden" name="paymentMethod" value="overboeking">')
+    expect(alone).toContain('Vooraf overmaken per bank')
+    model.page.payment = { options: ['online', 'overboeking'], selected: 'online' }
+    expect(await newDocument(model)).toContain('<input type="radio" name="paymentMethod" value="overboeking"')
   })
 })

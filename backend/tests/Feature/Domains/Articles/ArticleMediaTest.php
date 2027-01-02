@@ -6,11 +6,16 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\Media\ArticleDocument;
 use App\Domains\Articles\Media\ArticleImage;
 use App\Domains\Articles\Media\ArticleMedia;
+use App\Domains\Articles\Media\PendingDocuments;
 use App\Domains\Articles\Media\PictureSize;
 use App\Domains\Articles\SubItems\SubItemLinks;
+use App\Domains\Audit\AuditEntry;
 use App\Models\User;
+use App\Support\Pdf\PdfRebuild;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -315,14 +320,13 @@ final class ArticleMediaTest extends TestCase
 
         $added = $this->postJson("/api/articles/{$article->id}/documents", ['document' => $this->upload('Technische fiche (v2).pdf', $pdf)]);
 
-        $added->assertCreated()->assertJsonPath('documents.0.name', 'Technische fiche (v2).pdf')->assertJsonPath('documents.0.public', false)->assertJsonPath('documents.0.size_bytes', strlen($pdf));
+        $added->assertCreated()->assertJsonPath('documents.0.name', 'Technische fiche (v2).pdf')->assertJsonPath('documents.0.public', true)->assertJsonPath('documents.0.public_problem', '');
         $id = $added->json('documents.0.id');
         $this->assertIsString($id);
         $stored = ArticleDocument::query()->whereKey($id)->value('data');
         $this->assertIsString($stored);
         $this->assertStringNotContainsString('%PDF', $stored);
 
-        $this->patchJson("/api/articles/{$article->id}/documents/{$id}", ['public' => true])->assertOk()->assertJsonPath('documents.0.public', true);
         $this->patchJson("/api/articles/{$article->id}/documents/{$id}", [])->assertUnprocessable()->assertJsonValidationErrors('public');
 
         $download = $this->get("/api/articles/{$article->id}/documents/{$id}");
@@ -344,7 +348,7 @@ final class ArticleMediaTest extends TestCase
         $article = $this->article();
         $url = "/api/articles/{$article->id}/documents";
         $linked = $this->pdf('', '/Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Border [0 0 0] >>]');
-        $id = $this->postJson($url, ['document' => $this->upload('link.pdf', $linked)])->assertCreated()->json('documents.0.id');
+        $id = $this->postJson($url, ['document' => $this->upload('link.pdf', $linked), 'public' => false])->assertCreated()->json('documents.0.id');
         $this->assertIsString($id);
 
         $this->patchJson("{$url}/{$id}", ['public' => true])->assertOk()->assertJsonPath('documents.0.public', true);
@@ -362,6 +366,112 @@ final class ArticleMediaTest extends TestCase
         $this->assertIsString($bad);
         $this->patchJson("{$url}/{$bad}", ['public' => true])->assertUnprocessable()->assertJsonValidationErrors('public');
         $this->assertFalse((bool) ArticleDocument::query()->whereKey($bad)->value('public'));
+    }
+
+    public function test_a_new_pdf_is_visible_unless_the_upload_says_no_and_one_that_cannot_be_rebuilt_stays_hidden_with_the_reason(): void
+    {
+        // Melding: TAK-0644.
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article();
+        $url = "/api/articles/{$article->id}/documents";
+        $linked = $this->pdf('', '/Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Border [0 0 0] >>]');
+
+        $id = $this->postJson($url, ['document' => $this->upload('link.pdf', $linked)])->assertCreated()->json('documents.0.id');
+        $this->assertIsString($id);
+        $public = app(ArticleMedia::class)->publicDocument($article->id, $id);
+        $this->assertNotNull($public);
+        $this->assertStringNotContainsString('/Annots', $public['bytes']);
+        // The same file again is recognised, although the stored one was rebuilt.
+        $this->postJson($url, ['document' => $this->upload('weer.pdf', $linked)])->assertUnprocessable()->assertJsonValidationErrors('document');
+        $this->postJson($url, ['document' => $this->upload('weer.pdf', $linked), 'public' => false])->assertUnprocessable()->assertJsonValidationErrors('document');
+
+        $hidden = $this->postJson($url, ['document' => $this->upload('intern.pdf', $this->pdf('', '/Rotate 90 ')), 'public' => false])->assertCreated();
+        $hidden->assertJsonPath('documents.1.public', false)->assertJsonPath('documents.1.public_problem', '')->assertJsonPath('documents.1.publish_pending', false);
+
+        $tiny = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+        $this->postJson($url, ['document' => $this->upload('leeg.pdf', $tiny)])->assertCreated()
+            ->assertJsonPath('documents.2.public', false)->assertJsonPath('documents.2.public_problem', PdfRebuild::UNREADABLE);
+    }
+
+    public function test_the_pdfs_from_before_become_visible_once_and_what_was_switched_off_stays_off(): void
+    {
+        // Melding: TAK-0644.
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article();
+        $media = app(ArticleMedia::class);
+        $this->assertNull($media->addDocument($article, $this->pdf('', '/Annots [<< /Type /Annot >>]'), 'oud.pdf'));
+        $this->assertNull($media->addDocument($article, $this->pdf('', '/Rotate 90 '), 'uitgezet.pdf'));
+        $this->assertNull($media->addDocument($article, "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", 'kapot.pdf'));
+        $this->assertNull($media->addDocument($article, $this->pdf('', '/Rotate 180 '), 'onleesbaar.pdf'));
+        ArticleDocument::query()->update(['publish_pending' => true]);
+        ArticleDocument::query()->where('name', 'onleesbaar.pdf')->update(['data' => 'geen versleutelde tekst']);
+        $off = ArticleDocument::query()->where('name', 'uitgezet.pdf')->value('id');
+        $this->assertIsString($off);
+        $this->patchJson("/api/articles/{$article->id}/documents/{$off}", ['public' => false])->assertOk();
+
+        $this->assertSame(1, app(PendingDocuments::class)->publish());
+        $this->assertSame(0, app(PendingDocuments::class)->publish());
+
+        $state = ArticleDocument::query()->orderBy('name')->get()->map(static fn (ArticleDocument $document): array => [$document->name, $document->public, $document->public_problem])->all();
+        $this->assertSame([
+            ['kapot.pdf', false, PdfRebuild::UNREADABLE],
+            ['onleesbaar.pdf', false, ArticleMedia::NOT_FINISHED],
+            ['oud.pdf', true, ''],
+            ['uitgezet.pdf', false, ''],
+        ], $state);
+        $this->assertFalse(ArticleDocument::query()->where('publish_pending', true)->exists());
+        $old = ArticleDocument::query()->where('name', 'oud.pdf')->firstOrFail();
+        $this->assertStringNotContainsString('/Annots', $media->documentBytes($old));
+        $published = AuditEntry::query()->where('event', 'articles.document_published')->sole();
+        $this->assertEquals(['article' => $article->code, 'file' => 'oud.pdf'], $published->context);
+        $this->assertSame(2, AuditEntry::query()->where('event', 'articles.document_kept_hidden')->count());
+    }
+
+    public function test_someone_who_switches_a_pdf_off_during_the_round_wins(): void
+    {
+        // Melding: TAK-0644.
+        $article = $this->article();
+        $media = app(ArticleMedia::class);
+        $this->assertNull($media->addDocument($article, $this->pdf(), 'oud.pdf'));
+        $document = ArticleDocument::query()->firstOrFail();
+        ArticleDocument::query()->update(['public_problem' => ArticleMedia::NOT_FINISHED]);
+        $media->setPublic($document, false);
+
+        $this->assertNotNull($media->setPublic($document, true, claimed: true));
+        $this->assertFalse((bool) ArticleDocument::query()->value('public'));
+    }
+
+    public function test_a_pdf_that_someone_switches_on_during_the_round_gets_no_line_as_kept_hidden(): void
+    {
+        // Melding: TAK-0644.
+        $article = $this->article();
+        $this->assertNull(app(ArticleMedia::class)->addDocument($article, $this->pdf(), 'oud.pdf'));
+        ArticleDocument::query()->update(['publish_pending' => true]);
+        DB::listen(static function (QueryExecuted $query): void {
+            if (str_starts_with($query->sql, 'update') && $query->bindings[1] === ArticleMedia::NOT_FINISHED) {
+                ArticleDocument::query()->update(['public' => true, 'public_problem' => '']);
+            }
+        });
+
+        $this->assertSame(0, app(PendingDocuments::class)->publish());
+        $this->assertTrue((bool) ArticleDocument::query()->value('public'));
+        $this->assertSame(0, AuditEntry::query()->where('event', 'like', 'articles.document_%')->count());
+    }
+
+    public function test_a_pdf_that_someone_removes_during_the_round_gets_no_line_as_kept_hidden(): void
+    {
+        // Melding: TAK-0644.
+        $article = $this->article();
+        $this->assertNull(app(ArticleMedia::class)->addDocument($article, $this->pdf(), 'oud.pdf'));
+        ArticleDocument::query()->update(['publish_pending' => true]);
+        DB::listen(static function (QueryExecuted $query): void {
+            if (str_starts_with($query->sql, 'update') && $query->bindings[1] === ArticleMedia::NOT_FINISHED) {
+                ArticleDocument::query()->delete();
+            }
+        });
+
+        $this->assertSame(0, app(PendingDocuments::class)->publish());
+        $this->assertSame(0, AuditEntry::query()->where('event', 'like', 'articles.document_%')->count());
     }
 
     public function test_pdf_with_active_content_a_double_and_a_non_pdf_are_refused(): void
@@ -392,10 +502,10 @@ final class ArticleMediaTest extends TestCase
         $article = $this->article();
         $url = "/api/articles/{$article->id}/documents";
         for ($number = 1; $number <= 5; $number++) {
-            $this->postJson($url, ['document' => $this->upload("f{$number}.pdf", $this->pdf("/N {$number}"))])->assertCreated();
+            $this->postJson($url, ['document' => $this->upload("f{$number}.pdf", $this->pdf('', "/Rotate {$number} "))])->assertCreated();
         }
 
-        $this->postJson($url, ['document' => $this->upload('f6.pdf', $this->pdf('/N 6'))])->assertUnprocessable()->assertJsonValidationErrors('document');
+        $this->postJson($url, ['document' => $this->upload('f6.pdf', $this->pdf('', '/Rotate 6 '))])->assertUnprocessable()->assertJsonValidationErrors('document');
     }
 
     public function test_deleting_the_article_removes_its_media(): void

@@ -36,6 +36,7 @@ final class StartDataTables
         'freight_settings' => [],
         'spec_attributes' => [],
         'category_spec_attributes' => [],
+        'delivery_locations' => [],
         'suppliers' => [],
         'supplier_contacts' => [],
         // A variant points at its group article.
@@ -49,6 +50,9 @@ final class StartDataTables
         'article_packagings' => ['late' => 'parent_id'],
         'article_related' => [],
         'article_spec_values' => [],
+        'article_pump_curves' => [],
+        'series_variants' => [],
+        'series_readings' => [],
         'article_suppliers' => [],
         'article_supplier_packs' => [],
         'freight_rules' => [],
@@ -83,7 +87,7 @@ final class StartDataTables
         'plans', 'plan_drawing_contacts', 'plan_history', 'plan_recognitions',
         'work_orders', 'work_order_costings', 'work_order_extras', 'work_order_hours', 'work_order_materials', 'work_order_photos',
         // Purchasing and stock movements of the test stand.
-        'purchase_orders', 'purchase_order_lines', 'purchase_order_documents', 'purchase_order_events', 'purchase_order_photos', 'purchase_proposal_dismissals',
+        'purchase_orders', 'purchase_order_lines', 'purchase_order_documents', 'purchase_order_events', 'purchase_order_photos', 'purchase_order_parcels', 'purchase_proposal_dismissals',
         'shipments', 'shipment_documents', 'shipment_legs', 'shipment_orders', 'shipment_transport_orders', 'freight_invoices', 'freight_invoice_layers',
         'stock_cost_entries', 'stock_count_entries', 'stock_count_lines', 'stock_counts', 'stock_layers', 'stock_movements', 'stock_reservations',
         // Content and figures of the new shop: taken over at its go-live.
@@ -108,7 +112,7 @@ final class StartDataTables
     /** @var list<string> The settings that stay behind; the names that end in Import (outcome of an old take-over) do so too. */
     public const array LEFT_SETTINGS = [
         // Addresses, keys and connections: entered again in production, never the test ones.
-        'appPublicUrl', 'shopPublicUrl', 'anthropicApiKey', 'aiEnabled', 'mollieApiKey', 'dpd', 'aisStream', 'routeService', 'goExpress', 'captcha',
+        'appPublicUrl', 'shopPublicUrl', 'anthropicApiKey', 'aiEnabled', 'mollieApiKey', 'dpd', 'aisStream', 'routeService', 'goExpress', 'dhlTracking', 'captcha',
         'mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil',
         'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil', 'microsoftLoginTrustMfa',
         'visma', 'vismaApp', 'vismaSecrets', 'healthApi', 'pushVapid', 'pushAttentionSeen',

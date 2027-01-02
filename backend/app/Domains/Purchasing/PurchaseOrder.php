@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing;
 
+use App\Domains\Purchasing\Parcels\Parcel;
 use App\Support\Tenancy\BelongsToTenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,11 +32,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $freight_note
  * @property string|null $web_order_id
  * @property string $delivery_kind
- * @property array{name: string, street: string, postcode: string, city: string, country: string}|null $delivery_to
+ * @property array{name: string, street: string, postcode: string, city: string, country: string, contact?: string}|null $delivery_to
+ * @property string|null $delivery_location_id
  * @property string $tracking_code
  * @property CarbonImmutable|null $tracking_at
  * @property CarbonImmutable|null $tracking_mailed_at
  * @property string $tracking_mailed_code
+ * @property string|null $supplier_link_hash
+ * @property string|null $supplier_link_sealed
+ * @property CarbonImmutable|null $supplier_link_expires_at
  * @property CarbonImmutable|null $mail_sent_at
  * @property string $mail_sent_to
  * @property string|null $mail_sent_by
@@ -88,7 +93,7 @@ final class PurchaseOrder extends Model
     /** Delivery to the customer of the web order. */
     public const string TO_CUSTOMER = 'klant';
 
-    /** Delivery to our own warehouse (address from the company profile). */
+    /** Delivery to one of our own locations (Melding: TAK-0651); without locations the address of the company profile. */
     public const string TO_WAREHOUSE = 'magazijn';
 
     /** Delivery to another address, for example a forwarder. */
@@ -98,7 +103,7 @@ final class PurchaseOrder extends Model
 
     /** @var list<string> */
     protected $fillable = ['number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'notes', 'created_by', 'ordered_at', 'closed_at', 'freight_cents', 'freight_note',
-        'web_order_id', 'delivery_kind', 'delivery_to', 'tracking_code', 'tracking_at', 'tracking_mailed_at', 'tracking_mailed_code', 'mail_sent_at', 'mail_sent_to', 'mail_sent_by', 'mail_error'];
+        'web_order_id', 'delivery_kind', 'delivery_to', 'delivery_location_id', 'tracking_code', 'tracking_at', 'tracking_mailed_at', 'tracking_mailed_code', 'mail_sent_at', 'mail_sent_to', 'mail_sent_by', 'mail_error'];
 
     /**
      * The defaults of the columns, so a new order answers the same as one read back (null is no text; Melding: TAK-0380).
@@ -129,6 +134,7 @@ final class PurchaseOrder extends Model
             'tracking_at' => 'immutable_datetime',
             'tracking_mailed_at' => 'immutable_datetime',
             'mail_sent_at' => 'immutable_datetime',
+            'supplier_link_expires_at' => 'immutable_datetime',
         ];
     }
 
@@ -136,6 +142,16 @@ final class PurchaseOrder extends Model
     public function toWarehouse(): bool
     {
         return $this->web_order_id === null || $this->delivery_kind === self::TO_WAREHOUSE;
+    }
+
+    /**
+     * The parcels of a customer order (Melding: TAK-0649), for staff only.
+     *
+     * @return HasMany<Parcel, $this>
+     */
+    public function parcels(): HasMany
+    {
+        return $this->hasMany(Parcel::class, 'order_id')->orderBy('created_at')->orderBy('id');
     }
 
     /**

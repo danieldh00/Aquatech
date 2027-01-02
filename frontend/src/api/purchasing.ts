@@ -52,6 +52,8 @@ export const orderSummarySchema = z.object({
   line_count: z.int().check(z.nonnegative()),
   total_cents: sensitiveNullable(z.int()),
   open_quantity: quantitySchema,
+  /** The parcels in one line (Melding: TAK-0659); null without parcels. */
+  tracking: z.optional(z.nullable(z.object({ parcels: z.int(), status: z.string(), expected_on: z.nullable(z.string()) }))),
 })
 export type OrderSummary = z.infer<typeof orderSummarySchema>
 
@@ -89,7 +91,7 @@ export type OrderDocument = z.infer<typeof orderDocumentSchema>
 
 export const DELIVERY_KINDS = ['klant', 'magazijn', 'anders'] as const
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number]
-export const DELIVERY_LABELS: Record<DeliveryKind, string> = { klant: 'Klant', magazijn: 'Eigen magazijn', anders: 'Ander adres' }
+export const DELIVERY_LABELS: Record<DeliveryKind, string> = { klant: 'Klant', magazijn: 'Eigen locatie', anders: 'Ander adres' }
 
 const deliveryAddressSchema = z.object({
   name: z.string(),
@@ -100,15 +102,39 @@ const deliveryAddressSchema = z.object({
 })
 export type DeliveryAddress = z.infer<typeof deliveryAddressSchema>
 
+/** A parcel of the supplier (Melding: TAK-0649); `manual_*` is set by hand and wins. */
+const parcelSchema = z.object({
+  id: z.guid(),
+  source: z.string(),
+  url: z.string(),
+  number: z.string(),
+  carrier: z.string(),
+  carrier_name: z.string(),
+  followed: z.boolean(),
+  status: z.string(),
+  detail: z.string(),
+  status_at: z.nullable(z.string()),
+  expected_on: z.nullable(z.string()),
+  manual_status: z.nullable(z.string()),
+  manual_expected_on: z.nullable(z.string()),
+  checked_at: z.nullable(z.string()),
+  error: z.string(),
+  created_at: z.nullable(z.string()),
+})
+export type Parcel = z.infer<typeof parcelSchema>
+
 export const orderSchema = z.extend(orderSummarySchema, {
   notes: z.nullable(z.string()),
   document: z.nullable(orderDocumentSchema),
   lines: z.array(orderLineSchema),
   /** The customer order this order was prepared for (Melding: TAK-0022), with where the supplier delivers. */
   web_order_id: z.optional(z.nullable(z.guid())),
-  delivery: z.optional(z.nullable(z.object({ kind: z.enum(DELIVERY_KINDS), address: z.nullable(deliveryAddressSchema), lines: z.array(z.string()) }))),
-  tracking_code: z.optional(z.string()),
-  tracking_mailed_at: z.optional(z.nullable(z.string())),
+  delivery: z.optional(z.nullable(z.object({ kind: z.enum(DELIVERY_KINDS), location_id: z.optional(z.nullable(z.guid())), address: z.nullable(deliveryAddressSchema), lines: z.array(z.string()) }))),
+  /** The address of the customer order, for a concept, with the names of what is not filled in there (Melding: TAK-0661). */
+  customer_delivery: z.optional(z.nullable(z.object({ number: z.string(), address: deliveryAddressSchema, missing: z.array(z.string()) }))),
+  parcels: z.optional(z.array(parcelSchema)),
+  /** The link where the supplier enters track & trace (Melding: TAK-0650); null without one that works. */
+  supplier_link: z.optional(z.nullable(z.object({ url: z.string(), expires_at: z.string() }))),
   /** The last mail of the order to the supplier. */
   mail_sent_at: z.optional(z.nullable(z.string())),
   mail_sent_to: z.optional(z.string()),
@@ -305,6 +331,20 @@ export async function fetchSupplierPacks(supplierId: string, articleId: string, 
   const path = `/api/purchasing/suppliers/${encodeURIComponent(supplierId)}/packs?article_id=${encodeURIComponent(articleId)}`
   const answer = await client.request(path, { schema: z.object({ packs: z.array(supplierPackSchema) }) })
   return answer.packs
+}
+
+const orderQuantitiesSchema = z.object({ order_quantities: z.array(z.object({ article_id: z.string(), order_qty: z.int() })) })
+
+/** "Bestellen per" of articles at a supplier, by article; an article that is not in it goes per piece (Melding: TAK-0672). */
+export async function fetchOrderQuantities(supplierId: string, articleIds: string[], client: ApiClient = api): Promise<Map<string, number>> {
+  const found = new Map<string, number>()
+  // The API takes 100 articles at a time.
+  for (let start = 0; start < articleIds.length; start += 100) {
+    const query = articleIds.slice(start, start + 100).map((id) => `article_ids[]=${encodeURIComponent(id)}`).join('&')
+    const answer = await client.request(`/api/purchasing/suppliers/${encodeURIComponent(supplierId)}/order-quantities?${query}`, { schema: orderQuantitiesSchema })
+    for (const link of answer.order_quantities) found.set(link.article_id, link.order_qty)
+  }
+  return found
 }
 
 export interface OrderLineInput {

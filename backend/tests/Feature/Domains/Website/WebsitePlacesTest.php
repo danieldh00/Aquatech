@@ -269,7 +269,7 @@ final class WebsitePlacesTest extends TestCase
     /** @return array<string, array<string, mixed>> */
     private function all(): array
     {
-        return Page::withDrafts()->get()->mapWithKeys(static fn (Page $page): array => [$page->id => $page->getAttributes()])->all();
+        return Page::withDrafts()->orderBy('id')->get()->mapWithKeys(static fn (Page $page): array => [$page->id => $page->getAttributes()])->all();
     }
 
     private function draft(string $place): Page

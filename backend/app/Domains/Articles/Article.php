@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name
  * @property string $unit
  * @property string|null $ean
+ * @property string $manufacturer_code "Fabrikantcode": the number of the manufacturer, not of a supplier (Melding: TAK-0643)
  * @property string $description
  * @property string $notes
  * @property string|null $category_id
@@ -162,6 +163,21 @@ final class Article extends Model
     protected function bookable(Builder $query): void
     {
         $query->where(static fn (Builder $open): Builder => $open->whereNull('archived_at')->orWhere('phase_out_archived', true));
+    }
+
+    /**
+     * Articles with one of these values in the column, also a sub-article that has none of its own and takes it from its
+     * article group: most sub-articles carry no category themselves (Melding: TAK-0675).
+     *
+     * @param  Builder<Article>  $query
+     * @param  'category_id'|'main_group_id'  $column
+     * @param  list<string>  $values
+     */
+    #[Scope]
+    protected function ownOrOfGroup(Builder $query, string $column, array $values): void
+    {
+        $query->where(static fn (Builder $scope): Builder => $scope->whereIn($column, $values)
+            ->orWhere(static fn (Builder $sub): Builder => $sub->whereNull($column)->whereIn('group_id', self::query()->whereIn($column, $values)->select('id'))));
     }
 
     /**

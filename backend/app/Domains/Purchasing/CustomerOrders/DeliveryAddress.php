@@ -8,20 +8,82 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The delivery address of a purchase order for a customer order (Melding: TAK-0022, ADR 0128): the customer of the
- * order, our own warehouse (from the company profile) or another address. Kept as text on the order, so the PDF and the
- * mail show exactly what was chosen, also when the customer order changes later.
+ * order, one of our own locations (`DeliveryLocations`, Melding: TAK-0651) or another address. Kept as text on the order, so the PDF and the
+ * mail show exactly what was chosen. A concept follows the customer order (`CustomerOrderSupply::followAddress`), a sent order does not.
  *
- * @phpstan-type Address array{name: string, street: string, postcode: string, city: string, country: string}
+ * @phpstan-type Address array{name: string, street: string, postcode: string, city: string, country: string, contact?: string}
  */
 final class DeliveryAddress
 {
+    /** What a supplier needs to deliver somewhere (Melding: TAK-0661). */
+    private const array NEEDED = ['name', 'street', 'postcode', 'city'];
+
     /**
      * Checks an address typed by a user (kind `klant` or `anders`); the warehouse always comes from the profile.
      *
      * @param  array<string, mixed>  $raw
+     * @param  bool  $complete  also the name and the postcode are needed, as for a customer order
      * @return Address
      */
-    public static function clean(array $raw): array
+    public static function clean(array $raw, bool $complete = false): array
+    {
+        $address = self::normal($raw);
+        if (preg_match('/^[A-Z]{2}$/', $address['country']) !== 1) {
+            throw ValidationException::withMessages(['delivery.country' => [PurchasingText::get('customer_order.delivery_country')]]);
+        }
+        $errors = [];
+        foreach (self::missing($address, $complete) as $field) {
+            $errors['delivery.'.$field] = [PurchasingText::get('customer_order.delivery_missing', ['field' => self::labels([$field])])];
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $address;
+    }
+
+    /**
+     * The fields that are still empty.
+     *
+     * @param  array<string, mixed>|null  $address
+     * @return list<string>
+     */
+    public static function missing(?array $address, bool $complete = true): array
+    {
+        return array_values(array_filter($complete ? self::NEEDED : ['street', 'city'], static fn (string $field): bool => ! is_string($address[$field] ?? null) || trim($address[$field]) === ''));
+    }
+
+    /**
+     * Fields as words for a message: "postcode en plaats".
+     *
+     * @param  list<string>  $fields
+     */
+    public static function labels(array $fields): string
+    {
+        $labels = array_map(static fn (string $field): string => PurchasingText::get('customer_order.delivery_fields.'.$field), $fields);
+        $last = (string) array_pop($labels);
+
+        return $labels === [] ? $last : implode(', ', $labels).' en '.$last;
+    }
+
+    /**
+     * Whether two addresses are the same text, apart from spaces and the capitals of the postcode.
+     *
+     * @param  array<string, mixed>|null  $left
+     * @param  array<string, mixed>|null  $right
+     */
+    public static function same(?array $left, ?array $right): bool
+    {
+        return $left !== null && $right !== null && self::normal($left) === self::normal($right);
+    }
+
+    /**
+     * An address in the form it is kept: single spaces, a postcode in capitals, and NL without a country.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return Address
+     */
+    public static function normal(array $raw): array
     {
         $text = static fn (string $key, int $max): string => mb_substr(trim((string) preg_replace('/\s+/', ' ', is_scalar($raw[$key] ?? null) ? (string) $raw[$key] : '')), 0, $max);
         $address = [
@@ -33,12 +95,6 @@ final class DeliveryAddress
         ];
         if ($address['country'] === '') {
             $address['country'] = 'NL';
-        }
-        if (preg_match('/^[A-Z]{2}$/', $address['country']) !== 1) {
-            throw ValidationException::withMessages(['delivery.country' => [PurchasingText::get('customer_order.delivery_country')]]);
-        }
-        if ($address['street'] === '' || $address['city'] === '') {
-            throw ValidationException::withMessages(['delivery.street' => [PurchasingText::get('customer_order.delivery_address')]]);
         }
 
         return $address;
@@ -67,7 +123,7 @@ final class DeliveryAddress
     }
 
     /**
-     * The address as lines for the PDF and the mail; the country only when it is not the Netherlands.
+     * The address as lines for the PDF and the mail; the country only when it is not the Netherlands, then the contact person of an own location.
      *
      * @param  Address|null  $address
      * @return list<string>
@@ -83,6 +139,7 @@ final class DeliveryAddress
             $address['street'],
             trim($address['postcode'].' '.$address['city']),
             $address['country'] !== 'NL' ? $address['country'] : '',
+            $address['contact'] ?? '',
         ], static fn (string $line): bool => $line !== ''));
     }
 

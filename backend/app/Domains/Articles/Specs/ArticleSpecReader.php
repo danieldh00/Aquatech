@@ -7,10 +7,10 @@ use Illuminate\Container\Attributes\Bind;
 
 /**
  * Reads the values of given attributes from the PDFs and photos of an article with the AI service of the organisation.
- * The answer is only a proposal: SpecProposals checks it against the sources and the fields. Tests bind a fake.
+ * `known` of a question: spellings of a text attribute that are in use already; `hints`: search terms and hints of the admin (Melding: TAK-0642). The answer is only a proposal: SpecProposals checks it against the sources and the fields. Tests bind a fake.
  *
- * @phpstan-type SpecFile array{key: string, kind: string, name: string, article: string, media_type: string, base64: string}
- * @phpstan-type SpecQuestion array{key: string, name: string, type: string, unit: string, choices: list<string>, multiple: bool}
+ * @phpstan-type SpecFile array{key: string, kind: string, name: string, article: string, media_type: string, base64: string, document?: string}
+ * @phpstan-type SpecQuestion array{key: string, name: string, type: string, unit: string, choices: list<string>, multiple: bool, known?: list<string>, hints?: string}
  * @phpstan-type SpecTarget array{key: string, text: string}
  */
 #[Bind(AnthropicArticleSpecReader::class)]

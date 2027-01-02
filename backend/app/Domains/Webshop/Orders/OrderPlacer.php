@@ -19,12 +19,12 @@ use Illuminate\Support\Str;
 
 /**
  * Places a webshop order (ADR 0046). The cart is priced again here (ShopPricer), never taken from the shop. A guest
- * is always a private customer and always pays online; an order of a customer goes on account only
- * when that customer may (OnAccount).
+ * is always a private customer and pays up front, online or by bank transfer (Melding: TAK-0660); an order of a customer
+ * goes on account only when that customer may (OnAccount).
  *
  * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
  * @phpstan-type Eta array{text: string, min: int|null, max: int|null, day_type: string|null}
- * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, shipping_vat_cents?: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, vat_number?: string|null, eta?: Eta|null, ordered_as_business?: bool, terms_version_id?: string|null}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, shipping_vat_cents?: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, vat_number?: string|null, eta?: Eta|null, ordered_as_business?: bool, bank_transfer?: bool, terms_version_id?: string|null}
  */
 final class OrderPlacer
 {
@@ -40,6 +40,9 @@ final class OrderPlacer
     /** Unpaid guest orders per e-mail address at a time. */
     public const int GUEST_OPEN = 2;
 
+    /** Unpaid orders by bank transfer per customer at a time: each holds stock for days. */
+    public const int TRANSFERS_OPEN = 10;
+
     public function __construct(
         private readonly ShopPricer $pricer,
         private readonly CustomerDirectory $customers,
@@ -53,6 +56,7 @@ final class OrderPlacer
         private readonly PaymentOptions $paymentOptions,
         private readonly CartShipping $classShipping,
         private readonly OnAccount $onAccount,
+        private readonly OrderReservations $reservations,
     ) {}
 
     /**
@@ -88,7 +92,13 @@ final class OrderPlacer
         if ($input['customer_id'] === null && $method !== WebOrder::ONLINE) {
             throw new OrderRefused(422, 'guest_online_only');
         }
-        if ($method === WebOrder::ONLINE && ! ($this->paymentOptions->onlineOn() && $this->payments->available())) {
+        // By bank transfer the order is a prepaid sale: it needs bank details to show, no payment provider.
+        $transfer = $method === WebOrder::ONLINE && ($input['bank_transfer'] ?? false);
+        // Resolved here: the instructions read the invoices, which lead back to placing orders.
+        if ($transfer && ! app(PrepaymentInstructions::class)->transferReady()) {
+            throw new OrderRefused(409, 'transfer_unavailable');
+        }
+        if ($method === WebOrder::ONLINE && ! $transfer && ! ($this->paymentOptions->onlineOn() && $this->payments->available())) {
             throw new OrderRefused(409, 'payment_unavailable');
         }
         // A method switched off in Beheer > Webshop > Verzenden (ADR 0123) is never accepted.
@@ -143,7 +153,7 @@ final class OrderPlacer
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
         $replayed = null;
-        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $orderTotals, $shift, $evidence, $guestToken, $method, $keyHash, $requestHash, $proofEmail, $asBusiness, &$replayed): WebOrder {
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $orderTotals, $shift, $evidence, $guestToken, $method, $transfer, $keyHash, $requestHash, $proofEmail, $asBusiness, &$replayed): WebOrder {
             if ($keyHash !== null) {
                 // Serialised per key: a parallel retry waits here and then finds the first order.
                 DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:idempotency:'.$this->tenancy->id().':'.$keyHash]);
@@ -161,6 +171,8 @@ final class OrderPlacer
             }
             if ($input['customer_id'] === null) {
                 $this->guardGuest($input['email']);
+            } elseif ($transfer) {
+                $this->guardTransfers($input['customer_id']);
             }
             $order = new WebOrder;
             $order->forceFill([
@@ -171,6 +183,7 @@ final class OrderPlacer
                 'status' => WebOrder::NEW,
                 'payment_method' => $method,
                 'pay_status' => $method === WebOrder::ONLINE ? WebOrder::PAY_OPEN : null,
+                'bank_transfer' => $transfer,
                 'name' => $input['name'],
                 'email' => $input['email'],
                 'phone' => $input['phone'],
@@ -196,7 +209,11 @@ final class OrderPlacer
                 'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
                 // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
                 'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
-                'stock_hold_until' => $method === WebOrder::ONLINE ? now()->addMinutes(OrderReservations::PAY_HOLD_MINUTES) : null,
+                'stock_hold_until' => match (true) {
+                    $transfer => $this->reservations->transferHoldUntil(),
+                    $method === WebOrder::ONLINE => now()->addMinutes(OrderReservations::PAY_HOLD_MINUTES),
+                    default => null,
+                },
                 'reserved_until' => $method === WebOrder::ONLINE || $this->paymentOptions->accountHoldDays() === 0 ? null : now()->addDays($this->paymentOptions->accountHoldDays()),
                 'idempotency_key_hash' => $keyHash,
                 'idempotency_request_hash' => $keyHash === null ? null : $requestHash,
@@ -242,8 +259,9 @@ final class OrderPlacer
         }
         WebOrderPlaced::dispatch($order->id);
 
-        // An order on account is confirmed now; an online order once it is paid (OrderPayments).
-        if ($method !== WebOrder::ONLINE) {
+        // An order on account is confirmed now, and one by bank transfer too (with the bank details); an online order once
+        // it is paid (OrderPayments).
+        if ($method !== WebOrder::ONLINE || $transfer) {
             $this->confirmations->send($order->id, false);
         }
 
@@ -339,9 +357,22 @@ final class OrderPlacer
         if ((clone $guestOrders)->where('created_at', '>', now()->subHour())->count() >= self::GUEST_PER_HOUR) {
             throw new OrderRefused(429, 'guest_limit');
         }
-        $open = (clone $guestOrders)->where('status', WebOrder::NEW)->where('pay_status', WebOrder::PAY_OPEN)->count();
+        $open = WebOrder::holdingUnpaid(clone $guestOrders)->count();
         if ($open >= self::GUEST_OPEN) {
             throw new OrderRefused(409, 'guest_open_orders');
+        }
+    }
+
+    /**
+     * At most TRANSFERS_OPEN unpaid orders by bank transfer per customer at a time, serialised per customer.
+     *
+     * @throws OrderRefused
+     */
+    private function guardTransfers(string $customerId): void
+    {
+        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:transfers:'.$this->tenancy->id().':'.$customerId]);
+        if (WebOrder::holdingUnpaid(WebOrder::query())->where('customer_id', $customerId)->where('bank_transfer', true)->count() >= self::TRANSFERS_OPEN) {
+            throw new OrderRefused(409, 'open_transfers');
         }
     }
 

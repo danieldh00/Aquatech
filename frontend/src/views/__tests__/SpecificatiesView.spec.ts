@@ -19,7 +19,7 @@ const catalogue = {
   kpis: { articles: 0, article_groups: 0, without_category: 0, following_factor: 0, archived: 0 },
   price_settings: { default_factor: null, rounding_mode: 'cent', rounding_direction: 'dichtstbij' },
 }
-const attribute = (id: string, name: string) => ({ id, name, type: 'getal', unit: '', choices: [], multiple: false, customer_help: '' })
+const attribute = (id: string, name: string) => ({ id, name, type: 'getal', unit: '', choices: [], multiple: false, customer_help: '', search_hints: '' })
 const specRow = (categoryId: string, name: string) => ({
   ...attribute(attributeId, name), position: 0, required: false, filter: false, filter_position: 0, filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId,
   own_default: [] as string[], default_values: [] as string[],
@@ -54,7 +54,7 @@ describe('SpecificatiesView', () => {
       if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
       if (url.endsWith('/spec-attributes')) return Promise.resolve(json({ attributes: [] }))
       if (url.includes(first)) return new Promise<Response>((resolve) => { answerFirst = resolve })
-      return Promise.resolve(json({ category_id: second, attributes: [specRow(second, 'Straal')] }))
+      return Promise.resolve(json({ category_id: second, pump_curve: false, pump_curve_from: null, attributes: [specRow(second, 'Straal')] }))
     })
     const wrapper = mount(SpecificatiesView, { attachTo: document.body })
     await flushPromises()
@@ -62,10 +62,38 @@ describe('SpecificatiesView', () => {
     expect(wrapper.findAll('button').find((candidate) => candidate.text() === 'Opslaan')?.attributes('disabled')).toBeDefined()
     await choose(wrapper, second)
     await flushPromises()
-    answerFirst(json({ category_id: first, attributes: [specRow(first, 'Toerental')] }))
+    answerFirst(json({ category_id: first, pump_curve: false, pump_curve_from: null, attributes: [specRow(first, 'Toerental')] }))
     await flushPromises()
     expect(wrapper.text()).toContain('Straal')
     expect(wrapper.text()).not.toContain('Toerental')
+  })
+
+  it('switches the pump curve on for a category and not off where a parent has it on (TAK-0637)', async () => {
+    const sent: unknown[] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
+      if (url.endsWith('/spec-attributes')) return Promise.resolve(json({ attributes: [] }))
+      if (typeof init?.body === 'string') sent.push(JSON.parse(init.body))
+      const inherits = url.includes(second)
+      return Promise.resolve(json({ category_id: inherits ? second : first, pump_curve: init?.method === 'PUT', pump_curve_from: inherits ? first : null, attributes: [] }))
+    })
+    const wrapper = mount(SpecificatiesView, { attachTo: document.body })
+    await flushPromises()
+    await choose(wrapper, first)
+    await flushPromises()
+    const pumpSwitch = () => wrapper.get<HTMLInputElement>('.specs__switch input')
+    expect(pumpSwitch().element.checked).toBe(false)
+    await pumpSwitch().setValue(true)
+    await wrapper.get('.specs__save button').trigger('click')
+    await flushPromises()
+    expect(sent).toEqual([{ rows: [], pump_curve: true }])
+    expect(pumpSwitch().element.checked).toBe(true)
+
+    await choose(wrapper, second)
+    await flushPromises()
+    expect(pumpSwitch().element.checked).toBe(true)
+    expect(pumpSwitch().element.disabled).toBe(true)
+    expect(wrapper.get('.specs__switch').text()).toContain('van Pompen')
   })
 
   it('keeps unsaved rows of the category when a new kenmerk is made (TAK-0391)', async () => {
@@ -80,7 +108,7 @@ describe('SpecificatiesView', () => {
         const usage = { categories: 0, defaults: 0, articles: 0 }
         return Promise.resolve(json({ attributes: [{ ...attribute(attributeId, 'Vermogen'), ...usage }, ...(made ? [{ ...attribute(newId, 'Druk'), ...usage }] : [])] }))
       }
-      return Promise.resolve(json({ category_id: first, attributes: [specRow(first, 'Vermogen')] }))
+      return Promise.resolve(json({ category_id: first, pump_curve: false, pump_curve_from: null, attributes: [specRow(first, 'Vermogen')] }))
     })
     const wrapper = mount(SpecificatiesView, { attachTo: document.body })
     await flushPromises()
@@ -96,9 +124,9 @@ describe('SpecificatiesView', () => {
     expect((required().element as HTMLInputElement).checked).toBe(true)
   })
 
-  it('shows and saves the explanation for customers of a kenmerk (TAK-0632)', async () => {
+  it('shows and saves the explanation for customers and the search terms of a kenmerk (TAK-0632, TAK-0642)', async () => {
     const sent: Record<string, unknown>[] = []
-    const stored = { ...attribute(attributeId, 'Opvoerhoogte'), customer_help: 'Oude uitleg' }
+    const stored = { ...attribute(attributeId, 'Opvoerhoogte'), customer_help: 'Oude uitleg', search_hints: 'In, Nennstrom' }
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
       if (init?.method === 'PUT') {
@@ -113,9 +141,12 @@ describe('SpecificatiesView', () => {
     const field = wrapper.get('#spec-attribute-form textarea')
     expect((field.element as HTMLTextAreaElement).value).toBe('Oude uitleg')
     await field.setValue(' Hoe hoog de pomp perst. ')
+    const hints = wrapper.get('#spec-attribute-form .ui-field:last-of-type textarea')
+    expect((hints.element as HTMLTextAreaElement).value).toBe('In, Nennstrom')
+    await hints.setValue(' In, rated current. Niet: Imax. ')
     await wrapper.get('#spec-attribute-form').trigger('submit')
     await flushPromises()
-    expect(sent).toEqual([{ name: 'Opvoerhoogte', type: 'getal', unit: '', choices: [], multiple: false, customer_help: 'Hoe hoog de pomp perst.' }])
+    expect(sent).toEqual([{ name: 'Opvoerhoogte', type: 'getal', unit: '', choices: [], multiple: false, customer_help: 'Hoe hoog de pomp perst.', search_hints: 'In, rated current. Niet: Imax.' }])
   })
 
   it('adds several kenmerken at once, without the ones the category has already (TAK-0630)', async () => {
@@ -131,7 +162,7 @@ describe('SpecificatiesView', () => {
       }
       if (init?.method === 'PUT') sent.push(JSON.parse(init.body as string) as { rows: Record<string, unknown>[] })
       // Inherited from another category: may not be offered again.
-      return Promise.resolve(json({ category_id: first, attributes: [{ ...specRow(second, 'Vermogen'), own: false }] }))
+      return Promise.resolve(json({ category_id: first, pump_curve: false, pump_curve_from: null, attributes: [{ ...specRow(second, 'Vermogen'), own: false }] }))
     })
     const wrapper = mount(SpecificatiesView, { attachTo: document.body })
     await flushPromises()
@@ -164,7 +195,7 @@ describe('SpecificatiesView', () => {
     await wrapper.get('.specs__save button').trigger('click')
     await flushPromises()
     const added = { position: 1, required: false, filter: false, filter_position: 0, filter_mode: 'range', filter_step: null, default: '' }
-    expect(sent).toEqual([{ rows: [{ ...added, spec_attribute_id: newId }, { ...added, spec_attribute_id: thirdId, position: 2 }] }])
+    expect(sent).toEqual([{ rows: [{ ...added, spec_attribute_id: newId }, { ...added, spec_attribute_id: thirdId, position: 2 }], pump_curve: false }])
   })
 
   it('sets a default value per category, with the one of the parent in grey (TAK-0629)', async () => {
@@ -178,9 +209,9 @@ describe('SpecificatiesView', () => {
       if (init?.method === 'PUT') {
         sent.push(JSON.parse(init.body as string) as { rows: Record<string, unknown>[] })
         if (refuse) return Promise.resolve(new Response(JSON.stringify({ message: 'Fout', errors: { 'rows.0.default': ['Vermogen: Vul een getal in.'] } }), { status: 422 }))
-        return Promise.resolve(json({ category_id: first, attributes: [{ ...specRow(first, 'Vermogen'), own_default: ['1.5'], default_values: ['1.5'] }] }))
+        return Promise.resolve(json({ category_id: first, pump_curve: false, pump_curve_from: null, attributes: [{ ...specRow(first, 'Vermogen'), own_default: ['1.5'], default_values: ['1.5'] }] }))
       }
-      return Promise.resolve(json({ category_id: url.includes(first) ? first : second, attributes: [{ ...parentRow, own: !url.includes(first) }] }))
+      return Promise.resolve(json({ category_id: url.includes(first) ? first : second, pump_curve: false, pump_curve_from: null, attributes: [{ ...parentRow, own: !url.includes(first) }] }))
     })
     const wrapper = mount(SpecificatiesView, { attachTo: document.body })
     await flushPromises()
@@ -232,7 +263,7 @@ describe('SpecificatiesView', () => {
     vi.stubGlobal('fetch', (url: string) => {
       if (url.endsWith('/catalogue')) return Promise.resolve(json({ ...catalogue, categories: [{ ...category(first, 'Pompen'), parent_id: second }, category(second, 'Techniek')] }))
       if (url.endsWith('/spec-attributes')) return Promise.resolve(json({ attributes: [] }))
-      return Promise.resolve(json({ category_id: url.includes(first) ? first : second, attributes: list(!url.includes(first)) }))
+      return Promise.resolve(json({ category_id: url.includes(first) ? first : second, pump_curve: false, pump_curve_from: null, attributes: list(!url.includes(first)) }))
     })
     const wrapper = mount(SpecificatiesView, { attachTo: document.body })
     await flushPromises()

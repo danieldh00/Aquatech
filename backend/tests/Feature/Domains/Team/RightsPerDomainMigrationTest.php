@@ -56,7 +56,7 @@ final class RightsPerDomainMigrationTest extends TestCase
     public function test_every_new_key_exists_and_an_admin_role_gets_the_whole_catalogue(): void
     {
         // The rights of the website and of the figures in the mobile app came after this migration; the admin role has those without being stored (Rights::ofRole).
-        $catalogue = array_values(array_filter(Rights::forAdmin(), static fn (string $right): bool => $right !== 'mobiel.rapportages' && ! str_starts_with($right, 'website.')));
+        $catalogue = array_values(array_filter(Rights::forAdmin(), static fn (string $right): bool => ! str_starts_with($right, 'website.') && $right !== 'mobiel.rapportages'));
         $this->assertSame([...$catalogue, 'gegevens.verkoopprijzen'], $this->convert('beheerder', ['plannen', 'beheer']));
 
         $all = ['plannen.goedkeuren', 'offertes.alle', 'klanten', 'planning', 'uitvoerder', 'nieuws', 'voorraad', 'orderpick', 'nacalculatie', 'facturen', 'pwa', 'pwa.inkoop', 'pwa.ontvangst', 'pwa.artikel', 'pwa.planning', 'pwa.werkbon', 'pwa.klanten', 'pwa.offerte', 'pwa.notities', 'pwa.facturen'];

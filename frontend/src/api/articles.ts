@@ -173,6 +173,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
     id: z.guid(),
     code: z.string(),
     name: z.string(),
+    /** "Fabrikantcode" (Melding: TAK-0643). */
+    manufacturer_code: z.string(),
     sub_values: record(z.string()),
     sale_price_cents: sensitiveNullable(z.int()),
     archived: z.boolean(),
@@ -425,7 +427,7 @@ export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api,
 }
 
 const articleIdsSchema = z.object({
-  data: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), sale_price_cents: sensitiveNullable(z.number()), is_group: z.boolean() })),
+  data: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), sale_price_cents: sensitiveNullable(z.number()), is_group: z.boolean(), group_id: z.nullable(z.string()) })),
   total: z.int().check(z.nonnegative()),
   max: z.int(),
 })
@@ -497,8 +499,8 @@ export function copySubItem(id: string, input: SubItemInput, client: ApiClient =
 }
 
 /** Loose articles that become sub-articles of an existing group, in this order; `values` has the option value per article id. */
-export function linkSubItems(groupId: string, ids: readonly string[], attributeName: string, values: Record<string, string>, client: ApiClient = api): Promise<Article> {
-  return client.request(`${articlePath(groupId)}/link-items`, { method: 'POST', body: { ids, attribute_name: attributeName, values }, schema: articleSchema })
+export function linkSubItems(groupId: string, ids: readonly string[], attributeName: string, values: Record<string, string>, move = false, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/link-items`, { method: 'POST', body: { ids, attribute_name: attributeName, values, move }, schema: articleSchema })
 }
 
 /** Changes the option value ("Optiewaarde in dropdown") of one sub-article; the answer is its group with all sub-articles (TAK-0157). */
@@ -516,9 +518,44 @@ export function reorderSubItems(groupId: string, ids: readonly string[], client:
   return client.request(`${articlePath(groupId)}/sub-items/order`, { method: 'PUT', body: { ids }, schema: articleSchema })
 }
 
+/** A changed or new row of the Subartikelen list (Melding: TAK-0643); `id` is null for a new row. */
+export interface SubItemRowInput {
+  id: string | null
+  number: string
+  code?: string
+  name?: string
+  value?: string
+  diameter?: string
+  thread?: string
+  /** The existing article the user chose to link. */
+  link_id?: string | null
+  /** The user chose "Toch nieuw" for a row that looks like an existing article. */
+  confirmed?: boolean
+}
+
+const subItemRowsCheckSchema = z.object({
+  rows: z.array(z.object({
+    action: z.enum(['save', 'create', 'link', 'ask', 'incomplete', 'refuse']),
+    message: z.string(),
+    linkable: z.boolean(),
+    article: z.nullable(z.object({ id: z.guid(), code: z.string(), name: z.string() })),
+  })),
+})
+export type SubItemRowCheck = z.infer<typeof subItemRowsCheckSchema>['rows'][number]
+
+/** What saving would do with these rows, in the same order; nothing is saved. */
+export function checkSubItemRows(groupId: string, rows: readonly SubItemRowInput[], client: ApiClient = api): Promise<SubItemRowCheck[]> {
+  return client.request(`${articlePath(groupId)}/sub-items/check`, { method: 'POST', body: { rows }, schema: subItemRowsCheckSchema }).then((answer) => answer.rows)
+}
+
+/** Saves all rows, or none when one of them cannot be saved. */
+export function saveSubItemRows(groupId: string, rows: readonly SubItemRowInput[], client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/sub-items`, { method: 'PUT', body: { rows }, schema: articleSchema })
+}
+
 /** "Losmaken" (no target) or "Verplaatsen" (to another group with a value of one of its options) of a sub-article. */
-export function regroupSubItem(id: string, target: { group_id: string; attribute_name: string; value: string } | null, client: ApiClient = api): Promise<Article> {
-  return client.request(`${articlePath(id)}/regroup`, { method: 'POST', body: target ?? {}, schema: articleSchema })
+export function detachSubItem(id: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/regroup`, { method: 'POST', body: {}, schema: articleSchema })
 }
 
 /** Replaces the old numbers (search names) of an article. */
@@ -747,6 +784,33 @@ export type BulkArticlesPreview = z.infer<typeof bulkArticlesPreviewSchema>
 /** What the same call would do, without writing anything: the check step of the bulk dialog. */
 export function previewBulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesPreview> {
   return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, preview: true, ...changes }, schema: bulkArticlesPreviewSchema })
+}
+
+/** `add` keeps the suppliers that are there, `replace` takes the place of the preferred one (Melding: TAK-0673). */
+export type BulkSupplierMode = 'add' | 'replace'
+
+const supplierNamesSchema = z.array(z.object({ name: z.string(), preferred: z.boolean() }))
+const bulkSupplierPreviewSchema = z.object({
+  changing: z.int(),
+  unchanged: z.int(),
+  rows: z.array(z.object({
+    id: z.string(),
+    code: z.string(),
+    name: z.string(),
+    before: supplierNamesSchema,
+    after: supplierNamesSchema,
+    sale: z.nullable(z.object({ before: z.nullable(z.int()), after: z.nullable(z.int()) })),
+  })),
+})
+export type BulkSupplierPreview = z.infer<typeof bulkSupplierPreviewSchema>
+
+/** What linking this supplier to the articles would change; writes nothing. */
+export function previewBulkSupplier(ids: readonly string[], supplierId: string, mode: BulkSupplierMode, client: ApiClient = api): Promise<BulkSupplierPreview> {
+  return client.request('/api/articles/bulk-supplier', { method: 'POST', body: { ids, supplier_id: supplierId, mode, preview: true }, schema: bulkSupplierPreviewSchema })
+}
+
+export function applyBulkSupplier(ids: readonly string[], supplierId: string, mode: BulkSupplierMode, client: ApiClient = api): Promise<{ done: number }> {
+  return client.request('/api/articles/bulk-supplier', { method: 'POST', body: { ids, supplier_id: supplierId, mode }, schema: z.object({ done: z.int() }) })
 }
 
 /** Sets one picture on up to 100 articles; an existing picture is replaced. */

@@ -4,7 +4,9 @@ namespace App\Domains\Articles\SubItems;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCode;
+use App\Domains\Articles\ArticleText;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Moves articles in and out of an article group and keeps the order of its sub-articles (Melding: TAK-0081). The
@@ -15,6 +17,9 @@ final class SubItemLinks
 {
     /** The option name when a group has none: the shop always shows the heading "Variant" (TAK-0157), the name is internal. */
     public const string DEFAULT_ATTRIBUTE = 'Variant';
+
+    /** What has to be the same under the lock as when the request was checked. */
+    private const array CHECKED = ['group_id', 'is_group', 'archived_at', 'unit', 'vat_rate', 'revenue_group', 'sub_values'];
 
     /** The option name the values of this group are kept under: its first option, otherwise "Variant". */
     public static function attributeOf(Article $group): string
@@ -59,7 +64,8 @@ final class SubItemLinks
 
     /**
      * Puts the articles under the group, after the sub-articles it already has, in the order given. `$values` has one
-     * option value per article id. Does not check eligibility (the request did).
+     * option value per article id. An article that comes from another group leaves that one. Does not check eligibility
+     * (the request did).
      *
      * @param  list<Article>  $articles
      * @param  array<string, string>  $values
@@ -68,7 +74,9 @@ final class SubItemLinks
     {
         $inheritance = new SubItemInheritance;
         $sort = $this->lastSort($group);
+        $moved = [];
         foreach ($articles as $article) {
+            $moved[] = [$article, $article->group_id, $article->sub_values];
             $article->forceFill([
                 'group_id' => $group->id,
                 'sub_values' => [$attribute => $values[$article->id]],
@@ -80,6 +88,99 @@ final class SubItemLinks
             $inheritance->apply($group, $article, true);
         }
         $group->save();
+        $this->leave($moved, $group->id);
+    }
+
+    /**
+     * Locks the groups and then the articles until the end of the transaction. Refuses when someone changed one of them, or took one of
+     * the values, after the request was checked.
+     *
+     * @param  list<Article>  $articles
+     * @param  array<string, string>  $values
+     */
+    public function lock(array $articles, ?Article $group = null, string $attribute = '', array $values = []): void
+    {
+        $sources = array_map(static fn (Article $article): ?string => $article->group_id, $articles);
+        $now = [];
+        // Groups first and in one fixed order, like the other screens, so two requests never wait for each other.
+        foreach ([array_filter([$group?->id, ...$sources]), array_map(static fn (Article $article): string => $article->id, $articles)] as $ids) {
+            foreach (Article::query()->whereIn('id', array_values(array_unique($ids)))->orderBy('id')->lockForUpdate()->get() as $locked) {
+                $now[$locked->id] = $locked;
+            }
+        }
+        $changed = array_any([...$articles, ...array_filter([$group])], static function (Article $checked) use ($now): bool {
+            $locked = $now[$checked->id] ?? null;
+
+            return $locked === null || $locked->only(self::CHECKED) != $checked->only(self::CHECKED);
+        });
+        $taken = $group === null ? [] : $this->takenValues($group, $attribute);
+        if ($changed || array_any($values, static fn (string $value): bool => isset($taken[Str::lower($value)]))) {
+            throw ValidationException::withMessages(['ids' => ArticleText::get('move_changed')]);
+        }
+        $group?->refresh();
+    }
+
+    /**
+     * What stays behind when articles went from other groups to this one: an old group loses the values that none of its
+     * sub-articles uses any more, and an article keeps the pictures it showed.
+     *
+     * @param  list<array{Article, string|null, array<string, string>}>  $moved  article, old group and old values
+     */
+    public function leave(array $moved, string $toGroupId): void
+    {
+        $inheritance = new SubItemInheritance;
+        $byGroup = [];
+        foreach ($moved as [$sub, $from, $values]) {
+            if ($from !== null) {
+                $byGroup[$from][] = [$sub, $values];
+            }
+        }
+        foreach ($byGroup as $from => $subs) {
+            $old = Article::query()->findOrFail($from);
+            $used = [];
+            foreach ($subs as [$sub, $values]) {
+                foreach ($values as $name => $value) {
+                    $used[$name] ??= $this->takenValues($old, (string) $name);
+                    if (! isset($used[$name][Str::lower((string) $value)])) {
+                        $this->removeValue($old, (string) $name, (string) $value);
+                    }
+                }
+                $inheritance->keepImages($old->id, $toGroupId, $sub);
+            }
+            $old->save();
+        }
+    }
+
+    /**
+     * For the audit log: which articles leave which groups; empty when they are all loose. Read before they move.
+     *
+     * @param  list<Article>  $articles
+     * @return array{}|array{moved: string, from: string}
+     */
+    public function movedCodes(array $articles): array
+    {
+        $moving = array_filter($articles, static fn (Article $article): bool => $article->group_id !== null);
+        if ($moving === []) {
+            return [];
+        }
+        $from = Article::query()->whereIn('id', array_values(array_unique(array_map(static fn (Article $article): string => (string) $article->group_id, $moving))))->orderBy('code')->get(['code'])->map(static fn (Article $group): string => $group->code)->all();
+
+        return ['moved' => implode(', ', array_map(static fn (Article $article): string => $article->code, $moving)), 'from' => implode(', ', $from)];
+    }
+
+    /**
+     * The values that the sub-articles of the group have for this option, in lower case.
+     *
+     * @return array<string, true>
+     */
+    public function takenValues(Article $group, string $attribute): array
+    {
+        $taken = [];
+        foreach (Article::query()->select(['id', 'sub_values'])->where('group_id', $group->id)->get() as $sub) {
+            $taken[Str::lower((string) ($sub->sub_values[$attribute] ?? ''))] = true;
+        }
+
+        return $taken;
     }
 
     /**
@@ -171,7 +272,9 @@ final class SubItemLinks
         }
         if ($old !== null) {
             foreach ($oldValues as $name => $oldValue) {
-                $this->removeValue($old, (string) $name, (string) $oldValue);
+                if (! $this->inUse($old, (string) $name, (string) $oldValue)) {
+                    $this->removeValue($old, (string) $name, (string) $oldValue);
+                }
             }
             (new SubItemInheritance)->keepImages($old->id, $target?->id, $sub);
             $old->save();
@@ -256,6 +359,19 @@ final class SubItemLinks
         }
 
         return $position;
+    }
+
+    /**
+     * The options of the group with the value of a new sub-article added.
+     *
+     * @return list<array{name: string, values: list<string>}>
+     */
+    public function optionsWith(Article $group, string $attribute, string $value): array
+    {
+        $copy = clone $group;
+        $this->addValue($copy, $attribute, $value);
+
+        return $copy->options;
     }
 
     /** Adds a value to the option of that name (the option itself too when the group has none of that name). */

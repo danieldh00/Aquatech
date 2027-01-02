@@ -74,10 +74,17 @@ trait OrderApiMapping
             'dropshipping' => $drop === null ? null : ['proofEmail' => JsValue::truthy($drop['proof_email'] ?? null) ? JsValue::string($drop['proof_email']) : '', 'slip' => $slip === null ? null : ['name' => JsValue::truthy($slip['name'] ?? null) ? JsValue::string($slip['name']) : '', 'pages' => self::pages($slip['pages'] ?? null)]],
             'packingSlip' => $slip !== null && JsValue::truthy($slip['printed_at'] ?? null) ? ['printedAt' => JsValue::string($slip['printed_at'])] : null,
             'fulfilment' => self::fulfilmentFromApi($order['fulfilment'] ?? null),
+            'deliveries' => is_array($order['deliveries'] ?? null) ? array_values($order['deliveries']) : [],
         ];
         $prepayment = is_array($order['prepayment'] ?? null) ? $order['prepayment'] : null;
         if ($prepayment !== null) {
             $mapped['prepayment'] = ['transfer' => JsValue::text($prepayment['transfer'] ?? null), 'online' => JsValue::truthy($prepayment['online'] ?? null)];
+            if (is_array($prepayment['qr'] ?? null)) {
+                $mapped['prepayment']['qr'] = $prepayment['qr'];
+            }
+        }
+        if (JsValue::truthy($order['bank_transfer'] ?? null)) {
+            $mapped['bankTransfer'] = true;
         }
         $edit = is_array($order['edit'] ?? null) ? $order['edit'] : null;
         if ($withEdit && $edit !== null) {

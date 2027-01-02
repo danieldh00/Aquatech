@@ -16,7 +16,11 @@ describe('pwaAccess', () => {
   })
 
   it('sends a user without 2FA to the security page first', () => {
-    expect(pwaAccess({ ...withPwa, two_factor_enabled: false })).toBe('two-factor')
+    expect(pwaAccess({ ...withPwa, two_factor_missing: true })).toBe('two-factor')
+  })
+
+  it('opens for a fitter without 2FA', () => {
+    expect(pwaAccess({ ...withPwa, two_factor_missing: false })).toBe('ok')
   })
 
   it('refuses while the module is off', () => {

@@ -5,6 +5,7 @@ namespace App\Domains\Website\Forms;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Inquiries\Inquiries;
 use App\Domains\Inquiries\Inquiry;
+use App\Domains\Inquiries\InquiryPush;
 use App\Domains\Website\Pages\DatabasePages;
 use App\Domains\Website\Support\VisitorNetwork;
 use Carbon\CarbonImmutable;
@@ -35,7 +36,7 @@ final class ContactController
 
     private const string TOO_MANY = 'Het formulier is te vaak verstuurd. Probeer het later opnieuw of bel ons.';
 
-    public function __invoke(ContactRequest $request, AddressHelp $addresses, Turnstile $turnstile, Inquiries $inquiries, ContactMails $mails, AuditLog $audit): JsonResponse|RedirectResponse|Response
+    public function __invoke(ContactRequest $request, AddressHelp $addresses, Turnstile $turnstile, Inquiries $inquiries, ContactMails $mails, AuditLog $audit, InquiryPush $push): JsonResponse|RedirectResponse|Response
     {
         if ($request->isFromProgram()) {
             return $this->thanks($request);
@@ -62,6 +63,7 @@ final class ContactController
         $audit->record('aanvraag_ontvangen', null, ['inquiry_id' => $inquiry->id, 'number' => $inquiry->number()]);
         // The aanvraag is safe, so a mail that cannot be queued is no reason to tell the visitor that it failed.
         rescue(static fn () => $mails->queue($inquiry));
+        $push->arrived($inquiry);
 
         return $this->thanks($request);
     }

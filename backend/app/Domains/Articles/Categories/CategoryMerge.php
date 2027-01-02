@@ -116,6 +116,7 @@ final class CategoryMerge
             $rules += DB::table($table)->where('tenant_id', $tenantId)->whereIn('category_id', $articleIds)->count();
         }
         foreach ($removed as $category) {
+            $rules += $category->pump_curve ? 1 : 0;
             foreach (self::OWN_RULES as $field) {
                 $rules += $category->getAttribute($field) === null ? 0 : 1;
             }

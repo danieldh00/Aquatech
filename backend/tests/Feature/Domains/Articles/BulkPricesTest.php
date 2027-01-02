@@ -167,7 +167,7 @@ final class BulkPricesTest extends TestCase
         $this->postJson('/api/articles', $this->articleInput(['code' => 'ZZ-2', 'name' => 'Zeef beta']))->assertCreated();
         $this->postJson('/api/articles', $this->articleInput(['code' => 'YY-1', 'name' => 'Anders']))->assertCreated();
 
-        $this->getJson('/api/articles/ids?q=Zeef')->assertOk()->assertJsonPath('total', 2)->assertJsonCount(2, 'data')->assertJsonPath('max', 500);
+        $this->getJson('/api/articles/ids?q=Zeef')->assertOk()->assertJsonPath('total', 2)->assertJsonCount(2, 'data')->assertJsonPath('max', 500)->assertJsonPath('data.0.group_id', null);
         $this->getJson('/api/articles/ids')->assertOk()->assertJsonPath('total', 3);
     }
 

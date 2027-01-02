@@ -10,6 +10,8 @@ import { saveFile } from '@/utils/save-file'
 
 import VoorraadView from '../VoorraadView.vue'
 
+const catalogue = vi.hoisted(() => vi.fn<() => Promise<unknown>>(() => Promise.resolve({ categories: [] })))
+vi.mock('@/api/articles', async (original) => ({ ...(await original<object>()), fetchCatalogue: catalogue }))
 vi.mock('@/utils/save-file', () => ({ saveFile: vi.fn() }))
 
 const articleId = '0193a1c2-7d4e-7f00-8a00-0000000000f1'
@@ -82,6 +84,31 @@ describe('VoorraadView', () => {
     await flushPromises()
     expect(calls).toContain(shortage)
     expect(wrapper.text()).toContain('Geen artikelen gevonden.')
+  })
+
+  it('limits the list, the tiles and the Excel to a category and names it in the value tile (TAK-0678)', async () => {
+    const parent = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
+    const child = '0193a1c2-7d4e-7f00-8a00-0000000000c2'
+    const category = (id: string, name: string, parentId: string | null) => ({ id, name, parent_id: parentId, sort: 0 })
+    catalogue.mockResolvedValueOnce({ categories: [category(parent, 'Pompen', null), category(child, 'Bronpompen', parent)] })
+    const url = `GET /api/stock?category=${child}&per_page=50`
+    const searched = `GET /api/stock?q=KBI&category=${child}&per_page=50`
+    const exportRoute = `GET /api/stock/export?category=${child}`
+    const answer = { data: [line], total: 1, page: 1, per_page: 50, kpis: { ...kpis, value_cents: 1500, unknown_articles: 0 } }
+    const { wrapper, calls } = await mountWith({ [url]: [200, answer], [searched]: [200, answer], [exportRoute]: [200, { x: 1 }] })
+    expect(wrapper.findAll('.ui-stat')[3]?.text()).toContain('Waarde inkoop alle voorraad')
+    expect(wrapper.get('#v-category').findAll('option').map((option) => option.text())).toEqual(['Alle categorieën', 'Pompen', 'Pompen › Bronpompen'])
+    await wrapper.get('#v-category').setValue(child)
+    await flushPromises()
+    expect(calls).toContain(url)
+    expect(wrapper.findAll('.ui-stat')[3]?.text()).toContain('Waarde inkoop Bronpompen')
+    await button(wrapper, 'Exporteer naar Excel').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(exportRoute)
+    await wrapper.get('#v-search').setValue('KBI')
+    await vi.waitFor(() => { expect(calls).toContain(searched) })
+    await flushPromises()
+    expect(wrapper.findAll('.ui-stat')[3]?.text()).toContain('Waarde inkoop deze selectie')
   })
 
   it('books a receipt with a purchase price in cents', async () => {

@@ -16,6 +16,7 @@ import {
   SPEC_TYPES,
   updateSpecAttribute,
   type CategorySpecRow,
+  type CategorySpecs,
   type SpecAttributeUsage,
   type SpecType,
 } from '@/api/specifications'
@@ -26,6 +27,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
@@ -39,7 +41,8 @@ import { readNumber } from '@/utils/number-input'
  * set per category. A subcategory inherits the set of its parents; changing an inherited row makes it an own row of
  * this category ("eigen"), "Volg bovenliggende" drops that again. Per row: required, shown as webshop filter, filter
  * order and filter classes (van–tot or fixed steps for numbers), and an optional default value for every article without an
- * own one (Melding: TAK-0629); an empty one shows the default of the parent in grey.
+ * own one (Melding: TAK-0629); an empty one shows the default of the parent in grey. The switch "Pompcurve" gives the articles
+ * of the category and everything below it a pump curve (Melding: TAK-0637); what a parent switches on cannot go off here.
  */
 
 interface EditRow extends CategorySpecRow {
@@ -61,6 +64,9 @@ const notice = ref<string | null>(null)
 const categoryId = ref('')
 const rows = ref<EditRow[]>([])
 const rowsLoading = ref(false)
+const pumpCurve = ref(false)
+/** The parent category that switches the pump curve on for this one. */
+const pumpCurveFrom = ref<string | null>(null)
 const pickerOpen = ref(false)
 const dragIndex = ref<number | null>(null)
 const saving = useSubmit()
@@ -68,7 +74,7 @@ const attributeSaving = useSubmit()
 
 const dialogOpen = ref(false)
 const editingId = ref<string | null>(null)
-const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean; customerHelp: string }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '' })
+const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean; customerHelp: string; searchHints: string }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '', searchHints: '' })
 
 const labels = computed(() => categoryLabels(categories.value))
 const categoryOptions = computed(() => [
@@ -101,18 +107,26 @@ onMounted(async () => {
 watch(categoryId, async (id) => {
   notice.value = null
   rows.value = []
+  pumpCurve.value = false
+  pumpCurveFrom.value = null
   rowsLoading.value = id !== ''
   if (id === '') return
   try {
     const list = await fetchCategorySpecs(id)
     // A slower answer for an earlier choice must not end up under this category (Melding: TAK-0391).
-    if (id === categoryId.value) rows.value = toEditRows(list)
+    if (id === categoryId.value) fill(list)
   } catch (error) {
     if (id === categoryId.value) loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
     if (id === categoryId.value) rowsLoading.value = false
   }
 })
+
+function fill(specs: CategorySpecs): void {
+  rows.value = toEditRows(specs.attributes)
+  pumpCurve.value = specs.pump_curve
+  pumpCurveFrom.value = specs.pump_curve_from
+}
 
 function toEditRows(list: CategorySpecRow[]): EditRow[] {
   return list.map((row) => ({
@@ -124,9 +138,9 @@ function toEditRows(list: CategorySpecRow[]): EditRow[] {
   }))
 }
 
-/** Name of the category a row is inherited from. */
-function sourceName(row: EditRow): string {
-  return labels.value.get(row.source_category_id) ?? 'bovenliggende categorie'
+/** Name of the category something is inherited from. */
+function sourceName(id: string): string {
+  return labels.value.get(id) ?? 'bovenliggende categorie'
 }
 
 /** Any change to a row makes it an own row of this category. */
@@ -224,7 +238,7 @@ watch(categoryId, async (id) => {
   if (parentId === null) return
   try {
     const list = await fetchCategorySpecs(parentId)
-    if (id === categoryId.value) inherited.value = new Map(list.map((row) => [row.id, row.default_values]))
+    if (id === categoryId.value) inherited.value = new Map(list.attributes.map((row) => [row.id, row.default_values]))
   } catch {
     // Without the parent list every own row can be removed; the server keeps inheritance right anyway.
   }
@@ -256,8 +270,8 @@ async function save(): Promise<void> {
     })
   sentIds.value = payload.map((row) => row.spec_attribute_id)
   const ok = await saving.run(async () => {
-    const list = await saveCategorySpecs(id, payload)
-    if (id === categoryId.value) rows.value = toEditRows(list)
+    const list = await saveCategorySpecs(id, payload, pumpCurve.value)
+    if (id === categoryId.value) fill(list)
     // The number of defaults decides whether an attribute can be deleted.
     attributes.value = await fetchSpecAttributes()
   })
@@ -272,7 +286,7 @@ function inUse(attribute: SpecAttributeUsage): string | undefined {
 
 function openNew(): void {
   editingId.value = null
-  form.value = { name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '' }
+  form.value = { name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '', searchHints: '' }
   attributeSaving.error.value = null
   attributeSaving.fieldErrors.value = {}
   dialogOpen.value = true
@@ -280,7 +294,7 @@ function openNew(): void {
 
 function openEdit(attribute: SpecAttributeUsage): void {
   editingId.value = attribute.id
-  form.value = { name: attribute.name, type: attribute.type, unit: attribute.unit, choices: attribute.choices.join('\n'), multiple: attribute.multiple, customerHelp: attribute.customer_help }
+  form.value = { name: attribute.name, type: attribute.type, unit: attribute.unit, choices: attribute.choices.join('\n'), multiple: attribute.multiple, customerHelp: attribute.customer_help, searchHints: attribute.search_hints }
   attributeSaving.error.value = null
   attributeSaving.fieldErrors.value = {}
   dialogOpen.value = true
@@ -305,6 +319,7 @@ async function saveAttribute(): Promise<void> {
     choices: form.value.type === 'keuzelijst' ? form.value.choices.split('\n').map((choice) => choice.trim()).filter((choice) => choice !== '') : [],
     multiple: form.value.type === 'keuzelijst' && form.value.multiple,
     customer_help: form.value.customerHelp.trim(),
+    search_hints: form.value.searchHints.trim(),
   }
   const id = editingId.value
   const ok = await attributeSaving.run(async () => {
@@ -370,7 +385,31 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
               :options="categoryOptions"
             />
           </UiField>
-          <div v-if="categoryId !== ''">
+          <div
+            v-if="categoryId !== ''"
+            class="specs__category"
+          >
+            <span class="specs__switch">
+              <UiHelp
+                v-slot="{ describedBy }"
+                text="Artikelen in deze categorie en de subcategorieën krijgen een blok 'Pompcurve' voor de meetpunten van de fabrikant. De webshop tekent er een grafiek van bij het product."
+              >
+                <label class="specs__check">
+                  <input
+                    type="checkbox"
+                    :checked="pumpCurve || pumpCurveFrom !== null"
+                    :disabled="rowsLoading || pumpCurveFrom !== null"
+                    :aria-describedby="describedBy"
+                    @change="pumpCurve = ($event.target as HTMLInputElement).checked"
+                  >
+                  Pompcurve
+                </label>
+              </UiHelp>
+              <span
+                v-if="pumpCurveFrom !== null"
+                class="muted"
+              >van {{ sourceName(pumpCurveFrom) }}</span>
+            </span>
             <UiButton
               :disabled="rowsLoading"
               @click="pickerOpen = true"
@@ -409,7 +448,7 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
           >
             <span class="specs__name">
               <strong>{{ attributeLabel(row) }}</strong>
-              <span class="muted">{{ SPEC_TYPE_LABELS[row.type] }}<template v-if="!row.keep"> · van {{ sourceName(row) }}</template></span>
+              <span class="muted">{{ SPEC_TYPE_LABELS[row.type] }}<template v-if="!row.keep"> · van {{ sourceName(row.source_category_id) }}</template></span>
             </span>
             <span class="specs__default">
               <label :for="`spec-default-${row.id}`">Standaardwaarde</label>
@@ -681,6 +720,21 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
           :invalid="invalid"
         />
       </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Zoektermen en aanwijzingen"
+        hint="Zo noemen leveranciers dit kenmerk, en wat juist niet bedoeld is. Het ophalen uit een PDF of foto en het opzoeken gebruiken dit. Bijvoorbeeld: In, rated current, Nennstrom. Niet: aanloopstroom, Imax. Klanten zien dit niet. Leeg mag."
+        :error="attributeSaving.fieldError('search_hints')"
+      >
+        <UiTextarea
+          :id="id"
+          v-model="form.searchHints"
+          :rows="4"
+          :maxlength="1000"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
     </form>
     <template #actions>
       <UiButton @click="dialogOpen = false">
@@ -710,6 +764,18 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
   gap: 12px;
   align-items: end;
   margin-bottom: 12px;
+}
+
+.specs__category,
+.specs__switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.specs__switch {
+  gap: 6px;
 }
 
 .specs__rows,

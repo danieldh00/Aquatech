@@ -23,6 +23,8 @@ final class UploadRequest extends FormRequest
         return [
             'image' => ['sometimes', 'file', 'max:3000'],
             'document' => ['sometimes', 'file', 'max:10000'],
+            // For a PDF: visible in the webshop unless the browser says no (Melding: TAK-0644).
+            'public' => ['sometimes', 'boolean'],
             'hash' => ['sometimes', 'string', 'regex:/\A[0-9a-f]{64}\z/'],
             ...$this->sizedRules(),
         ];

@@ -45,6 +45,8 @@ const orderSummarySchema = z.object({
   paid_at: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
   source: z.enum(ORDER_SOURCES),
+  /** A shop order that the customer pays up front by bank transfer. */
+  bank_transfer: z.optional(z.boolean()),
   /** Handel or Installatie, only in the list (ADR 0172). */
   sales_kind: z.optional(z.enum(QUOTE_KINDS)),
   /** For how many days the order waits for its payment, only in the list; null when it waits for none. */
@@ -351,10 +353,10 @@ export const STATUS_LABELS: Record<OrderStatus, string> = { nieuw: 'Nieuw', werk
 
 const PAY_LABELS: Record<string, string> = { open: 'Open', betaald: 'Betaald', mislukt: 'Mislukt', verlopen: 'Verlopen' }
 
-/** How the order is paid, in Dutch: "Op rekening", "Online: Betaald" or, for a sales order, "Vooraf betalen: Open". */
-export function paymentLabel(order: Pick<OrderSummary, 'payment_method' | 'pay_status'> & { source?: string | undefined }): string {
+/** How the order is paid, in Dutch: "Op rekening", "Online: Betaald" or, when it is paid up front by bank, "Vooraf betalen: Open". */
+export function paymentLabel(order: Pick<OrderSummary, 'payment_method' | 'pay_status' | 'bank_transfer'> & { source?: string | undefined }): string {
   if (order.payment_method === 'rekening') return 'Op rekening'
-  if (order.source !== undefined && order.source !== 'webshop') return `Vooraf betalen: ${PAY_LABELS[order.pay_status ?? 'open'] ?? 'Open'}`
+  if (order.bank_transfer || (order.source !== undefined && order.source !== 'webshop')) return `Vooraf betalen: ${PAY_LABELS[order.pay_status ?? 'open'] ?? 'Open'}`
   return `Online: ${PAY_LABELS[order.pay_status ?? 'open'] ?? 'Open'}`
 }
 

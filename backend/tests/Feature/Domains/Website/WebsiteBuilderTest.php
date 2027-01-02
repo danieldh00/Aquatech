@@ -74,7 +74,7 @@ final class WebsiteBuilderTest extends TestCase
         $version = $this->save([self::TEXT])->json('version');
         $version = $this->save([['type' => 'usps']], $version)->json('version');
         $this->act('publish', $version)->assertOk();
-        $this->assertSame(['website.page_draft', 'website.page_published'], DB::table('audit_log')->where('event', 'like', 'website.%')->orderBy('occurred_at')->pluck('event')->all());
+        $this->assertSame(['website.page_draft', 'website.page_published'], DB::table('audit_log')->where('event', 'like', 'website.%')->orderBy('id')->pluck('event')->all());
     }
 
     public function test_a_draft_is_not_live_until_it_is_published(): void

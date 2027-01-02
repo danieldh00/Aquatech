@@ -8,6 +8,7 @@ const SHARED = /useListAddress\(/
 
 /** Screens with a table or search field that is no list of its own, and why. */
 const NO_LIST: Record<string, string> = {
+  'views/ImportExportView.vue': 'what goes in the export file',
   'pwa/views/PwaConversationView.vue': 'one conversation',
   'pwa/views/PwaQuoteView.vue': 'articles to add to a quote',
   'pwa/views/PwaStartView.vue': 'start screen',

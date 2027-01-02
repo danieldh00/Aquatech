@@ -44,9 +44,14 @@ describe('authGuard', () => {
   })
 
   it('forces a user without 2FA to the security page', async () => {
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false, two_factor_missing: true }] }))
     expect(await authGuard(route('home', '/'))).toEqual({ name: 'security' })
     expect(await authGuard(route('security', '/beveiliging'))).toBe(true)
+  })
+
+  it('lets a fitter without 2FA in: it is not mandatory for everyone (Melding: TAK-0653)', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false, two_factor_missing: false }] }))
+    expect(await authGuard(route('home', '/'))).toBe(true)
   })
 
   it('sends a user without the needed right home before the screen renders', async () => {
@@ -76,7 +81,7 @@ describe('authGuard', () => {
   })
 
   it('still asks for 2FA first on a screen with a right', async () => {
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false, two_factor_missing: true }] }))
     expect(await authGuard(route('users', '/beheer/gebruikers', false, { right: 'beheer' }))).toEqual({ name: 'security' })
   })
 
@@ -84,7 +89,7 @@ describe('authGuard', () => {
     const page = route('set-password', '/wachtwoord-instellen', true, { anyone: true })
     await refreshSession(fakeApi({ 'GET /api/me': [401, {}] }))
     expect(await authGuard(page)).toBe(true)
-    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] }))
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false, two_factor_missing: true }] }))
     expect(await authGuard(page)).toBe(true)
   })
 

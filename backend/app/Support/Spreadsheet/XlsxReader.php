@@ -3,10 +3,11 @@
 namespace App\Support\Spreadsheet;
 
 use SimpleXMLElement;
+use XMLReader;
 
 /**
- * Reads the first sheet of an .xlsx file into a table of plain text, with PHP's own XML and zlib support (no
- * library). The file comes from an upload, so it is read strictly: no DOCTYPE or entities, limits on size, rows and
+ * Reads a sheet of an .xlsx file (the first one, or one by its name) into a table of plain text, with PHP's own XML and
+ * zlib support (no library). The file comes from an upload, so it is read strictly: no DOCTYPE or entities, limits on size, rows and
  * columns, formulas are never evaluated (the cached value is read), and everything comes out as text.
  */
 final class XlsxReader
@@ -29,16 +30,14 @@ final class XlsxReader
      * that Excel stored as a number: their text always has a decimal point ("1.125"), unlike a number typed as text.
      *
      * @param  int  $maxRows  rows after the header; more is refused
+     * @param  string|null  $sheetName  the sheet to read; null = the first one
      * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>, numbers: array<int, list<int>>}
      */
-    public function read(string $bytes, int $maxRows = self::MAX_ROWS): array
+    public function read(string $bytes, int $maxRows = self::MAX_ROWS, ?string $sheetName = null): array
     {
-        if (! str_starts_with($bytes, "PK\x03\x04")) {
-            throw new SpreadsheetException('Dit is geen Excel-bestand (.xlsx). Sla het bestand op als Excel-werkmap.');
-        }
-        $zip = new ZipReader($bytes);
-
-        $sheetXml = $zip->read($this->firstSheetPath($zip));
+        $zip = $this->open($bytes);
+        $paths = $this->sheetPaths($zip);
+        $sheetXml = $zip->read($sheetName === null ? (array_values($paths)[0] ?? 'xl/worksheets/sheet1.xml') : ($paths[$sheetName] ?? ''));
         if ($sheetXml === null) {
             throw new SpreadsheetException('Het werkblad kon niet worden gevonden in het bestand.');
         }
@@ -47,11 +46,8 @@ final class XlsxReader
 
         $table = [];
         $numbers = [];
-        $sheet = $this->xml($sheetXml);
-        $sheet->registerXPathNamespace('m', self::NS);
-        $rows = $sheet->xpath('//m:sheetData/m:row') ?: [];
         $line = 0;
-        foreach ($rows as $row) {
+        foreach ($this->rows($sheetXml) as $row) {
             $line = (int) ($row['r'] ?? $line + 1);
             if (count($table) > $maxRows) {
                 throw new SpreadsheetException('Hoogstens '.$maxRows.' regels per keer; splits het bestand.');
@@ -77,29 +73,81 @@ final class XlsxReader
         return ['headers' => $header['cells'], 'rows' => $rowsOut, 'numbers' => $numbers];
     }
 
-    /** The path of the first sheet in the workbook (not always sheet1.xml). */
-    private function firstSheetPath(ZipReader $zip): string
+    /**
+     * The names of the sheets, in the order of the file.
+     *
+     * @return list<string>
+     */
+    public function sheetNames(string $bytes): array
+    {
+        return array_map(strval(...), array_keys($this->sheetPaths($this->open($bytes))));
+    }
+
+    private function open(string $bytes): ZipReader
+    {
+        if (! str_starts_with($bytes, "PK\x03\x04")) {
+            throw new SpreadsheetException('Dit is geen Excel-bestand (.xlsx). Sla het bestand op als Excel-werkmap.');
+        }
+
+        return new ZipReader($bytes);
+    }
+
+    /**
+     * The path of every sheet in the workbook by its name (the first one is not always sheet1.xml).
+     *
+     * @return array<array-key, string>
+     */
+    private function sheetPaths(ZipReader $zip): array
     {
         $workbook = $zip->read('xl/workbook.xml');
         $relations = $zip->read('xl/_rels/workbook.xml.rels');
         if ($workbook === null || $relations === null) {
             throw new SpreadsheetException('Dit is geen Excel-bestand (.xlsx).');
         }
-
+        $targets = [];
+        foreach ($this->xml($relations)->children() as $relation) {
+            $target = (string) $relation['Target'];
+            $targets[(string) $relation['Id']] = str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/'.$target;
+        }
         $book = $this->xml($workbook);
         $book->registerXPathNamespace('m', self::NS);
-        $first = ($book->xpath('//m:sheets/m:sheet') ?: [])[0] ?? null;
-        $relationId = $first === null ? '' : (string) $first->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')?->id;
-
-        foreach ($this->xml($relations)->children() as $relation) {
-            if ((string) $relation['Id'] === $relationId && $relationId !== '') {
-                $target = (string) $relation['Target'];
-
-                return str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/'.$target;
-            }
+        $paths = [];
+        foreach ($book->xpath('//m:sheets/m:sheet') ?: [] as $sheet) {
+            $id = (string) $sheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')?->id;
+            $paths[(string) $sheet['name']] = $targets[$id] ?? 'xl/worksheets/sheet1.xml';
         }
 
-        return 'xl/worksheets/sheet1.xml';
+        return $paths;
+    }
+
+    /**
+     * The rows of a sheet one by one, so a file of thousands of rows never is in memory as one tree.
+     *
+     * @return iterable<SimpleXMLElement>
+     */
+    private function rows(string $xml): iterable
+    {
+        $this->refuseUnsafe($xml);
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $reader = XMLReader::XML($xml, null, LIBXML_NONET);
+            if (! $reader instanceof XMLReader) {
+                throw new SpreadsheetException('Het bestand is beschadigd en kon niet worden gelezen.');
+            }
+            $inRow = false;
+            while ($inRow ? $reader->next() : $reader->read()) {
+                $inRow = $reader->nodeType === XMLReader::ELEMENT && $reader->localName === 'row' && $reader->namespaceURI === self::NS;
+                if ($inRow) {
+                    yield $this->xml($reader->readOuterXml());
+                }
+            }
+            if (libxml_get_last_error() !== false) {
+                throw new SpreadsheetException('Het bestand is beschadigd en kon niet worden gelezen.');
+            }
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
     }
 
     /**
@@ -257,11 +305,16 @@ final class XlsxReader
         return max(0, $index - 1);
     }
 
-    private function xml(string $content): SimpleXMLElement
+    private function refuseUnsafe(string $content): void
     {
         if (stripos($content, '<!DOCTYPE') !== false || stripos($content, '<!ENTITY') !== false) {
             throw new SpreadsheetException('Dit bestand bevat onveilige onderdelen en wordt niet gelezen.');
         }
+    }
+
+    private function xml(string $content): SimpleXMLElement
+    {
+        $this->refuseUnsafe($content);
         $previous = libxml_use_internal_errors(true);
         $document = simplexml_load_string($content, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA);
         libxml_clear_errors();

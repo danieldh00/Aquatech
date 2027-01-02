@@ -225,7 +225,7 @@ describe('aanvragen in the mobile app', () => {
 
   it.each([
     ['the session has ended', [401, { message: 'Unauthenticated.' }], '/app/inloggen?terug=%2Fpwa%2F'],
-    ['2FA has to be set up first', [200, { ...owner, two_factor_enabled: false }], '/app/beveiliging'],
+    ['2FA has to be set up first', [200, { ...owner, two_factor_missing: true }], '/app/beveiliging'],
   ] as const)('leaves Start when the app comes back and %s', async (_, answer, address) => {
     await show(PwaStartView, '/')
     const replace = vi.fn()
@@ -236,8 +236,12 @@ describe('aanvragen in the mobile app', () => {
   })
 
   it('shows the figures without links to screens the app does not have', async () => {
-    stub({ 'GET /api/site-figures': [200, { visits: null, search: null }] })
-    const { wrapper } = await show(PwaSiteFiguresView, '/websitecijfers')
+    const google = { clicks: 5, impressions: 100, position: 4 }
+    stub({
+      'GET /api/site-figures': [200, { here: true, visits: null, search: null }],
+      'GET /api/website/figures/google': [200, { site: '', checked: null, error: null, pages: [], searches: [], now: google, before: google }],
+    })
+    const { wrapper } = await show(PwaSiteFiguresView, '/websitecijfers?deel=google')
     expect(wrapper.text()).toContain('Websitecijfers')
     expect(wrapper.html()).not.toContain('href="/website')
   })

@@ -13,8 +13,9 @@ export type CountImportStatus = (typeof STATUSES)[number]
 
 export const countImportPreviewSchema = z.object({
   counts: z.object({ wijzigt: z.int(), ongewijzigd: z.int(), overgeslagen: z.int(), fout: z.int() }),
-  // What the count changes in the stock value; `without_price` articles could not be valued (no purchase price known).
-  totals: z.object({ value_difference_cents: sensitiveNumber(), without_price: z.int() }),
+  // What the count changes in the stock value; `without_price` articles could not be valued (no purchase price known). "Voorraad boeken"
+  // also gives the freight of all lines together (Melding: TAK-0679).
+  totals: z.object({ value_difference_cents: sensitiveNumber(), without_price: z.int(), freight_cents: z.optional(z.int()) }),
   rows: z.array(
     z.object({
       line: z.int(),

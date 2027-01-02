@@ -188,6 +188,8 @@ export const STOCK_PER_PAGE = 50
 
 export interface StockQuery {
   search?: string
+  /** A category with the ones below it; sub-articles without a category count in that of their main article. */
+  category?: string
   show?: StockShow
   page?: number
   perPage?: number
@@ -198,6 +200,7 @@ export interface StockQuery {
 export function stockPath(query: StockQuery = {}): string {
   const params = new URLSearchParams()
   if (query.search !== undefined && query.search.trim() !== '') params.set('q', query.search.trim())
+  if (query.category !== undefined && query.category !== '') params.set('category', query.category)
   if (query.show !== undefined && query.show !== 'actief') params.set('show', query.show)
   if (query.date !== undefined && query.date !== '') params.set('date', query.date)
   if (query.page !== undefined && query.page > 1) params.set('page', String(query.page))
@@ -209,6 +212,7 @@ export function stockPath(query: StockQuery = {}): string {
 export function downloadStock(query: StockQuery = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   const params = new URLSearchParams()
   if (query.search !== undefined && query.search.trim() !== '') params.set('q', query.search.trim())
+  if (query.category !== undefined && query.category !== '') params.set('category', query.category)
   if (query.show !== undefined && query.show !== 'actief') params.set('show', query.show)
   if (query.date !== undefined && query.date !== '') params.set('date', query.date)
   const text = params.toString()

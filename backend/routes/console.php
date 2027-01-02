@@ -2,6 +2,7 @@
 
 use App\Domains\AiConnector\OAuthGrant;
 use App\Domains\Articles\Bulk\ArticleCostChanges;
+use App\Domains\Articles\Media\PendingDocuments;
 use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\Jobs\CheckDriveJob;
@@ -20,6 +21,7 @@ use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Planner\Drawing\GuestDrawingData;
 use App\Domains\Purchasing\AutoProposals;
+use App\Domains\Purchasing\Parcels\FollowParcelsJob;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Purchasing\Shipments\Transport\Go\Jobs\PollGoStatusJob;
 use App\Domains\Push\AttentionPush;
@@ -207,6 +209,11 @@ Schedule::command('inkoop:schepen-volgen')
 Schedule::job(new PollGoStatusJob)
     ->hourly()->name('transport-go-status')->withoutOverlapping(30);
 
+// Track & trace of supplier deliveries (Melding: TAK-0649): every hour the parcels on their way are looked up at the
+// carrier itself. DHL outside the Netherlands needs the key in Beheer > Koppelingen.
+Schedule::job(new FollowParcelsJob)
+    ->hourlyAt(20)->name('inkoop-pakketten-volgen')->withoutOverlapping(30);
+
 // Purchase prices from a bulk change with an effective date (TAK-0092): every hour the prices that are due take effect.
 Schedule::call(fn () => app(ArticleCostChanges::class)->applyDue())
     ->hourly()->name('artikelen-inkoopprijswijzigingen')->withoutOverlapping(60);
@@ -220,6 +227,12 @@ Schedule::call(fn () => app(Modules::class)->isOn('bestelvoorstellen-automatisch
 // catches what that missed, such as an order that was cancelled in another way.
 Schedule::call(fn () => app(PhaseOut::class)->settle())
     ->everyFifteenMinutes()->name('artikelen-uitlopend')->withoutOverlapping(10);
+
+// PDFs from before they were visible by default, once (Melding: TAK-0644); with an empty list this is one short query.
+Schedule::call(function (): void {
+    app(PendingDocuments::class)->publish();
+})
+    ->everyMinute()->name('artikel-pdfs-zichtbaar')->withoutOverlapping(10);
 
 // Push notifications (Melding: TAK-0146): new items of "Aandacht nodig" (purchasing) go to the phones every 5 minutes.
 Schedule::call(fn () => app(AttentionPush::class)->run())

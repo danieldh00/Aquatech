@@ -149,7 +149,7 @@ describe('LoginView', () => {
   it('sends an owner without 2FA straight to the security page', async () => {
     const { router, wrapper } = await mountAt('/inloggen?terug=/projecten', {
       'POST /api/auth/login': [200, { two_factor: false }],
-      'GET /api/me': [200, { ...owner, two_factor_enabled: false }],
+      'GET /api/me': [200, { ...owner, two_factor_enabled: false, two_factor_missing: true }],
     })
     await signIn(wrapper)
     expect(router.currentRoute.value.name).toBe('security')

@@ -18,14 +18,18 @@ good() {
   printf '{"current":"abc1234","opsBehind":false}' >"$STATUS/status.json"
   printf '{"files":["base-%s-020000-000000010000000000000003.tar.enc"]}' "$(date -d '-2 day' +%Y%m%d)" >"$STACK_DIR/update/request/drive-gekopieerd.json"
   printf 'dump|geslaagd|%s|t\nketen|geslaagd|%s|f\n' "$(now '-1 day')" "$(now '-1 day')" >"$FAKE_STATE/runs"
-  rm -f "$FAKE_STATE/broken"
+  rm -f "$FAKE_STATE/broken" "$FAKE_STATE/extra"
 }
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 cat >"$WORK/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 tr "\n" " " <<<"$*" >>"$FAKE_STATE/calls"; echo >>"$FAKE_STATE/calls"
 case "$1" in
-  inspect) grep -qx "${@: -1}" "$FAKE_STATE/broken" 2>/dev/null && echo "running unhealthy" || echo "running healthy" ;;
+  # Containers are found by service; after an update their number is no longer 1. <service>-b is the set without visitors.
+  ps) service="$(grep -o 'compose.service=[a-z-]*' <<<"$*")"; service="${service#*=}"
+    echo "$service-7"; grep -x "$service-b" "$FAKE_STATE/extra" 2>/dev/null ;;
+  inspect) case "$*" in *nl.aquatech.slot*) [[ "$*" == *-b ]] && echo b || echo a; exit 0 ;; esac
+    grep -qx "${@: -1}" "$FAKE_STATE/broken" 2>/dev/null && echo "running unhealthy" || echo "running healthy" ;;
   exec) cat "$FAKE_STATE/runs" ;;
 esac
 DOCKER
@@ -42,7 +46,7 @@ grep -q "hoofdsleutel: vingerafdruk $(sha256sum "$STACK_DIR/server/secrets/maste
 grep -q "app-sleutel: vingerafdruk $(printf base64:app-sleutel | sha256sum | cut -c1-12)" "$WORK/out" || fail "fingerprint of the app key without white space"
 if grep -q -e de-hoofdsleutel -e base64:app-sleutel "$WORK/out" "$FAKE_STATE/calls"; then fail "a key was shown"; fi
 [ "$(find "$HUB_ROOT" -type f -exec sha256sum {} + | sort)" = "$before" ] || fail "nothing changed on the server"
-if grep -vE '^(inspect|exec) ' "$FAKE_STATE/calls" | grep -q .; then fail "only reading docker commands"; fi
+if grep -vE '^(inspect|exec|ps) ' "$FAKE_STATE/calls" | grep -q .; then fail "only reading docker commands"; fi
 pass "a server that is ready: every line green, no key shown, nothing changed"
 
 # Every fault turns exactly its own line red.
@@ -58,7 +62,7 @@ set_env EGRESS test; one_red 'uitgang: teststand' "egress of a test stand"
 set_env MAIL_SETTINGS_WIN false; one_red 'mail' "mail settings"
 set_env MAIL_ALWAYS_TO test@example.test; one_red 'mail' "mail to one address"
 set_env TESTDATA aan; one_red 'testdata' "test data"
-echo hub-test-tunnel-1 >"$FAKE_STATE/broken"; one_red 'onderdelen: niet gezond: tunnel' "tunnel"
+echo tunnel-7 >"$FAKE_STATE/broken"; one_red 'onderdelen: niet gezond: tunnel' "tunnel"
 sed -i 's/"opsBehind":false/"opsBehind":true/' "$STATUS/status.json"; one_red 'serverbestanden: ouder' "server files"
 sed -i 's/"opsBehind":false/"opsBehind":null/' "$STATUS/status.json"; one_red 'serverbestanden: niet te bepalen' "server files unknown"
 sed -i 's/"on"/"off"/' "$STATUS/wal.json"; one_red 'WAL-archief' "archive off"
@@ -69,6 +73,9 @@ sed -i "s/^dump|geslaagd|[^|]*/dump|geslaagd|$(now '-20 day')/" "$FAKE_STATE/run
 sed -i 's/|t$/|f/' "$FAKE_STATE/runs"; one_red 'app-sleutel' "app key not proven"
 MIN_DISK_GB=999999 one_red 'schijf' "disk"
 MIN_MEMORY_MB=999999 one_red 'geheugen' "memory"
+echo ssr-7 >"$FAKE_STATE/broken"; echo ssr-b >"$FAKE_STATE/extra"; one_red 'onderdelen: niet gezond: ssr' "the set of the visitors, not the one next to it"
+echo app-b | tee "$FAKE_STATE/broken" >"$FAKE_STATE/extra"; run || fail "a broken set without visitors is not a fault"; good
+mkdir "$STACK_DIR/edge"; echo a >"$STACK_DIR/edge/slot"; echo hub-edge-7 >"$FAKE_STATE/broken"; one_red 'onderdelen: niet gezond: hub-edge' "the entrance"
 pass "every fault turns its own line red and the exit code to 1"
 
 : >"$FAKE_STATE/runs"

@@ -81,16 +81,17 @@ final class PriceFactors
      * preferred suppliers), keyed by article id. Same answer as `forArticle` per article.
      *
      * @param  iterable<Article>  $articles
+     * @param  array<string, string|null>|null  $preferredSuppliers  the preferred supplier per article id, to see what another one would give; null = the stored ones
      * @return array<string, array{factor: string|null, source: string|null, price_cents: int|null}>
      */
-    public function forArticles(iterable $articles): array
+    public function forArticles(iterable $articles, ?array $preferredSuppliers = null): array
     {
         $list = [];
         foreach ($articles as $article) {
             $list[] = $article;
         }
-        $preferred = [];
-        if ($list !== []) {
+        $preferred = $preferredSuppliers ?? [];
+        if ($list !== [] && $preferredSuppliers === null) {
             foreach (ArticleSupplier::query()->select(['article_id', 'supplier_id'])->where('preferred', true)->whereIn('article_id', array_map(static fn (Article $article): string => $article->id, $list))->get() as $link) {
                 $preferred[$link->article_id] = $link->supplier_id;
             }

@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Media;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleText;
 use App\Support\Pdf\PdfRebuild;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Crypt;
@@ -24,11 +25,18 @@ final class ArticleMedia
     /** A PDF offered in the shop has at most this many pages (PdfRebuild refuses more). */
     public const int PUBLIC_MAX_PAGES = 200;
 
+    /** The reason at a PDF while it is being made visible, and after that was cut off. */
+    public const string NOT_FINISHED = 'Het zichtbaar maken is niet gelukt. Zet de PDF zelf aan om het opnieuw te proberen.';
+
+    /** Answer to PendingDocuments when someone switched the PDF on or off, or removed it, during the work. */
+    public const string CHOSEN_BY_HAND = 'Iemand heeft de PDF intussen zelf aan- of uitgezet.';
+
     /**
      * Pictures (the main one first) and PDFs of an article, without bytes. `inherited` has the pictures of the main
      * product when a variant has none of its own: the shop shows those (Melding: TAK-0634).
+     * `group_documents` has the PDFs of the main product of a variant: the shop shows them at every variant, so there is no copy (Melding: TAK-0668).
      *
-     * @return array{images: list<array<string, mixed>>, inherited: array{article_id: string, images: list<array<string, mixed>>}|null, documents: list<array<string, mixed>>}
+     * @return array{images: list<array<string, mixed>>, inherited: array{article_id: string, images: list<array<string, mixed>>}|null, documents: list<array<string, mixed>>, group_documents: list<array{id: string, name: string, size_bytes: int, public: bool}>}
      */
     public function describe(Article $article): array
     {
@@ -40,6 +48,8 @@ final class ArticleMedia
             'images' => $images,
             'inherited' => $fromGroup === [] ? null : ['article_id' => (string) $article->group_id, 'images' => $fromGroup],
             'documents' => array_values($documents->map(fn (ArticleDocument $document): array => $this->documentData($document))->all()),
+            'group_documents' => $article->group_id === null ? [] : array_values(ArticleDocument::query()->where('article_id', $article->group_id)->orderBy('created_at')->get(ArticleDocument::DESCRIPTION)
+                ->map(static fn (ArticleDocument $document): array => ['id' => $document->id, 'name' => $document->name, 'size_bytes' => $document->size_bytes, 'public' => $document->public])->all()),
         ];
     }
 
@@ -211,9 +221,10 @@ final class ArticleMedia
     }
 
     /**
-     * Adds a PDF. Null when it was stored; otherwise the key of the reason in lang/nl/articles.php.
+     * Adds a PDF. With `$public` it is visible in the webshop at once, rebuilt like in setPublic; when that is not possible
+     * it is stored hidden, with the reason. Null when it was stored; otherwise the key of the reason in lang/nl/articles.php.
      */
-    public function addDocument(Article $article, string $bytes, string $fileName): ?string
+    public function addDocument(Article $article, string $bytes, string $fileName, bool $public = false): ?string
     {
         $problem = PdfCheck::problem($bytes);
         if ($problem !== null) {
@@ -222,18 +233,24 @@ final class ArticleMedia
         if (ArticleDocument::query()->where('article_id', $article->id)->count() >= self::MAX_DOCUMENTS) {
             return 'pdf_limit';
         }
-        $hash = hash('sha256', $bytes);
-        if (ArticleDocument::query()->where('article_id', $article->id)->where('content_hash', $hash)->exists()) {
+        // A visible PDF is stored rebuilt, so the same file is recognised by both hashes.
+        $checked = $this->rebuilt($bytes);
+        $clean = $checked['bytes'] ?? null;
+        $hashes = array_map(static fn (string $version): string => hash('sha256', $version), array_filter([$bytes, $clean], 'is_string'));
+        if (ArticleDocument::query()->where('article_id', $article->id)->whereIn('content_hash', $hashes)->exists()) {
             return 'pdf_double';
         }
+        $visible = $public && $clean !== null;
+        $stored = $visible ? $clean : $bytes;
         $document = new ArticleDocument;
         $document->forceFill([
             'article_id' => $article->id,
             'name' => PdfCheck::safeName($fileName),
-            'size_bytes' => strlen($bytes),
-            'content_hash' => $hash,
-            'public' => false,
-            'data' => Crypt::encryptString($bytes),
+            'size_bytes' => strlen($stored),
+            'content_hash' => hash('sha256', $stored),
+            'public' => $visible,
+            'public_problem' => $public && ! $visible ? ($checked['error'] ?? PdfRebuild::UNUSABLE) : '',
+            'data' => Crypt::encryptString($stored),
         ])->save();
 
         return null;
@@ -243,31 +260,48 @@ final class ArticleMedia
      * Makes a PDF public or private. Before a PDF goes public it is rebuilt from its pages only (PdfRebuild, the same
      * as a packing slip): links, actions, forms, attachments and metadata stay behind, so what the shop offers can
      * carry nothing active even when the upload screen (PdfCheck) missed something. The rebuilt file replaces the
-     * stored one. Null when done; otherwise the Dutch reason the PDF cannot be offered.
+     * stored one. Null when done; otherwise the Dutch reason the PDF cannot be offered, which is also kept at the PDF.
+     *
+     * @param  bool  $claimed  For PendingDocuments: stops when someone switched the PDF off or on meanwhile.
      */
-    public function setPublic(ArticleDocument $document, bool $public): ?string
+    public function setPublic(ArticleDocument $document, bool $public, bool $claimed = false): ?string
     {
+        $row = static fn () => ArticleDocument::query()->whereKey($document->id)
+            ->when($claimed, static fn ($query) => $query->where('public', false)->where('public_problem', self::NOT_FINISHED));
         if (! $public || $document->public) {
-            ArticleDocument::query()->whereKey($document->id)->update(['public' => $public]);
+            $row()->update(['public' => $public, 'publish_pending' => false, 'public_problem' => '']);
 
             return null;
         }
-        $checked = PdfRebuild::check($this->documentBytes($document), PdfCheck::MAX_BYTES, self::PUBLIC_MAX_PAGES, 'De PDF');
-        if (! isset($checked['bytes'])) {
-            return $checked['error'] ?? PdfRebuild::UNUSABLE;
+        $checked = $this->rebuilt($this->documentBytes($document));
+        $clean = $checked['bytes'] ?? null;
+        $hash = hash('sha256', $clean ?? '');
+        $problem = match (true) {
+            $clean === null => $checked['error'] ?? PdfRebuild::UNUSABLE,
+            ArticleDocument::query()->where('article_id', $document->article_id)->where('content_hash', $hash)->whereKeyNot($document->id)->exists() => ArticleText::get('pdf_double'),
+            default => null,
+        };
+        if ($clean === null || $problem !== null) {
+            $kept = $row()->update(['publish_pending' => false, 'public_problem' => $problem]);
+
+            return $claimed && $kept === 0 ? self::CHOSEN_BY_HAND : $problem;
         }
-        $hash = hash('sha256', $checked['bytes']);
-        if (ArticleDocument::query()->where('article_id', $document->article_id)->where('content_hash', $hash)->whereKeyNot($document->id)->exists()) {
-            return __('articles.pdf_double');
-        }
-        ArticleDocument::query()->whereKey($document->id)->update([
+        $stored = $row()->update([
             'public' => true,
-            'size_bytes' => strlen($checked['bytes']),
+            'publish_pending' => false,
+            'public_problem' => '',
+            'size_bytes' => strlen($clean),
             'content_hash' => $hash,
-            'data' => Crypt::encryptString($checked['bytes']),
+            'data' => Crypt::encryptString($clean),
         ]);
 
-        return null;
+        return $stored > 0 ? null : self::CHOSEN_BY_HAND;
+    }
+
+    /** @return array{bytes?: string, pages?: int, error?: string} The PDF as the shop may offer it, or why not. */
+    private function rebuilt(string $bytes): array
+    {
+        return PdfRebuild::check($bytes, PdfCheck::MAX_BYTES, self::PUBLIC_MAX_PAGES, 'De PDF');
     }
 
     /** One PDF of the article without its bytes, or null. */
@@ -377,6 +411,9 @@ final class ArticleMedia
             'name' => $document->name,
             'size_bytes' => $document->size_bytes,
             'public' => $document->public,
+            // Made visible within a few minutes (Melding: TAK-0644).
+            'publish_pending' => $document->publish_pending,
+            'public_problem' => $document->public_problem,
         ];
     }
 }

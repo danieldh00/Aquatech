@@ -16,7 +16,8 @@ import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 /**
  * Beheer > Koppelingen > Betalen (Mollie), tab Betalen: how customers may pay. Online payment can be switched off (it still needs the Mollie key
  * and web address of the tab Mollie), and an unpaid online order holds its stock for a number of hours. On
- * account is a choice per customer on the customer card (ADR 0173). A guest always pays online; ordering without an
+ * account is a choice per customer on the customer card (ADR 0173). Everyone may pay up front by bank transfer (Melding:
+ * TAK-0660), as long as the bank details are filled in. Ordering without an
  * account is a module (Beheer > Modules).
  */
 
@@ -28,6 +29,8 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const formError = ref<string | null>(null)
 const notice = ref<string | null>(null)
+/** False while the IBAN or the company name is missing: then the shop does not offer a bank transfer. */
+const transferReady = ref(true)
 const saving = useSubmit()
 const { markClean } = useDirtyBlock('Betalen', () => [online.value, holdHours.value, accountDays.value, paymentReminder.value])
 
@@ -41,7 +44,9 @@ function fill(options: PaymentOptions): void {
 
 onMounted(async () => {
   try {
-    fill(await fetchPaymentOptions())
+    const found = await fetchPaymentOptions()
+    fill(found.payment)
+    transferReady.value = found.transfer_ready ?? true
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
@@ -106,6 +111,16 @@ async function submit(): Promise<void> {
       {{ formError ?? saving.error.value }}
     </UiAlert>
 
+    <UiAlert
+      v-if="!transferReady"
+      tone="warning"
+    >
+      Klanten kunnen nu niet kiezen voor vooraf overmaken per bank: het IBAN of de bedrijfsnaam ontbreekt. Vul ze in bij
+      <RouterLink :to="{ name: 'document-layout' }">
+        Beheer &gt; Documentopmaak
+      </RouterLink>.
+    </UiAlert>
+
     <form
       v-if="!loading && !loadError"
       class="stack"
@@ -115,7 +130,7 @@ async function submit(): Promise<void> {
       <UiCard title="Betalen">
         <UiHelp
           v-slot="{ describedBy }"
-          text="Op rekening zet een beheerder per klant aan op de klantkaart, bij Op rekening. Alle andere klanten betalen vooraf; staat online betalen uit, dan kunnen zij in de webshop niet bestellen."
+          text="Op rekening zet een beheerder per klant aan op de klantkaart, bij Op rekening. Alle andere klanten, ook zonder account, betalen vooraf: online of per bank. Staat online betalen uit, dan kunnen zij alleen nog per bank overmaken."
         >
           <label class="toggle">
             <input
@@ -144,8 +159,8 @@ async function submit(): Promise<void> {
           </UiField>
           <UiField
             v-slot="{ id, describedBy }"
-            label="Voorraad reserveren bij bestelling op rekening (dagen)"
-            hint="Daarna komt de voorraad vrij; de bestelling blijft staan. 0 = tot verzenden of annuleren (0 tot 90). Een onbetaalde online bestelling houdt de voorraad 30 minuten vast, tot de klant naar de betaalpagina gaat."
+            label="Voorraad vast zonder betaling (dagen)"
+            hint="Voor bestellingen op rekening en vooraf per bank. Daarna komt de voorraad vrij; de bestelling blijft staan. 0 = tot verzenden of annuleren (0 tot 90); een webshopklant die per bank betaalt, krijgt dan 14 dagen. Een onbetaalde online bestelling houdt de voorraad 30 minuten vast, tot de klant naar de betaalpagina gaat."
           >
             <UiInput
               :id="id"
@@ -160,7 +175,7 @@ async function submit(): Promise<void> {
         <UiHelp
           v-slot="{ describedBy }"
           class="reminder"
-          text="Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt. Een verkooporder met vooruitbetaling krijgt na een week één herinnering met de bankgegevens."
+          text="Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt. Een bestelling die vooraf per bank wordt betaald krijgt na een week één herinnering met de bankgegevens."
         >
           <label class="toggle">
             <input

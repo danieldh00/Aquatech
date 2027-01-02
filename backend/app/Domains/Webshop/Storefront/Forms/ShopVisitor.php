@@ -154,8 +154,7 @@ final class ShopVisitor
         if ($customer !== null && $order->customer_id !== null && hash_equals((string) $order->customer_id, $customer['id'])) {
             return ['order' => $order, 'user' => $user, 'customer' => $customer, 'guest' => false];
         }
-        $token = self::guestToken($request, $orderId);
-        if ($order->customer_id === null && $order->guest_token_hash !== null && $token !== null && hash_equals((string) $order->guest_token_hash, WebOrder::hashToken($token))) {
+        if ($order->opensWithGuestToken(self::guestToken($request, $orderId))) {
             return ['order' => $order, 'user' => $user, 'customer' => $customer, 'guest' => true];
         }
 

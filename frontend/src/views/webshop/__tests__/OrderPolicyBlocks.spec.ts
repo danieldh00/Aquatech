@@ -129,6 +129,7 @@ describe('order blocks for returns, prepayment and terms', () => {
   it('labels a sales order that is paid up front', () => {
     expect(paymentLabel({ payment_method: 'online', pay_status: 'open', source: 'telefoon' })).toBe('Vooraf betalen: Open')
     expect(paymentLabel({ payment_method: 'online', pay_status: 'betaald', source: 'webshop' })).toBe('Online: Betaald')
+    expect(paymentLabel({ payment_method: 'online', pay_status: 'open', source: 'webshop', bank_transfer: true })).toBe('Vooraf betalen: Open')
     expect(paymentLabel({ payment_method: 'rekening', pay_status: null, source: 'telefoon' })).toBe('Op rekening')
   })
 

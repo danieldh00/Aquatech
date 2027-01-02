@@ -6,6 +6,7 @@ ADR: 0196
 - Tables: `site_*` (migration 0694), except `site_figures` (site-figures.md). `old_id` = the number of the row on the website. Lists never read `site_files.data`.
 - `php artisan website:inlezen` reads `website:exporteren` of the website from stdin: replaces everything in those tables, all or nothing, then compares a checksum per table with the website. The columns are in `Transfer/WebsiteTables.php`; the website has the same list in `App\Domains\Transfer\TransferExport`.
 - A setting with `secret` is encrypted with the key of this Hub. The audit log gets only the numbers of rows (`website.imported`).
+- After the checksum of every table the texts are cleaned as on a save (`Builder/Html::clean`, TAK-0654): scripts, frames and event attributes go, the layout stays. Headings and images stay the same, so the page comparison of server task 0031 still holds.
 - Images: only JPEG, PNG, WebP and GIF by their content, under `images/`.
 - Shown on the names in `WEBSITE_HOSTS` (stack `.env`, a space in between; empty = off). `WebsiteAddress` decides per request; nginx has a `server` of its own for them. Only aquatechservice.nl itself is for search engines and measures visitors, every other name is noindex.
 - `/login` of the website goes to the Hub.

@@ -31,6 +31,8 @@ final class AiUsage extends Model
         'plan_analyse' => 'Plan herkennen',
         'inkoop_inlezen' => 'Inkoopdocument inlezen',
         'kenmerken_pdf' => 'Specificaties uit PDF of foto',
+        'pompcurve_pdf' => 'Pompcurve uit PDF',
+        'varianten_pdf' => 'Varianten uit PDF',
         'kenmerken_zoeken' => 'Kenmerken opzoeken op internet',
         'past_bij_zoeken' => 'Past bij opzoeken op internet',
         'zoekwoorden_voorstel' => 'Zoekwoorden en metabeschrijving voorstellen',

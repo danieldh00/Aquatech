@@ -46,4 +46,12 @@ describe('BetalenView', () => {
     expect(wrapper.text()).toContain('1 tot 168')
     expect((fetchSpy.mock.calls as [string, RequestInit | undefined][]).some(([, init]) => init?.method === 'PUT')).toBe(false)
   })
+
+  it('says that customers cannot pay by bank transfer without bank details', async () => {
+    const payment = { online: true, hold_hours: 24, payment_reminder: true, account_hold_days: 14 }
+    stubFetch({ 'GET /api/webshop/payment': [200, { payment, transfer_ready: false }] })
+    const wrapper = mount(BetalenView, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Klanten kunnen nu niet kiezen voor vooraf overmaken per bank')
+  })
 })

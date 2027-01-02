@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $sort
  * @property string|null $price_factor
  * @property int|null $install_minutes_hundredths installation time per unit for the articles below it (TAK-0362)
+ * @property bool $pump_curve articles of this category and below have a pump curve (TAK-0637)
  * @property CarbonImmutable|null $archived_at
  */
 final class Category extends Model
@@ -45,7 +46,31 @@ final class Category extends Model
             'sort' => 'integer',
             'price_factor' => 'decimal:4',
             'install_minutes_hundredths' => 'integer',
+            'pump_curve' => 'boolean',
             'archived_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * Every category with its path ("Main > Second > Third"), also archived ones.
+     *
+     * @return array<string, array{path: string, level: int, archived: bool}> by id
+     */
+    public static function paths(): array
+    {
+        $all = [];
+        foreach (self::query()->get(['id', 'parent_id', 'name', 'level', 'archived_at']) as $category) {
+            $all[$category->id] = $category;
+        }
+        $paths = [];
+        foreach ($all as $id => $category) {
+            $names = [];
+            for ($step = $category, $guard = 0; $step !== null && $guard < self::MAX_LEVEL; $step = $all[$step->parent_id ?? ''] ?? null, $guard++) {
+                array_unshift($names, trim($step->name));
+            }
+            $paths[$id] = ['path' => implode(' > ', $names), 'level' => $category->level, 'archived' => $category->archived_at !== null];
+        }
+
+        return $paths;
     }
 }

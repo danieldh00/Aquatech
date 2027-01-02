@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Orderpick\Shipments;
 use App\Domains\Purchasing\CustomerOrders\CustomerOrderSource;
+use App\Domains\Purchasing\CustomerOrders\DeliveryAddress;
 
 /**
  * Web orders for the purchasing side (Melding: TAK-0022, ADR 0128): the open quantity per article and the delivery
@@ -30,10 +31,6 @@ final class PurchasingOrderSource implements CustomerOrderSource
                 $open[] = ['article_id' => $line->article_id, 'code' => $line->code, 'name' => $line->name, 'open_units' => $units];
             }
         }
-        $address = $order->address;
-        $text = static fn (string $key): string => trim((string) ($address[$key] ?? ''));
-        $company = $text('company');
-        $person = $text('name') !== '' ? $text('name') : $order->name;
 
         return [
             'id' => $order->id,
@@ -42,15 +39,37 @@ final class PurchasingOrderSource implements CustomerOrderSource
             'email' => $order->email,
             'pickup' => $order->shipping_method === 'ophalen',
             'cancelled' => $order->status === WebOrder::CANCELLED,
-            'address' => [
-                'name' => $company !== '' ? $company.' t.a.v. '.$person : $person,
-                'street' => trim($text('street').' '.trim($text('house_number').' '.$text('addition'))),
-                'postcode' => $text('postcode'),
-                'city' => $text('city'),
-                'country' => $text('country') !== '' ? mb_strtoupper($text('country')) : 'NL',
-            ],
+            'address' => self::address($order),
             'lines' => $open,
         ];
+    }
+
+    public function delivery(string $orderId): ?array
+    {
+        $order = WebOrder::query()->select(['id', 'number', 'name', 'address'])->find($orderId);
+
+        return $order === null ? null : ['number' => $order->number, 'address' => self::address($order)];
+    }
+
+    /**
+     * The delivery address as the supplier gets it.
+     *
+     * @return array{name: string, street: string, postcode: string, city: string, country: string}
+     */
+    public static function address(WebOrder $order): array
+    {
+        $address = $order->address;
+        $text = static fn (string $key): string => trim((string) ($address[$key] ?? ''));
+        $company = $text('company');
+        $person = $text('name') !== '' ? $text('name') : $order->name;
+
+        return DeliveryAddress::normal([
+            'name' => $company !== '' ? $company.' t.a.v. '.$person : $person,
+            'street' => $text('street').' '.trim($text('house_number').' '.$text('addition')),
+            'postcode' => $text('postcode'),
+            'city' => $text('city'),
+            'country' => $text('country'),
+        ]);
     }
 
     public function numbers(array $orderIds): array

@@ -262,10 +262,34 @@ final class ProductPageModel
             'viewedItem' => $analytics ? JsValue::stringify((object) $viewed) : '',
             'trust' => ['freeFrom' => $options['trust']['freeFrom'], 'online' => $options['trust']['online']],
             'stockAlert' => $options['stockAlert'] !== null && ! $ending && ! self::blockedAndEnding($shown, $shownCode) ? ['status' => JsValue::string($options['stockAlert']['status'])] : null,
-            'details' => ['description' => $description, 'specifications' => ShopProductFeed::explained($shownDetails['specifications'], $options['specHelp']), 'documents' => array_map(static fn (array $document): array => ['id' => $document['id'], 'name' => $document['name'], 'size' => $document['size']], $shownDetails['documents'])],
+            'details' => ['description' => $description, 'specifications' => ShopProductFeed::explained($shownDetails['specifications'], $options['specHelp']), 'documents' => array_map(static fn (array $document): array => ['id' => $document['id'], 'name' => $document['name'], 'size' => $document['size']], $shownDetails['documents']), ...self::pumpCurves($subItems !== [] ? $subItems : [$shown], $shownCode, $details)],
             'related' => $options['related'] !== null ? self::related($options['related'], $input['catalogue'], $product, $shown, $shop) : null,
             'readMore' => $readMore,
         ];
+    }
+
+    /**
+     * The pump curves of the product in the order of its sub-articles, the shown one marked (Melding: TAK-0637); nothing when the
+     * shown one has no points.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @param  array<string, Details>  $details
+     * @return array{pumpCurves?: list<array{label: string, current: bool, points: list<array{float, float}>}>}
+     */
+    private static function pumpCurves(array $items, string $shownCode, array $details): array
+    {
+        if (! isset($details[$shownCode]['pumpCurve'])) {
+            return [];
+        }
+        $curves = [];
+        foreach ($items as $item) {
+            $code = JsValue::string($item['code'] ?? null);
+            if (isset($details[$code]['pumpCurve'])) {
+                $curves[] = ['label' => JsValue::text($item['label'] ?? null), 'current' => $code === $shownCode, 'points' => $details[$code]['pumpCurve']];
+            }
+        }
+
+        return ['pumpCurves' => $curves];
     }
 
     /**

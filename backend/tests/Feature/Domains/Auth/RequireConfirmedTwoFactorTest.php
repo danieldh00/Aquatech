@@ -36,25 +36,42 @@ final class RequireConfirmedTwoFactorTest extends TestCase
             ->assertOk();
     }
 
-    public function test_staff_without_the_right_beheer_passes_without_2fa(): void
+    public function test_a_fitter_and_a_picker_pass_without_2fa(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create())
-            ->getJson('/api/test-feature')
-            ->assertOk();
+        foreach (['installateur', 'picker'] as $role) {
+            $this->actingAs(User::factory()->withRole($role)->create());
+            $this->getJson('/api/test-feature')->assertOk();
+            $this->getJson('/api/me')->assertOk()->assertJsonPath('two_factor_enabled', false)->assertJsonPath('two_factor_missing', false);
+        }
     }
 
-    public function test_an_own_role_never_has_beheer_so_2fa_is_not_mandatory(): void
+    /** ADR 0198: one right on customers, quotes, sales orders or invoices is enough. */
+    public function test_office_staff_without_2fa_are_refused_by_the_server(): void
     {
-        $this->actingAs(User::factory()->withRole('picker')->create())
-            ->getJson('/api/test-feature')
-            ->assertOk();
+        foreach (['klanten.inzien', 'offertes.inzien', 'verkooporders.inzien', 'facturen.inzien'] as $right) {
+            $this->actingAs(User::factory()->withRights($right)->withoutTwoFactor()->create());
+            $this->getJson('/api/test-feature')->assertForbidden()->assertJsonPath('code', 'two_factor_required');
+            $this->getJson('/api/me')->assertOk()->assertJsonPath('two_factor_missing', true);
+
+            $this->actingAs(User::factory()->withRights($right)->create());
+            $this->getJson('/api/test-feature')->assertOk();
+        }
+    }
+
+    public function test_a_right_given_to_one_person_counts_too(): void
+    {
+        $picker = User::factory()->withRole('picker')->withRightChanges(['facturen.inzien'])->create();
+        $this->actingAs($picker)->getJson('/api/test-feature')->assertForbidden()->assertJsonPath('code', 'two_factor_required');
+
+        $less = User::factory()->withRights('klanten.inzien', 'artikelen.inzien')->withoutTwoFactor()->withRightChanges([], ['klanten.inzien'])->create();
+        $this->actingAs($less)->getJson('/api/test-feature')->assertOk();
     }
 
     public function test_me_and_2fa_setup_stay_reachable_without_2fa(): void
     {
         $this->actingAs(User::factory()->withRole('beheerder')->create())->withSession(['auth.password_confirmed_at' => time()]);
 
-        $this->getJson('/api/me')->assertOk()->assertJsonPath('two_factor_enabled', false);
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('two_factor_enabled', false)->assertJsonPath('two_factor_missing', true);
         $this->postJson('/api/auth/user/two-factor-authentication')->assertOk();
     }
 

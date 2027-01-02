@@ -14,7 +14,7 @@ return new Guide(
         'Tik op Antwoorden, typ je bericht en kies Versturen of "Versturen en afhandelen". De klant krijgt het als mail.',
         'Sluit je de app halverwege, dan staat je tekst er de volgende keer nog.',
         'Zet onder Meldingen in de app de meldingen aan om een nieuwe aanvraag meteen op je telefoon te zien.',
-        'De bezoekcijfers en de cijfers van Google vind je op Start onder Cijfers website.',
+        'De bezoekcijfers, Google en Clarity vind je op Start onder Cijfers website.',
     ],
     rights: ['mobiel.klanten'],
     modules: ['pwa'],

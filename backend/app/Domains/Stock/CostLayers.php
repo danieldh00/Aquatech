@@ -4,6 +4,8 @@ namespace App\Domains\Stock;
 
 use App\Domains\Articles\ArticleDirectory;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * FIFO cost price of stock (ADR 0030, as in the old application). Every increase is a layer with its price per unit;
@@ -121,10 +123,10 @@ final class CostLayers
     /**
      * The value of the remaining stock per article at the price of its layers (cents) and the quantity without a price.
      *
-     * @param  list<string>|null  $articleIds  null = all
+     * @param  list<string>|Builder<covariant Model>|null  $articleIds  ids or a subquery of them; null = all
      * @return array<string, array{value_cents: int, unknown: int}>
      */
-    public function valueByArticle(?array $articleIds = null): array
+    public function valueByArticle(array|Builder|null $articleIds = null): array
     {
         $query = StockLayer::query()->where('remaining', '>', 0)
             ->select('article_id')

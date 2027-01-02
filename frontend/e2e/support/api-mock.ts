@@ -63,7 +63,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
     }
     if (state.visitor === 'customer') return route.fulfill({ json: customerUser })
     if (state.visitor === 'app-user') return route.fulfill({ json: appUser })
-    return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner' } })
+    return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner', two_factor_missing: state.visitor !== 'owner' } })
   })
   await page.route('**/api/guides', (route) =>
     route.fulfill({
@@ -742,6 +742,7 @@ async function mockArticles(page: Page): Promise<void> {
     }),
   )
   await page.route('**/api/articles/catalogue', (route) => route.fulfill({ json: catalogue }))
+  await page.route('**/api/articles/export/choices', (route) => route.fulfill({ json: { brands: ['Unidelta'] } }))
   await page.route('**/api/articles/price-proposals', (route) =>
     route.fulfill({
       json: {
@@ -775,7 +776,7 @@ async function mockArticles(page: Page): Promise<void> {
     }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}/media`), (route) =>
-    route.fulfill({ json: { images: [], inherited: null, documents: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0099', name: 'handleiding', size_bytes: 250000, public: true }] } }),
+    route.fulfill({ json: { images: [], group_documents: [], inherited: null, documents: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0099', name: 'handleiding', size_bytes: 250000, public: true, publish_pending: false, public_problem: '' }] } }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}/related`), (route) =>
     route.fulfill({ json: { related: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0098', code: 'KBI.25.12', name: 'Koppeling 25 mm', archived: false }], max: 8 } }),
@@ -1740,6 +1741,18 @@ async function mockWorkOrders(page: Page): Promise<void> {
       json: {
         date: '2026-12-14', today: '2026-12-14', all: false, next: null,
         items: [{ ...one, day_number: 1, total_days: 2, contact: 'Mevrouw Van den Tuinbouwer', phone: '0612345678', instructions: one.instructions, site_notes: null, photos: 1 }],
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/public/tracking'), (route) => route.fulfill({ json: { number: 'IO2027-0001', company: 'AquaTech Service' } }))
+  await page.route((url) => url.pathname.endsWith('/api/admin/dhl-tracking'), (route) => route.fulfill({ json: { key_set: false } }))
+  await page.route((url) => url.pathname.endsWith('/delivery-locations'), (route) =>
+    route.fulfill({
+      json: {
+        locations: [
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000f0201', name: 'Werkplaats', street: 'Loodsstraat 1', postcode: '8071 AB', city: 'Nunspeet', country: 'NL', contact_name: 'Kees', contact_phone: '0341-000000', extra_work_days: 0, is_default: true },
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000f0202', name: 'Opslag', street: 'Industrieweg 12', postcode: '8071 CD', city: 'Nunspeet', country: 'NL', contact_name: '', contact_phone: '', extra_work_days: 1, is_default: false },
+        ],
       },
     }),
   )

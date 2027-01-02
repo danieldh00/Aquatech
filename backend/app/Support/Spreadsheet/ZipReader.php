@@ -11,7 +11,7 @@ final class ZipReader
 {
     private const int MAX_ENTRIES = 200;
 
-    private const int MAX_FILE_BYTES = 16_000_000;
+    private const int MAX_FILE_BYTES = 32_000_000;
 
     /** @var array<string, array{method: int, packed: int, size: int, offset: int}> */
     private array $entries = [];

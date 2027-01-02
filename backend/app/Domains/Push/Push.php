@@ -2,6 +2,7 @@
 
 namespace App\Domains\Push;
 
+use App\Domains\Auth\RequireConfirmedTwoFactor;
 use App\Domains\Push\Jobs\SendWebPush;
 use App\Domains\Settings\Modules;
 use App\Models\User;
@@ -30,10 +31,10 @@ final class Push
         return true;
     }
 
-    /** Whether this user may get this kind (role and organisation; the user's own choice not included). */
+    /** Whether this user may get this kind (role, mandatory 2FA and organisation; the user's own choice not included). */
     public function available(User $user, PushTopic $topic): bool
     {
-        return ! $user->isDisabled() && array_all(['mobiel.app', ...$topic->rights()], static fn (string $right): bool => $user->hasRight($right)) && $this->topicOn($topic);
+        return ! $user->isDisabled() && ! RequireConfirmedTwoFactor::isMissingFor($user) && array_all(['mobiel.app', ...$topic->rights()], static fn (string $right): bool => $user->hasRight($right)) && $this->topicOn($topic);
     }
 
     /** Whether this user gets this kind now: allowed and not switched off by the user. */
@@ -71,7 +72,7 @@ final class Push
     private function queue(array $userIds, PushMessage $message): int
     {
         $users = User::query()->with('role')->whereIn('id', array_values(array_unique($userIds)))
-            ->get(['id', 'tenant_id', 'role_id', 'right_changes', 'disabled_at', 'preferences']);
+            ->get(['id', 'tenant_id', 'role_id', 'right_changes', 'disabled_at', 'two_factor_confirmed_at', 'preferences']);
         $phonesByUser = PushSubscription::query()->whereIn('user_id', $users->pluck('id')->all())->get(['id', 'user_id'])->groupBy('user_id');
         $sent = 0;
         foreach ($users as $user) {

@@ -1,16 +1,44 @@
-# Gitleaks-configuratie: de standaardregels plus een uitzondering voor testbestanden. De vondsten in de historie zijn
-# alleen nagebootste sleutels in tests (bijv. nep-API-sleutels voor Mollie, WooCommerce en captcha), geen echte geheimen.
-# Een echt geheim in code buiten tests blijft dus gevonden worden.
+# The default rules of gitleaks. Only made-up keys that are known to be in the tests are exempt, by their exact value, so a real
+# key in a test is found like anywhere else (Melding: TAK-0654). Also the keys of tests that are gone: the scan covers the whole history.
+# A new made-up key in a test: build it at run time (Str::random, 'x'.repeat(32)), or add its value here.
 title = "AquaTech Hub"
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Nagebootste sleutels in tests"
+description = "Made-up keys in tests"
+regexTarget = "secret"
+regexes = [
+  '''^0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1[cd][0-9]{1,2}$''',
+  '''^0123456789ab$''',
+  '''^0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$''',
+  '''^5f2b8c1e-1234-4abc-9def-0123456789ab$''',
+  '''^6LtestSleutelVoorDeTests0123456789abcdef$''',
+  '''^ABCDEFGHIJKLMNOPQRSTUVWXYZ012$''',
+  '''^Testwachtwoord-1234$''',
+  '''^abcd1234efgh$''',
+  '''^abcdef12-3456$''',
+  '''^abcdefghijklmnopqrstuvwxyz012345$''',
+  '''^ander-geheim-456$''',
+  '''^ck_1234567890$''',
+  '''^ck_test_1234567890$''',
+  '''^cs_geheim_1234$''',
+  '''^cs_test_1234567890$''',
+  '''^een-ander-geheim-1234$''',
+  '''^f0e1d2c3-b4a5-4697-8899-aabbccddeeff$''',
+  '''^geheim-van-de-test-0123456789abcdef$''',
+  '''^ghp_abcdefghijklmnopqrstuvwxyz0123456789$''',
+  '''^live_abcdefghijklmnopqrstuvwxyz1234$''',
+  '''^onbekend-maar-lang-genoeg-123$''',
+  '''^test_abcdefghij1234567$''',
+  '''^test_abcdefghijklmnopqrstuvwxyz0123$''',
+  '''^test_abcdefghijklmnopqrstuvwxyz123456$''',
+  '''^uit-env-1234567890abcdef$''',
+  '''^verkeerd-wachtwoord-1$''',
+]
 paths = [
-  '''(^|/)test/.*''',
-  '''(^|/)tests/.*''',
-  # Stored answers of the old storefront for the shop tests (fixed test order keys, Melding: TAK-0201).
-  '''^frontend/src/shop/__tests__/golden/.*''',
+  # Made-up order numbers (UUIDs) in stored answers; nothing else in these two files looks like a key.
+  '''^frontend/src/shop/__tests__/golden/order-page\.json$''',
+  '''^backend/tests/Fixtures/Pariteit/winkelmodellen-bestelling\.json$''',
 ]

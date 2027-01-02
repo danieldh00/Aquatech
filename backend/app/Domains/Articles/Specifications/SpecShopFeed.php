@@ -119,14 +119,15 @@ final class SpecShopFeed
     {
         $horsepower = null;
         foreach ($schema as $attribute) {
-            if (mb_strtolower($attribute['unit']) === 'pk' && ($values[$attribute['id']] ?? []) !== []) {
+            // Only numbers: a text with this unit, such as "0,37 - 0,75 kW", is a value of its own.
+            if ($attribute['type'] === SpecAttribute::NUMBER && mb_strtolower($attribute['unit']) === 'pk' && ($values[$attribute['id']] ?? []) !== []) {
                 $horsepower = $attribute;
                 break;
             }
         }
         $kilowatt = null;
         foreach ($schema as $attribute) {
-            if (mb_strtolower($attribute['unit']) === 'kw' && ($values[$attribute['id']] ?? []) !== []) {
+            if ($attribute['type'] === SpecAttribute::NUMBER && mb_strtolower($attribute['unit']) === 'kw' && ($values[$attribute['id']] ?? []) !== []) {
                 $kilowatt = $attribute;
                 break;
             }

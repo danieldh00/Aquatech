@@ -4,9 +4,8 @@ import { computed, ref } from 'vue'
 import type { FoundRow, GooglePage, QueryRow } from '@/api/website-figures'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiTable from '@/components/ui/UiTable.vue'
-import { can } from '@/session'
 
-import { number, percent, position } from './figures'
+import { number, opensWebsite, percent, position } from './figures'
 
 /** Figures of Google per search or per page: first the top of the list, the rest on a click. A page can be opened to improve it. */
 const props = defineProps<{ caption: string, name: string, rows: readonly (FoundRow | QueryRow)[], pages: readonly GooglePage[] }>()
@@ -19,7 +18,7 @@ const isSearch = computed(() => props.rows.some((row) => 'page' in row))
 const all = computed(() => props.rows.map((row) => {
   const search = 'page' in row
   const page = known.value.get((search ? row.page : row.name) ?? '')
-  const form = page?.kind && page.id && can('website.inzien') ? `/website/${page.kind}/${page.id}` : null
+  const form = page?.kind && page.id && opensWebsite() ? `/website/${page.kind}/${page.id}` : null
   return {
     ...row,
     label: search ? row.name : page?.label ?? row.name,
@@ -37,7 +36,7 @@ const columns = computed(() => [
   { key: 'rate', label: 'Klikt door', align: right, sortValue: (row: FoundRow) => (row.impressions === 0 ? 0 : row.clicks / row.impressions) },
   { key: 'position', label: 'Positie', align: right },
   ...(isSearch.value ? [{ key: 'page', label: 'Pagina' }] : []),
-  ...(can('website.inzien') ? [{ key: 'open', label: '' }] : []),
+  ...(opensWebsite() ? [{ key: 'open', label: '' }] : []),
 ])
 </script>
 

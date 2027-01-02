@@ -28,7 +28,7 @@ const orderHere = props.rootPrefix && page.kind === 'order' ? `${root}bestelling
     <section v-else-if="page.kind === 'checkout-login'" class="account-card"><h1>Afrekenen</h1>
 <p>{{ page.guestAllowed ? 'Log in, maak een account of bestel zonder account.' : 'Log in of maak een account om je bestelling af te ronden.' }} Je winkelwagen blijft bewaard.</p>
 <div class="account-actions"><a class="button" :href="`${root}inloggen/?volgende=afrekenen`">Inloggen</a><a class="button secondary" :href="`${root}registreren/?volgende=afrekenen`">Account maken</a><a v-if="page.guestAllowed" class="button secondary" :href="`${root}afrekenen/?gast=1`">Bestellen zonder account</a></div>
-<p v-if="page.guestAllowed" class="note">Zonder account bestel je als particulier en betaal je direct online; je volgt je bestelling met de link in de bevestigingsmail. Zakelijk bestellen (prijzen excl. btw), op rekening betalen en je bestelhistorie vragen een account.</p>
+<p v-if="page.guestAllowed" class="note">Zonder account bestel je als particulier en betaal je vooraf; je volgt je bestelling met de link in de bevestigingsmail. Zakelijk bestellen (prijzen excl. btw), op rekening betalen en je bestelhistorie vragen een account.</p>
 </section>
     <OrderDetail v-else-if="page.kind === 'order'" :page="page" :root="root" :here="orderHere" />
     <section v-else-if="page.kind === 'guest-no-access'" class="account-card"><h1>Bedankt voor je bestelling</h1>

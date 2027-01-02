@@ -46,6 +46,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * @property bool $dropshipping
  * @property string|null $dropship_proof_email
  * @property bool $allow_partial
+ * @property bool $bank_transfer the customer chose in the shop to pay up front by bank transfer
  * @property CarbonImmutable|null $packing_slip_printed_at
  * @property CarbonImmutable|null $picking_started_at
  * @property string|null $picking_started_by
@@ -119,12 +120,15 @@ final class WebOrder extends Model
     /** Shipping is always charged at the standard VAT rate. */
     public const int SHIPPING_VAT_RATE = 21;
 
+    /** How long the link without signing in works, from the day of the order. */
+    public const int GUEST_LINK_YEARS = 2;
+
     /** The columns every reader of an order needs; never SELECT *. */
     public const array COLUMNS = [
         'id', 'number', 'customer_id', 'customer_group', 'wholesale', 'status', 'payment_method', 'pay_status', 'name', 'email',
         'phone', 'address', 'billing_address', 'shipping_method', 'shipping_excl_cents', 'shipping_vat_cents', 'prices_excl',
         'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'vat_shifted', 'vat_number', 'vat_check', 'paid_at', 'cancelled_at',
-        'created_at', 'updated_at', 'dropshipping', 'dropship_proof_email', 'allow_partial', 'quote_id', 'source',
+        'created_at', 'updated_at', 'dropshipping', 'dropship_proof_email', 'allow_partial', 'quote_id', 'source', 'bank_transfer',
         'stock_hold_until', 'reserved_until', 'reservation_released_at', 'eta', 'ordered_as_business', 'payment_registered_by',
         'deposit_deduction',
     ];
@@ -132,7 +136,7 @@ final class WebOrder extends Model
     /** The columns of an order list. */
     public const array LIST_COLUMNS = [
         'id', 'number', 'customer_id', 'customer_group', 'status', 'payment_method', 'pay_status', 'name', 'email',
-        'shipping_method', 'total_incl_cents', 'paid_at', 'created_at', 'source', 'quote_id',
+        'shipping_method', 'total_incl_cents', 'paid_at', 'created_at', 'source', 'quote_id', 'bank_transfer',
     ];
 
     /**
@@ -148,6 +152,7 @@ final class WebOrder extends Model
             'vat_check' => 'array',
             'dropshipping' => 'boolean',
             'allow_partial' => 'boolean',
+            'bank_transfer' => 'boolean',
             'ordered_as_business' => 'boolean',
             'terms_accepted_at' => 'immutable_datetime',
             'packing_slip_printed_at' => 'datetime',
@@ -189,6 +194,20 @@ final class WebOrder extends Model
         return $query;
     }
 
+    /**
+     * Narrows a query to the unpaid orders that hold stock without a deal on credit, for the limits at checkout (Melding:
+     * TAK-0660). An order by bank transfer counts until its stock is free again, also after a failed online payment.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public static function holdingUnpaid(Builder $query): Builder
+    {
+        return self::awaitingPayment($query)->where(static fn (Builder $either) => $either
+            ->where(static fn (Builder $online) => $online->where('bank_transfer', false)->where('pay_status', self::PAY_OPEN))
+            ->orWhere(static fn (Builder $transfer) => $transfer->where('bank_transfer', true)->whereNull('reservation_released_at')));
+    }
+
     /** For how many local days the order waits for its payment, or null when it waits for none. */
     public function waitingDays(): ?int
     {
@@ -201,12 +220,29 @@ final class WebOrder extends Model
 
     /**
      * A sales order (entered by hand or from a quote) that is paid up front because the customer may not order on account
-     * (Melding: TAK-0371). It waits for its payment: unlike an online order it never lapses by itself, and its one reminder
-     * comes after days instead of an hour (OrderPaymentReminders).
+     * (Melding: TAK-0371), or a shop order that the customer pays by bank transfer (Melding: TAK-0660). It waits for its
+     * payment: unlike an online order it never lapses by itself, and its one reminder comes after days instead of an hour
+     * (OrderPaymentReminders).
      */
     public function isPrepaidSale(): bool
     {
-        return $this->payment_method === self::ONLINE && $this->source !== self::SOURCE_SHOP;
+        return $this->payment_method === self::ONLINE && ($this->source !== self::SOURCE_SHOP || $this->bank_transfer);
+    }
+
+    /**
+     * Narrows a query on `web_orders` with payment method online to the prepaid sales (isPrepaidSale), or to the orders
+     * that are paid at the payment page of the shop.
+     *
+     * @template TQuery of Builder<WebOrder>|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function prepaidSales(Builder|QueryBuilder $query, bool $prepaid = true): Builder|QueryBuilder
+    {
+        $query->whereRaw($prepaid ? '(source <> ? or bank_transfer)' : '(source = ? and not bank_transfer)', [self::SOURCE_SHOP]);
+
+        return $query;
     }
 
     /**
@@ -230,6 +266,17 @@ final class WebOrder extends Model
     public static function hashToken(string $token): string
     {
         return hash('sha256', $token);
+    }
+
+    /**
+     * Whether a token opens this order without signing in. The link in the mails of a guest stops after GUEST_LINK_YEARS: long
+     * enough for the delivery, a return and the usual warranty, but an old mail does not show an address for ever.
+     */
+    public function opensWithGuestToken(?string $token): bool
+    {
+        return $this->customer_id === null && $this->guest_token_hash !== null && $token !== null && $token !== ''
+            && $this->created_at !== null && $this->created_at->addYears(self::GUEST_LINK_YEARS)->isFuture()
+            && hash_equals($this->guest_token_hash, self::hashToken($token));
     }
 
     /**

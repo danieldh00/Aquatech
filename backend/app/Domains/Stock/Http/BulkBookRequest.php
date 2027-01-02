@@ -4,6 +4,7 @@ namespace App\Domains\Stock\Http;
 
 use App\Domains\Stock\Booking\BulkBooking;
 use App\Domains\Stock\StockText;
+use App\Domains\Team\SensitiveData;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -17,12 +18,17 @@ use Illuminate\Validation\Validator;
  */
 final class BulkBookRequest extends FormRequest
 {
-    /** Booking a receipt is part of Bewerken; a correction, write-off or count takes the extra action (Melding: TAK-0350). */
+    /** Booking a receipt is part of Bewerken; a correction, write-off or count takes the extra action (Melding: TAK-0350), and adding freight needs the purchase prices too. */
     public function authorize(): bool
     {
         $user = $this->user();
 
-        return $this->input('kind') === BulkBooking::RECEIPT || ($user instanceof User && $user->hasRight('voorraad.correctie'));
+        if ($this->input('kind') === BulkBooking::RECEIPT) {
+            return true;
+        }
+
+        return $user instanceof User && $user->hasRight('voorraad.correctie')
+            && ($this->input('kind') !== BulkBooking::TRANSPORT || ! SensitiveData::hides(SensitiveData::PURCHASE, $user));
     }
 
     /**
@@ -88,6 +94,7 @@ final class BulkBookRequest extends FormRequest
                 'code' => self::text($cells['code'] ?? null),
                 'quantity' => self::text($cells['quantity'] ?? null),
                 'cost_price' => self::text($cells['cost_price'] ?? null),
+                'transport' => '',
                 'manufacturer_code' => '',
                 'min_qty' => '',
                 'max_qty' => '',

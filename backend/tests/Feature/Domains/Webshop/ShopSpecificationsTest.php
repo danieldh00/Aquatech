@@ -2,15 +2,22 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Articles\Category;
+use App\Domains\Articles\PumpCurves\PumpCurve;
 use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\CategorySpecAttribute;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use App\Domains\Webshop\Storefront\Models\ShopProductFeed;
 use App\Domains\Webshop\Storefront\Models\ShopSpecFilters;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
@@ -103,6 +110,40 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame('OTHER', $plain->code);
     }
 
+    public function test_a_pump_curve_reaches_the_product_page_only_with_the_switch_and_points(): void
+    {
+        $main = $this->category('Bronpompen');
+        $pumps = $this->category('Complete bronpompen', $main);
+        $group = $this->shopArticle('S4', 0, ['is_group' => true, 'sale_price_cents' => null, 'category_id' => $pumps->id, 'options' => [['name' => 'Variant', 'values' => ['4/9', '4/14', '8/7']]]]);
+        $ids = [];
+        foreach (['4/9', '4/14', '8/7'] as $sort => $variant) {
+            $ids[$variant] = $this->shopArticle('S4-'.$sort, 1000, ['group_id' => $group->id, 'category_id' => $pumps->id, 'sub_values' => ['Variant' => $variant], 'sub_sort' => $sort + 1])->id;
+        }
+        PumpCurve::query()->create(['article_id' => $ids['4/9'], 'points' => [['flow' => 0, 'head' => 62], ['flow' => 1.8, 'head' => 56]]]);
+        PumpCurve::query()->create(['article_id' => $ids['4/14'], 'points' => [['flow' => 0, 'head' => 96], ['flow' => 5.4, 'head' => 39]]]);
+
+        config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
+        Http::fake(['ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<div id="app"></div>'])]);
+        $curves = function (string $code): mixed {
+            Cache::store('file')->flush();
+            $slug = data_get((new ShopModelSource)->catalogue(), 'products.0.slug');
+            $this->assertIsString($slug);
+            $response = $this->app->handle(Request::create("/product/{$slug}/?v={$code}"));
+            TestResponse::fromBaseResponse($response)->assertOk();
+
+            return data_get(Http::recorded()->map(static fn (array $pair): array => $pair[0]->data())->last(), 'props.model.details.pumpCurves');
+        };
+        $this->assertNull($curves('S4-0'));
+
+        $main->forceFill(['pump_curve' => true])->save();
+        $first = ['label' => '4/9', 'current' => true, 'points' => [[0, 62], [1.8, 56]]];
+        $second = ['label' => '4/14', 'current' => false, 'points' => [[0, 96], [5.4, 39]]];
+        $this->assertEquals([$first, $second], $curves('S4-0'));
+        $this->assertEquals([[...$first, 'current' => false], [...$second, 'current' => true]], $curves('S4-1'));
+        // The chosen variant has no points: no section, also when the others have them.
+        $this->assertNull($curves('S4-2'));
+    }
+
     public function test_an_explanation_for_customers_goes_along_once_and_reaches_rows_and_filter(): void
     {
         $category = $this->category('Bronpompen');
@@ -110,7 +151,7 @@ final class ShopSpecificationsTest extends TestCase
         $pk = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'pk');
         $head = $this->attribute('Opvoerhoogte', SpecAttribute::NUMBER, 'm');
         $flow = $this->attribute('Capaciteit', SpecAttribute::NUMBER, 'l/u');
-        $pk->update(['customer_help' => 'Hoe sterk de motor is.']);
+        $pk->update(['customer_help' => 'Hoe sterk de motor is.', 'search_hints' => 'P2, rated power']);
         $head->update(['customer_help' => "Hoe hoog de pomp perst.\n10 meter is <1 bar>."]);
         foreach ([$kw, $pk, $head, $flow] as $position => $attribute) {
             CategorySpecAttribute::query()->create(['category_id' => $category->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'filter' => true, 'filter_position' => $position, 'filter_mode' => 'range']);
@@ -137,6 +178,8 @@ final class ShopSpecificationsTest extends TestCase
         // Two attributes are called Vermogen: a free row with that name gets no explanation, it could be the wrong one.
         $this->assertSame([['name' => 'opvoerhoogte', 'value' => '40 m', 'help' => $text], ['name' => 'Vermogen', 'value' => '1 kW']], ShopProductFeed::explained($details['FREE']['specifications'], $help));
         $this->assertSame(1, substr_count((string) json_encode($feed), 'Hoe hoog de pomp perst.'));
+        // The search terms of the admin never reach the shop (Melding: TAK-0642).
+        $this->assertStringNotContainsString('rated power', (string) json_encode($feed));
     }
 
     public function test_a_filter_gets_the_explanation_of_its_attribute_only_when_there_is_one(): void
@@ -228,6 +271,14 @@ final class ShopSpecificationsTest extends TestCase
         $this->shopArticle('HEAVY', 1000, ['category_id' => $heavy->id]);
         $own = $this->shopArticle('OWN', 1000, ['category_id' => $main->id]);
         ArticleSpecValue::query()->create(['article_id' => $own->id, 'spec_attribute_id' => $input->id, 'values' => ['1.1']]);
+        // A text in kW is no power to join with (a range of before is such a text, Melding: TAK-0640).
+        $pumps = $this->category('Pompen');
+        $span = $this->attribute('Vermogen van - tot', SpecAttribute::TEXT, 'kW');
+        $ranged = $this->shopArticle('RANGED', 1000, ['category_id' => $pumps->id]);
+        foreach ([[$span, '0,37 - 0,75 kW'], [$pk, '1']] as $position => [$attribute, $value]) {
+            CategorySpecAttribute::query()->create(['category_id' => $pumps->id, 'spec_attribute_id' => $attribute->id, 'position' => $position]);
+            ArticleSpecValue::query()->create(['article_id' => $ranged->id, 'spec_attribute_id' => $attribute->id, 'values' => [$value]]);
+        }
 
         /** @var list<array{code: string, specifications: list<array{name: string, value: string}>}> $articles */
         $articles = (array) $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json('articles');
@@ -236,5 +287,39 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW / 1 pk']], $tables['MAIN']);
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '2,2 kW']], $tables['HEAVY']);
         $this->assertSame([['name' => 'Motorvermogen', 'value' => '0,75 kW'], ['name' => 'Opgenomen vermogen', 'value' => '1,1 kW']], $tables['OWN']);
+        $this->assertSame([['name' => 'Vermogen van - tot', 'value' => '0,37 - 0,75 kW'], ['name' => 'Motorvermogen', 'value' => '1 pk']], $tables['RANGED']);
+    }
+
+    /** Melding: TAK-0638: the order dragged in Beheer, also for an article in a subcategory that changed it. */
+    public function test_the_table_follows_the_order_that_was_dragged_per_category(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $main = $this->category('Bronpompen');
+        $complete = $this->category('Complete bronpompen', $main);
+        $ids = [];
+        foreach (['Alfa', 'Bravo', 'Charlie', 'Delta'] as $name) {
+            $ids[$name] = $this->attribute($name, SpecAttribute::TEXT)->id;
+        }
+        $drag = fn (Category $category, string ...$names): TestResponse => $this->putJson("/api/articles/categories/{$category->id}/specs", ['rows' => array_map(static fn (string $name, int|string $position): array => ['spec_attribute_id' => $ids[$name], 'position' => $position, 'required' => false, 'filter' => false, 'filter_position' => 0, 'filter_mode' => 'range', 'filter_step' => null, 'default' => ''], $names, array_keys($names))])->assertOk();
+        foreach ([['MAIN', $main], ['SUB', $complete]] as [$code, $category]) {
+            $article = $this->shopArticle($code, 1000, ['category_id' => $category->id]);
+            foreach ($ids as $name => $id) {
+                ArticleSpecValue::query()->create(['article_id' => $article->id, 'spec_attribute_id' => $id, 'values' => [$name]]);
+            }
+        }
+        $order = function (string $code): array {
+            Cache::flush();
+            /** @var list<array{code: string, specifications: list<array{name: string, value: string}>}> $articles */
+            $articles = (array) $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json('articles');
+
+            return array_column(array_column($articles, 'specifications', 'code')[$code], 'name');
+        };
+
+        $drag($main, 'Delta', 'Bravo', 'Alfa', 'Charlie');
+        $this->assertSame(['Delta', 'Bravo', 'Alfa', 'Charlie'], $order('MAIN'));
+        $this->assertSame(['Delta', 'Bravo', 'Alfa', 'Charlie'], $order('SUB'));
+        $drag($complete, 'Charlie', 'Delta', 'Alfa', 'Bravo');
+        $this->assertSame(['Delta', 'Bravo', 'Alfa', 'Charlie'], $order('MAIN'));
+        $this->assertSame(['Charlie', 'Delta', 'Alfa', 'Bravo'], $order('SUB'));
     }
 }

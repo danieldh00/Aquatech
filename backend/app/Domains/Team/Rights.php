@@ -46,6 +46,15 @@ final class Rights
     /** The right to use the mobile app at all (start screen, own tasks and notes). */
     public const string MOBILE = 'mobiel.app';
 
+    /** @var list<string> Whoever has any right on one of these domains must use 2FA (ADR 0198). */
+    private const array TWO_FACTOR_DOMAINS = ['klanten', 'offertes', 'verkooporders', 'facturen', 'instellingen', 'systeem'];
+
+    /** The right of someone who carries out work orders. */
+    private const string FITTER = 'werkorders.uitvoerder';
+
+    /** @var list<string> What such a person may have of those domains without 2FA. */
+    private const array FITTER_MAY = ['klanten.inzien', 'mobiel.klanten'];
+
     /** @var array<string, string> */
     public const array GROUPS = [
         'verkoop' => 'Verkoop',
@@ -207,10 +216,19 @@ final class Rights
         return self::all()[$right]['label'] ?? $right;
     }
 
-    /** True for rights with which someone can weaken the security of the whole app: 2FA is mandatory with them. */
-    public static function requiresTwoFactor(string $right): bool
+    /**
+     * Whether someone with these rights must use 2FA (ADR 0198): `beheer` and every right on settings or the system, and
+     * every right on customers, quotes, sales orders or invoices. Someone who carries out work orders sees customers for the
+     * job, so only viewing them does not count then: fitters keep signing in with a password.
+     *
+     * @param  list<string>  $rights  all rights of the person
+     */
+    public static function requireTwoFactor(array $rights): bool
     {
-        return $right === self::MANAGE || in_array(self::all()[$right]['domain'] ?? null, ['instellingen', 'systeem'], true);
+        $exempt = in_array(self::FITTER, $rights, true) ? self::FITTER_MAY : [];
+
+        return array_any($rights, static fn (string $right): bool => $right === self::MANAGE
+            || (in_array(self::all()[$right]['domain'] ?? null, self::TWO_FACTOR_DOMAINS, true) && ! in_array($right, $exempt, true)));
     }
 
     public static function isDomain(string $name): bool

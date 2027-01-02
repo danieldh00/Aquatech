@@ -327,6 +327,9 @@ HOST_TASK_IDS=(
   045-servertaken-livegang
   046-updates-zonder-onderbreking
   047-website-overnemen
+  048-pakketvolging-toestaan
+  049-wachtwoordcontrole-toestaan
+  050-dhl-volgen-toestaan
   051-pushmeldingen-toestaan
 )
 HOST_TASKS_LEDGER="host-tasks.json"
@@ -710,18 +713,36 @@ hosttask_046_updates_zonder_onderbreking() {
   hosttask_036_queue_meer_geheugen
 }
 
-# Task 051 (Melding: TAK-0666): the push services of Apple, Google and Mozilla are new allowed hosts; the aliases are in
-# compose.yaml: the same steps as task 036. Without them no push notification reaches a phone.
-hosttask_051_pushmeldingen_toestaan() {
-  hosttask_036_queue_meer_geheugen
-}
-
 # Task 047 (Melding: TAK-0635, ADR 0196): takes over the website from its own containers on apps01 (the test site) and shows it from the Hub too.
 # Puts hub-prod on the fixed commit first. Visitors stay at the old containers until the address is switched in Cloudflare.
 hosttask_047_website_overnemen() {
   if [[ ! -d "${SITE_DIR:-/opt/aquatechservice-site}" ]]; then echo "De website staat niet op deze server; niets te doen."; return 0; fi
   hosttask_039_servertaken_audit_herstel || return 1
   bash "${HUB_ROOT:-/opt/aquatech-hub}/hub-prod/repo/ops/servertaken/0031-website-overnemen.sh" hub-prod --overnemen
+}
+
+# Task 048 (Melding: TAK-0649): the service for track & trace is a new allowed host. The alias is in
+# compose.yaml, so the stack needs the new checkout and one switch with it: the same steps as task 036.
+hosttask_048_pakketvolging_toestaan() {
+  hosttask_036_queue_meer_geheugen
+}
+
+# Task 049 (Melding: TAK-0652): the check on leaked passwords (api.pwnedpasswords.com) is a new allowed host, with its alias
+# in compose.yaml: the same steps as task 036.
+hosttask_049_wachtwoordcontrole_toestaan() {
+  hosttask_036_queue_meer_geheugen
+}
+
+# Task 050 (Melding: TAK-0649): parcels are followed at DHL itself. api-gw.dhlparcel.nl and api-eu.dhl.com are new allowed
+# hosts, the service of task 048 is gone; the aliases are in compose.yaml: the same steps as task 036.
+hosttask_050_dhl_volgen_toestaan() {
+  hosttask_036_queue_meer_geheugen
+}
+
+# Task 051 (Melding: TAK-0666): the push services of Apple, Google and Mozilla are new allowed hosts; the aliases are in
+# compose.yaml: the same steps as task 036. Without them no push notification reaches a phone.
+hosttask_051_pushmeldingen_toestaan() {
+  hosttask_036_queue_meer_geheugen
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is

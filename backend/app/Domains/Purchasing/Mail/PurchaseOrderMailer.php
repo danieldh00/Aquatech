@@ -6,8 +6,8 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Mail\MailPatterns;
 use App\Domains\Mail\MailTemplate;
 use App\Domains\Mail\MailTexts;
-use App\Domains\Purchasing\CustomerOrders\CustomerOrderSource;
 use App\Domains\Purchasing\CustomerOrders\DeliveryAddress;
+use App\Domains\Purchasing\Parcels\SupplierLinks;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Purchasing\PurchaseOrders;
@@ -20,13 +20,14 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Mails a purchase order with its PDF to the supplier, and the tracking code of the supplier to the customer
- * (Melding: TAK-0022, ADR 0128). Nothing is sent automatically: every mail follows a click.
+ * Mails a purchase order with its PDF to the supplier (Melding: TAK-0022, ADR 0128). Nothing is sent automatically: every mail follows a click.
  *
  * - An ordered (or partly received) order can be mailed; a concept for a customer order is ordered and mailed in one
  *   step ("Goedkeuren en versturen").
  * - A second mail of the same order needs `resend`, so a double click or a second screen never mails twice.
  * - An order for a customer order gets a copy (bcc) to the company address, so it can be found in the own mailbox.
+ * - Every order carries a personal link where the supplier enters track & trace (Melding: TAK-0650, TAK-0659). The draft shows
+ *   LINK_MARK in its place; the link itself is made when the mail goes out. Without the mark there is no link.
  */
 final class PurchaseOrderMailer
 {
@@ -36,11 +37,13 @@ final class PurchaseOrderMailer
 
     public const int MAX_TEXT = 5000;
 
+    public const string LINK_MARK = '{invullink}';
+
     public function __construct(
         private readonly SupplierDirectory $suppliers,
         private readonly CompanyProfile $profile,
         private readonly PurchaseOrders $orders,
-        private readonly CustomerOrderSource $customerOrders,
+        private readonly SupplierLinks $links,
         private readonly AuditLog $audit,
     ) {}
 
@@ -62,15 +65,21 @@ final class PurchaseOrderMailer
             'nummer' => $order->number,
             'referentie' => $reference,
             'afleveradres' => $delivery !== [] ? PurchaseOrderLanguage::text($language, 'delivery')."\n".implode("\n", $delivery) : '',
+            'invullink' => PurchaseOrderLanguage::text($language, 'tracking')."\n".self::LINK_MARK,
             'bedrijf' => $company,
         ];
         $text = MailTexts::resolve('purchase_order_'.$language, self::builtIn($language));
+        $paragraphs = MailTemplate::paragraphs($text['body'], $values);
+        if (! str_contains(implode('', $paragraphs), self::LINK_MARK)) {
+            // An own text from before this field existed: the link goes above the closing.
+            array_splice($paragraphs, max(0, count($paragraphs) - 1), 0, [$values['invullink']]);
+        }
         $address = ($supplier['order_email'] ?? '') !== '' ? $supplier['order_email'] : ($supplier['email'] ?? '');
 
         return [
             'to' => (string) $address,
             'subject' => MailTemplate::subject($text['subject'], $values),
-            'text' => implode("\n\n", MailTemplate::paragraphs($text['body'], $values)),
+            'text' => implode("\n\n", $paragraphs),
             'sent_at' => $order->mail_sent_at?->toIso8601String(),
             'sent_to' => $order->mail_sent_to,
         ];
@@ -89,6 +98,7 @@ final class PurchaseOrderMailer
                 '{aanhef}',
                 PurchaseOrderLanguage::text($language, 'body', ['number' => '{nummer}', 'reference' => '{referentie}']),
                 '{afleveradres}',
+                '{invullink}',
                 PurchaseOrderLanguage::text($language, 'closing')."\n{bedrijf}",
             ]),
         ];
@@ -121,59 +131,20 @@ final class PurchaseOrderMailer
             }
             $mailSubject = self::line($subject ?? '', self::MAX_SUBJECT);
             $mailText = mb_substr(trim($text ?? ''), 0, self::MAX_TEXT);
+            $mailText = $mailText !== '' ? $mailText : $draft['text'];
+            if (str_contains($mailText, self::LINK_MARK)) {
+                $mailText = str_replace(self::LINK_MARK, $this->links->forMail($locked), $mailText);
+            }
             $mail = Mail::to($recipients);
             $copy = $this->profile->get()['email'];
             if ($locked->web_order_id !== null && preg_match(MailPatterns::ADDRESS, $copy) === 1) {
                 $mail->bcc($copy);
             }
-            $mail->queue(new PurchaseOrderMail($locked->id, $mailSubject !== '' ? $mailSubject : $draft['subject'], $mailText !== '' ? $mailText : $draft['text'], $locked->mail_sent_at?->getTimestamp(), $locked->mail_sent_at === null ? null : $locked->mail_sent_to));
+            $mail->queue(new PurchaseOrderMail($locked->id, $mailSubject !== '' ? $mailSubject : $draft['subject'], $mailText, $locked->mail_sent_at?->getTimestamp(), $locked->mail_sent_at === null ? null : $locked->mail_sent_to));
             $locked->forceFill(['mail_sent_at' => now(), 'mail_sent_to' => mb_substr(implode(', ', $recipients), 0, 400), 'mail_sent_by' => $actorId, 'mail_error' => null])->save();
             $this->audit->record($approve ? 'purchasing.order_approved_sent' : 'purchasing.order_sent', $actorId, ['number' => $locked->number, 'recipients' => count($recipients)]);
 
             return $locked;
-        });
-    }
-
-    /**
-     * Stores the tracking code of the supplier on an order for a customer order and mails it to the customer, once per
-     * code and only when the supplier delivers at the customer.
-     *
-     * @return array{order: PurchaseOrder, mailed: bool}
-     */
-    public function setTracking(PurchaseOrder $order, string $code, ?string $actorId): array
-    {
-        $code = self::line($code, 60);
-
-        return DB::transaction(function () use ($order, $code, $actorId): array {
-            $locked = PurchaseOrder::query()->lockForUpdate()->findOrFail($order->id);
-            $webOrderId = $locked->web_order_id;
-            if ($webOrderId === null) {
-                throw new PurchasingConflict('not_customer_order', PurchasingText::get('customer_order.not_customer_order'));
-            }
-            $changed = $code !== $locked->tracking_code;
-            $locked->forceFill([
-                'tracking_code' => $code,
-                'tracking_at' => $code === '' ? null : ($changed ? now() : $locked->tracking_at),
-            ])->save();
-            $mailed = false;
-            // Once per code: the code that was mailed last is kept, so clearing and typing it again mails nothing.
-            if ($code !== '' && $code !== $locked->tracking_mailed_code && $locked->delivery_kind === PurchaseOrder::TO_CUSTOMER) {
-                $customer = $this->customerOrders->find($webOrderId);
-                if ($customer !== null && preg_match(MailPatterns::ADDRESS, $customer['email']) === 1) {
-                    $greeting = $customer['name'] !== '' ? PurchasingText::get('mail.greeting', ['name' => $customer['name']]) : PurchasingText::get('mail.greeting_fallback');
-                    $text = implode("\n\n", [
-                        $greeting,
-                        PurchasingText::get('mail.tracking_body', ['number' => $customer['number'], 'code' => $code]),
-                        PurchasingText::get('mail.closing')."\n".$this->profile->get()['name'],
-                    ]);
-                    Mail::to($customer['email'])->queue(new SupplierTrackingMail(PurchasingText::get('mail.tracking_subject', ['number' => $customer['number']]), $text, $locked->id, $code));
-                    $locked->forceFill(['tracking_mailed_at' => now(), 'tracking_mailed_code' => $code])->save();
-                    $mailed = true;
-                }
-            }
-            $this->audit->record('purchasing.order_tracking', $actorId, ['number' => $locked->number, 'mailed' => $mailed]);
-
-            return ['order' => $locked, 'mailed' => $mailed];
         });
     }
 

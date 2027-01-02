@@ -25,6 +25,13 @@ interface CustomerOrderSource
     public function find(string $orderId): ?array;
 
     /**
+     * The number and the delivery address of an order, or null when it does not exist in this tenant.
+     *
+     * @return array{number: string, address: SourceAddress}|null
+     */
+    public function delivery(string $orderId): ?array;
+
+    /**
      * Order numbers by id, for lists.
      *
      * @param  list<string>  $orderIds

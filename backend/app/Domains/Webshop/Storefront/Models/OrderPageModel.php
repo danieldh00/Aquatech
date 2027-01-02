@@ -15,6 +15,7 @@ use App\Domains\Webshop\Checkout\CheckoutView;
  *
  * These pages are personal: always noindex, never a canonical address.
  *
+ * @phpstan-import-type Delivery from OrderDeliveryBlock
  * @phpstan-import-type Input from CmsPageModel
  * @phpstan-import-type CheckoutCart from CheckoutCarts
  * @phpstan-import-type Choice from CheckoutView
@@ -147,8 +148,10 @@ final class OrderPageModel
         $online = $order['payment'] === 'online' && $pay !== null;
         $paid = $online && $pay['status'] === 'betaald';
         $waiting = $online && ! $paid && $order['status'] === 'nieuw';
-        /** @var array{transfer: string, online: bool}|null $prepaid */
+        /** @var array{transfer: string, online: bool, qr?: array{size: int, path: string}}|null $prepaid */
         $prepaid = $order['prepayment'] ?? null;
+        // Chosen in the shop (Melding: TAK-0660): the thank-you page shows the bank details and the sale counts right away.
+        $transfer = JsValue::truthy($order['bankTransfer'] ?? null);
         /** @var array{number: string, shifted: bool}|null $vat */
         $vat = $order['vat'] ?? null;
         $shifted = $vat !== null && $vat['shifted'];
@@ -166,10 +169,10 @@ final class OrderPageModel
         /** @var array{method: string, label: string, price: float, priceExcl: float, tracking: null, eta: array<string, mixed>|null} $shipping */
         $shipping = $order['shipping'];
         $events = [];
-        if ($options['thanks'] && ! $waiting) {
+        if ($options['thanks'] && ($transfer ? $waiting : ! $waiting)) {
             $events = [['name' => 'purchase', 'params' => [
                 'transaction_id' => JsValue::slice(JsValue::string($order['number']), 60), 'currency' => 'EUR', 'value' => JsValue::money($totals['total']), 'tax' => JsValue::money($tax),
-                'shipping' => JsValue::money($shipping['price']), 'payment_type' => $order['payment'] === 'online' ? 'online' : 'rekening', 'checkout_type' => $order['guest'] ? 'gast' : 'account',
+                'shipping' => JsValue::money($shipping['price']), 'payment_type' => $transfer ? 'overboeking' : ($order['payment'] === 'online' ? 'online' : 'rekening'), 'checkout_type' => $order['guest'] ? 'gast' : 'account',
                 'items' => array_slice(self::analyticsItems($lines, $business), 0, self::MAX_EVENT_ITEMS),
             ]]];
         }
@@ -181,9 +184,20 @@ final class OrderPageModel
         $invoice = $options['invoice'];
         /** @var array{hasBackorder: bool, lines: list<array<string, mixed>>, shipments: list<array{number: mixed, trackingCode: string, shippedAt: mixed}>}|null $fulfilment */
         $fulfilment = $order['fulfilment'] ?? null;
+        /** @var list<Delivery> $supplied */
+        $supplied = $order['deliveries'] ?? [];
+        $deliveries = OrderDeliveryBlock::of($supplied);
+        // These lines have a date of their own in the block Levering.
+        $covered = [];
+        foreach ($supplied as $delivery) {
+            foreach ($delivery['lines'] as $line) {
+                $covered[$line['code']] = true;
+            }
+        }
         $offer = $options['accountOffer'];
         $thanksText = match (true) {
             $paid => ' We hebben je betaling ontvangen en sturen een bevestiging'.($options['guest'] ? ' met de link naar deze bestelling' : '')." naar {$email}.",
+            $waiting && $transfer => " We sturen een bevestiging met de betaalgegevens naar {$email}. Maak het bedrag over, dan maken we je bestelling klaar zodra je betaling binnen is.",
             $waiting => ' Rond je betaling af, dan bevestigen we je bestelling per mail.',
             default => " We sturen een bevestiging naar {$email}. Je bestelling gaat op rekening: je ontvangt de factuur van ons.",
         };
@@ -210,11 +224,12 @@ final class OrderPageModel
                     'caption' => $shifted ? 'Totaal (btw verlegd)' : 'Totaal incl. btw',
                 ],
                 'vatNote' => $shifted ? 'Btw verlegd naar de afnemer'.($vat['number'] !== '' ? " (btw-nummer {$vat['number']})" : '').'.' : ($business && $vat !== null && $vat['number'] !== '' ? "Btw-nummer: {$vat['number']}" : ''),
-                'delivery' => self::delivery($order),
+                'delivery' => self::delivery($order, $covered),
                 'payment' => $online ? [...self::payment($order, $pay, $options['payError'], $waiting), ...($waiting && $prepaid !== null ? ['prepay' => $prepaid] : [])] : null,
                 'statusLabel' => $order['statusLabel'],
                 'invoice' => $invoice !== null ? $invoice['number'] : '',
-                'fulfilment' => self::fulfilment($fulfilment),
+                ...($deliveries === [] ? [] : ['deliveries' => $deliveries]),
+                'fulfilment' => self::fulfilment($fulfilment, $covered),
                 'history' => '',
                 'dropship' => $drop === null ? null : ['proofEmail' => $drop['proofEmail'], 'slip' => $drop['slip'], 'open' => $slipOpen],
                 'thanksSlip' => $options['thanks'],
@@ -349,9 +364,10 @@ final class OrderPageModel
      * The delivery block (deliveryOf).
      *
      * @param  array<string, mixed>  $order
+     * @param  array<string, true>  $covered  codes of the lines in the block Levering
      * @return array<string, mixed>
      */
-    private static function delivery(array $order): array
+    private static function delivery(array $order, array $covered): array
     {
         /** @var array{method: mixed, eta: array{text: string, min: mixed, max: mixed}|null} $shipping */
         $shipping = $order['shipping'];
@@ -364,7 +380,9 @@ final class OrderPageModel
         $address = $order['address'];
         /** @var array{street: string, postcode: string, city: string}|null $billing */
         $billing = $order['billingAddress'] ?? null;
-        $eta = self::etaPhrase($shipping['eta']);
+        /** @var list<array{code: string}> $lines */
+        $lines = $order['lines'];
+        $eta = $covered !== [] && array_diff(array_column($lines, 'code'), array_keys($covered)) === [] ? '' : self::etaPhrase($shipping['eta']);
 
         return [
             'pickup' => false,
@@ -423,9 +441,10 @@ final class OrderPageModel
      * The delivery status block (fulfilmentOf), or null when there is nothing to show.
      *
      * @param  array{hasBackorder: bool, lines: list<array<string, mixed>>, shipments: list<array{number: mixed, trackingCode: string, shippedAt: mixed}>}|null  $fulfilment
+     * @param  array<string, true>  $covered  codes of the lines in the block Levering
      * @return array<string, mixed>|null
      */
-    private static function fulfilment(?array $fulfilment): ?array
+    private static function fulfilment(?array $fulfilment, array $covered): ?array
     {
         if ($fulfilment === null || (! $fulfilment['hasBackorder'] && $fulfilment['shipments'] === [])) {
             return null;
@@ -435,7 +454,7 @@ final class OrderPageModel
         return [
             'lines' => array_map(static fn (array $line): array => [
                 'name' => $line['name'], 'code' => $line['code'], 'ordered' => $line['ordered'], 'delivered' => $line['delivered'], 'backorder' => $line['backorder'], 'label' => $label($line),
-                'expected' => $line['backorder'] > 0 ? (JsValue::truthy($line['expectedOn']) ? 'Verwacht '.self::formatDate($line['expectedOn']) : (($line['leadText'] ?? '') ?: 'Levertijd volgt')) : '',
+                'expected' => $line['backorder'] > 0 && ! isset($covered[JsValue::string($line['code'])]) ? (JsValue::truthy($line['expectedOn']) ? 'Verwacht '.self::formatDate($line['expectedOn']) : (($line['leadText'] ?? '') ?: 'Levertijd volgt')) : '',
             ], $fulfilment['lines']),
             'shipments' => implode(" \u{00b7} ", array_map(static fn (array $shipment): string => JsValue::string($shipment['number'])
                 .(JsValue::truthy($shipment['shippedAt']) ? ' ('.self::formatDate($shipment['shippedAt']).')' : '')

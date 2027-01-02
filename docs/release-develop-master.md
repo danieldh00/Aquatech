@@ -21,8 +21,9 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
 4. Always put `Melding: TAK-xxxx` in the PR: without it the gate treats the change as technical and does not wait for a test.
 
 ## Release run
-1. Save the raw JSON answer of `list-open-requests` (project AquaTech) to a file, unchanged. Never write an approval yourself.
-2. `node scripts/release/release-gate.js --approvals open.json`. Says a line "status unknown"? Save the `get-request`
+1. Save the raw JSON answer of `list-open-requests` to a file, unchanged, one for AquaTech and one for aquatechservice.nl (PRJ-0010,
+   built in the Hub too). Never write an approval yourself.
+2. `node scripts/release/release-gate.js --approvals open.json --approvals open-site.json`. Says a line "status unknown"? Save the `get-request`
    answer of that melding too and add it with another `--approvals`. That is normal for every approved melding: only
    that answer says what was tested.
 3. `READY`: run again with `--open`. With `PARTIAL` above it, the release holds the approved oldest part of `develop`;

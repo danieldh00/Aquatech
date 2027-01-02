@@ -21,7 +21,7 @@ const page = props.page
 const policy = shopPolicy(useShop().layout)
 /** The page about shipping and returns as a whole, without the part. */
 const policyPage = (policy.shipping || policy.returns).replace(/#.*$/, '')
-const texts: Record<string, string> = { online: 'Online betalen met iDEAL of een andere betaalmethode: je betaalt direct op de beveiligde pagina van onze betaalprovider.', rekening: 'Op rekening: je ontvangt de factuur van ons.' }
+const texts: Record<string, string> = { online: 'Online betalen met iDEAL of een andere betaalmethode: je betaalt direct op de beveiligde pagina van onze betaalprovider.', rekening: 'Op rekening: je ontvangt de factuur van ons.', overboeking: 'Vooraf overmaken per bank: na het bestellen krijg je de betaalgegevens. We maken je bestelling klaar zodra je betaling binnen is.' }
 </script>
 
 <template>
@@ -34,7 +34,7 @@ const texts: Record<string, string> = { online: 'Online betalen met iDEAL of een
 <input type="hidden" name="orderKey" :value="page.orderKey"><input v-if="page.termsVersion" type="hidden" name="termsVersion" :value="page.termsVersion">
 <input v-if="page.guest" type="hidden" name="guest" value="ja">
 <h2>Je gegevens</h2>
-<p v-if="page.guest" class="note">Je bestelt zonder account en betaalt direct online. Een account nodig (bijvoorbeeld om zakelijk te bestellen)? <a :href="`${root}inloggen/?volgende=afrekenen`">Log in</a> of <a :href="`${root}registreren/?volgende=afrekenen`">maak een account</a>.</p>
+<p v-if="page.guest" class="note">Je bestelt zonder account en betaalt vooraf. Een account nodig (bijvoorbeeld om zakelijk te bestellen)? <a :href="`${root}inloggen/?volgende=afrekenen`">Log in</a> of <a :href="`${root}registreren/?volgende=afrekenen`">maak een account</a>.</p>
 <CheckoutField name="name" label="Naam" :value="page.name" autocomplete="name" />
 <CheckoutField v-if="!page.guest" name="company" :label="page.business ? 'Bedrijfsnaam' : 'Bedrijfsnaam (optioneel)'" :value="page.company" autocomplete="organization" :required="page.business" />
 <template v-if="page.vat === 'private'"><CheckoutField name="vatNumber" label="Btw-nummer (optioneel, voor zakelijke klanten)" :value="page.vatNumber" autocomplete="off" :required="false" /><p class="note" data-vat-check-status hidden></p>
@@ -66,7 +66,7 @@ const texts: Record<string, string> = { online: 'Online betalen met iDEAL of een
 <label class="form-field" data-dropship-fields><span>E-mailadres voor het afleverbewijs</span><input name="dropshipProofEmail" type="email" :value="page.dropship.proofEmail" autocomplete="off" maxlength="200"><small>Vul bij het afleveradres het adres van je klant in. Na het bestellen upload je op de pagina van de bestelling je eigen pakbon (PDF); die gaat dan in de doos in plaats van de onze.</small></label>
 </div>
 <h2>Betalen</h2><p v-if="page.payment.note" :class="page.payment.options.length ? 'note' : 'form-error'" role="status">{{ page.payment.note }}</p>
-<template v-if="page.payment.options.length === 1"><p class="note">{{ page.payment.options[0] === 'online' ? 'Na het bestellen betaal je online met iDEAL of een andere betaalmethode, op de beveiligde pagina van onze betaalprovider.' : texts.rekening }}</p><input v-if="page.payment.options[0] === 'online'" type="hidden" name="paymentMethod" value="online"></template>
+<template v-if="page.payment.options.length === 1"><p class="note">{{ page.payment.options[0] === 'online' ? 'Na het bestellen betaal je online met iDEAL of een andere betaalmethode, op de beveiligde pagina van onze betaalprovider.' : texts[page.payment.options[0] ?? ''] }}</p><input v-if="page.payment.options[0] !== 'rekening'" type="hidden" name="paymentMethod" :value="page.payment.options[0]"></template>
 <template v-else><label v-for="option in page.payment.options" :key="option" class="shipping-option"><input type="radio" name="paymentMethod" :value="option" :checked="option === page.payment.selected" required> <span>{{ texts[option] }}</span></label></template>
 <label class="terms-check"><input type="checkbox" name="terms" value="ja" required :checked="page.terms"><span>Ik heb de <a :href="`${root}pagina/algemene-voorwaarden/`" target="_blank" rel="noopener">algemene voorwaarden</a> en de <a :href="`${root}${policyPage}`" target="_blank" rel="noopener">informatie over verzending en retourneren</a> gelezen en ga hiermee akkoord. Ik heb de <a :href="`${root}pagina/privacyverklaring/`" target="_blank" rel="noopener">privacyverklaring</a> gelezen.</span></label>
 <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">

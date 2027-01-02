@@ -3,6 +3,8 @@
 namespace App\Domains\Website\Transfer;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Website\Builder\BuilderRefused;
+use App\Domains\Website\Builder\Html;
 use App\Domains\Website\Models\Page;
 use App\Domains\Website\Pages\PageCache;
 use App\Support\Tenancy\Tenancy;
@@ -20,7 +22,8 @@ use stdClass;
 /**
  * Takes over what `website:exporteren` of the website writes, all or nothing, and can be run again: it replaces everything of the
  * website here. Afterwards every row is read back from the database in the form the website sent it, and the checksum per table must be
- * the one of the website. So a text that is cut off, an image that changed or a key that cannot be opened stops it.
+ * the one of the website. So a text that is cut off, an image that changed or a key that cannot be opened stops it. Then the texts are
+ * cleaned as on a save in the admin here.
  */
 final class WebsiteImport
 {
@@ -86,11 +89,41 @@ final class WebsiteImport
                     throw new WebsiteRefused("De controle van {$table} klopt niet: wat hier staat is niet gelijk aan de website. Er is niets overgenomen.");
                 }
             }
+            $this->cleanTexts();
             PageCache::clear();
             $this->audit->record('website.imported', null, $counts);
 
             return $counts;
         });
+    }
+
+    /**
+     * Leaves in the taken over texts only what the editor here may save. After the comparison, because the checksum is of the text as
+     * the website sent it. The blocks of the page builder are cleaned each time they are shown.
+     */
+    private function cleanTexts(): void
+    {
+        foreach (WebsiteTables::TEXTS as $table => $columns) {
+            foreach (DB::table($table)->where('tenant_id', $this->tenancy->id())->get(['id', ...$columns]) as $row) {
+                $changed = [];
+                foreach (self::texts($row) as $column => $value) {
+                    if ($column === 'id' || $value === null) {
+                        continue;
+                    }
+                    try {
+                        $clean = Html::clean($value);
+                    } catch (BuilderRefused) {
+                        throw new WebsiteRefused("Een tekst in {$table} is te groot om te controleren. Er is niets overgenomen.");
+                    }
+                    if ($clean !== $value) {
+                        $changed[$column] = $clean;
+                    }
+                }
+                if ($changed !== []) {
+                    DB::table($table)->where('tenant_id', $this->tenancy->id())->where('id', $row->id)->update($changed);
+                }
+            }
+        }
     }
 
     /**

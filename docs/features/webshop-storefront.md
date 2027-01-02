@@ -4,3 +4,4 @@ Where: backend/routes/shop.php, backend/app/Domains/Webshop/Storefront/ (pages, 
 ADR: 0015, 0045, 0060, 0061
 The catalogue feed carries `payments.online` (switched on in Beheer, Mollie key and shop web address): the shop on the API offers online payment and ordering as a guest only when it is true (TAK-0120).
 Keyboard and phone (TAK-0533): a skip link "Naar de inhoud", menu groups that open with Enter or space and close with Escape (`shop-assets/menu.js`), and tables that repeat the column name in every cell on a phone (`data-label`).
+Phone width (TAK-0657): no page scrolls sideways at 360 px, whatever people fill in. `frontend/e2e/shop-width.spec.ts` checks every page type, also with very long words. A new flex or grid block with text needs `min-width: 0` on its items.
