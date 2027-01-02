@@ -8,6 +8,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Models\ShopProductFeed;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -100,27 +101,26 @@ final class ShopRelatedArticlesTest extends TestCase
         $this->assertSame([], $catalogue['TAP']['related']);
     }
 
-    public function test_an_article_is_shown_on_the_pages_of_the_articles_it_fits(): void
+    /** Melding: TAK-0690. One way only: an article is not shown at the articles in its own list. */
+    public function test_a_product_page_shows_only_its_own_list(): void
     {
-        $switch = $this->shopArticle('PRESSFLOW', 8000);
-        $other = $this->shopArticle('ACCESS', 500);
-        $hidden = $this->shopArticle('HIDDEN', 500, published: false);
-        $pumpA = $this->shopArticle('PUMP-A', 5000);
-        $pumpB = $this->shopArticle('PUMP-B', 6000);
-        $this->link($switch, $pumpA, 0);
-        $this->link($switch, $pumpB, 1);
-        $this->link($other, $pumpA, 0);
-        $this->link($hidden, $pumpA, 0);
+        $motor = $this->shopArticle('MOTOR', 5000);
+        $set = $this->shopArticle('SET', 500);
+        $this->link($motor, $set, 0);
 
-        $catalogue = $this->catalogue();
+        $feed = (array) $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json();
+        /** @var array<string, mixed> $feed */
+        $related = ShopProductFeed::of($feed)['related'];
 
-        // Alphabetical by name, the unpublished article is left out, the feed field lists only the reverse direction (the article's own list is in 'related').
-        $this->assertSame([$other->id, $switch->id], $catalogue['PUMP-A']['fitted_by']);
-        $this->assertSame([$switch->id], $catalogue['PUMP-B']['fitted_by']);
-        $this->assertSame([], $catalogue['PRESSFLOW']['fitted_by']);
+        $this->assertSame(['SET'], $related['MOTOR']['fits'] ?? null);
+        $this->assertArrayNotHasKey('SET', $related);
+
+        // Both ways only when both lists say so.
+        $this->link($set, $motor, 0);
+        $this->assertSame([$motor->id], $this->catalogue()['SET']['related']);
     }
 
-    public function test_a_main_product_with_sub_articles_takes_part_in_both_directions(): void
+    public function test_a_main_product_with_sub_articles_has_its_own_list_and_can_be_in_one(): void
     {
         $switch = $this->shopArticle('PRESSFLOW', 8000);
         $group = $this->shopArticle('PUMP-GRP', 0, ['is_group' => true], published: false);
@@ -128,20 +128,10 @@ final class ShopRelatedArticlesTest extends TestCase
         $this->link($switch, $group, 0);
 
         $feed = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
-        $related = [];
-        foreach ((array) $feed->json('articles') as $article) {
-            /** @var array{code: string, related: list<string>} $article */
-            $related[$article['code']] = $article['related'];
-        }
-        $fittedBy = [];
-        foreach ((array) $feed->json('groups') as $groupRow) {
-            /** @var array{code: string, fitted_by: list<string>} $groupRow */
-            $fittedBy[$groupRow['code']] = $groupRow['fitted_by'];
-        }
 
-        // The link to the main product stays (it counts as published through its sub-article), and the main product's own entry shows what fits it.
-        $this->assertSame([$group->id], $related['PRESSFLOW']);
-        $this->assertSame([$switch->id], $fittedBy['PUMP-GRP']);
+        // The link to the main product stays: it counts as published through its sub-article.
+        $this->assertSame([$group->id], data_get(collect((array) $feed->json('articles'))->firstWhere('code', 'PRESSFLOW'), 'related'));
+        $this->assertSame([], data_get(collect((array) $feed->json('groups'))->firstWhere('code', 'PUMP-GRP'), 'related'));
     }
 
     public function test_the_feed_carries_the_order_of_the_sub_articles(): void
@@ -171,7 +161,6 @@ final class ShopRelatedArticlesTest extends TestCase
         $catalogue = $this->catalogue();
 
         $this->assertSame([], $catalogue['PUMP']['related']);
-        $this->assertSame([], $catalogue['PUMP']['fitted_by']);
         $this->assertSame([], $catalogue['PUMP']['bought_together']);
     }
 }

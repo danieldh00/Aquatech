@@ -75,10 +75,27 @@ final class WinkelmodellenProductenTest extends TestCase
         return (string) preg_replace('/\d+(-\d+)? werkdag(en)?/', 'N werkdagen', is_string($text) ? $text : '');
     }
 
+    /**
+     * The old shop also showed an article at the articles in its "Past bij" list. That is gone on purpose (Melding: TAK-0690),
+     * so its reverse lists go in as own lists here: everything else of the block is still compared with the old shop.
+     *
+     * @param  array<string, mixed>  $feed
+     * @return array<string, mixed>
+     */
+    private static function oneWay(array $feed): array
+    {
+        foreach (['articles', 'groups'] as $part) {
+            $rows = is_array($feed[$part] ?? null) ? $feed[$part] : [];
+            $feed[$part] = array_map(static fn (mixed $row): mixed => is_array($row) ? [...$row, 'related' => [...(array) ($row['related'] ?? []), ...(array) ($row['fitted_by'] ?? [])]] : $row, $rows);
+        }
+
+        return $feed;
+    }
+
     public function test_the_product_page_models_match_the_old_shop(): void
     {
         $this->assertCount(260, $this->golden['cases']);
-        $parts = array_map(static fn (array $feed): array => ShopProductFeed::of($feed), $this->golden['feeds']);
+        $parts = array_map(static fn (array $feed): array => ShopProductFeed::of(self::oneWay($feed)), $this->golden['feeds']);
         foreach ($this->golden['cases'] as $index => $case) {
             $feed = $this->golden['feeds'][$case['feed']];
             $content = ShopPublicContent::from([...$case['api'], 'menu' => $this->menus[$case['menu']]]);
