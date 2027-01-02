@@ -54,7 +54,7 @@ const columns = [
   { key: 'quantity', label: 'Aantal' },
   { key: 'sale', label: 'Verkoopprijs', right: 'gegevens.artikelprijzen' },
   { key: 'business', label: 'Zakelijk', right: 'gegevens.artikelprijzen', sortKey: 'businessPrice' },
-  { key: 'ean', label: 'EAN' },
+  { key: 'ean', label: 'EAN-code' },
   { key: 'audience', label: 'Voor wie' },
   { key: 'location', label: 'Locatie' },
   { key: 'stock', label: 'Voorraad' },
@@ -246,7 +246,7 @@ async function save(): Promise<void> {
             <UiInput
               v-model="row.ean"
               inputmode="numeric"
-              aria-label="EAN van de verpakking"
+              aria-label="EAN-code van de verpakking"
             />
           </div>
         </template>

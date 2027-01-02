@@ -95,7 +95,8 @@ async function run(action: () => Promise<void>): Promise<void> {
   try {
     await action()
   } catch (caught) {
-    const fileProblem = caught instanceof ApiValidationError ? caught.fieldErrors.file?.[0] : undefined
+    // What is wrong with the file or its columns, such as a list without a code that tells the article.
+    const fileProblem = caught instanceof ApiValidationError ? ['file', 'mapping', 'rows'].map((field) => caught.fieldErrors[field]?.[0]).find(Boolean) : undefined
     error.value = fileProblem ?? (caught instanceof ApiError ? caught.userMessage : 'Onbekende fout')
   } finally {
     busy.value = false
@@ -189,7 +190,7 @@ function formatDay(day: string): string {
     <p class="intro">
       Nieuwe inkoopprijzen uit de Excel-prijslijst van een leverancier. Bij de voorkeursleverancier volgt de verkoopprijs
       vanzelf de prijsfactor; een andere leverancier krijgt alleen zijn eigen inkoopprijs. Een artikel wordt herkend aan
-      het artikelnummer van de leverancier, de EAN of de artikelcode.
+      de Leverancierscode, de EAN-code of de artikelcode.
     </p>
     <UiAlert
       v-if="error"
@@ -271,6 +272,12 @@ function formatDay(day: string): string {
     </UiAlert>
 
     <template v-if="preview">
+      <UiAlert
+        v-if="preview.ignores_manufacturer_code"
+        tone="warning"
+      >
+        De kolom "Fabrikantcode" wordt niet gelezen. Staan er de codes van de leverancier in? Noem de kolom dan "Leverancierscode".
+      </UiAlert>
       <UiAlert
         v-if="preview.deferred"
         tone="info"

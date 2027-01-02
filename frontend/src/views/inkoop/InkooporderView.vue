@@ -149,7 +149,7 @@ const columns = computed(() => {
   if (editable.value) {
     return [
       article,
-      { key: 'sku', label: 'Art.nr. leverancier' },
+      { key: 'sku', label: 'Leverancierscode' },
       { key: 'quantity', label: 'Aantal' },
       { key: 'price', label: 'Prijs per eenheid (€)', right: 'gegevens.inkoopprijzen' },
       { key: 'amount', label: 'Bedrag', right: 'gegevens.inkoopprijzen', align: 'right' as const },
@@ -158,7 +158,7 @@ const columns = computed(() => {
   }
   return [
     article,
-    { key: 'sku_text', label: 'Art.nr. leverancier' },
+    { key: 'sku_text', label: 'Leverancierscode' },
     { key: 'ordered', label: 'Besteld', align: 'right' as const },
     { key: 'received', label: 'Ontvangen', align: 'right' as const },
     { key: 'open', label: 'Nog open', align: 'right' as const },

@@ -92,7 +92,7 @@ function advices(row: LineRow) {
       <div class="cell-input">
         <UiInput
           v-model="row.sku"
-          :aria-label="`Artikelnummer leverancier ${row.code}`"
+          :aria-label="`Leverancierscode ${row.code}`"
           autocomplete="off"
         />
       </div>

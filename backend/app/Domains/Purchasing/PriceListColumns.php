@@ -10,6 +10,18 @@ use Illuminate\Support\Str;
  */
 final class PriceListColumns
 {
+    private const string MANUFACTURER_CODE = 'fabrikantcode';
+
+    /**
+     * Whether the list has a column with the code of the manufacturer (Melding: TAK-0676).
+     *
+     * @param  list<string>  $headers
+     */
+    public static function hasManufacturerCode(array $headers): bool
+    {
+        return in_array(self::MANUFACTURER_CODE, array_map(self::normalize(...), $headers), true);
+    }
+
     /**
      * Field to column number: the given choice, else the remembered choice of this supplier (when it still fits), else
      * recognition on the headers.
@@ -25,6 +37,10 @@ final class PriceListColumns
             $columns = [];
             foreach ($choice as $field => $header) {
                 if (! is_string($field) || ! isset(PriceListImport::FIELDS[$field]) || ! is_string($header) || $header === '') {
+                    continue;
+                }
+                // Also not when it was recognised as such before: the code of the manufacturer is never the one of the supplier.
+                if ($field === 'supplier_sku' && self::normalize($header) === self::MANUFACTURER_CODE) {
                     continue;
                 }
                 $index = array_search(self::normalize($header), $normalized, true);

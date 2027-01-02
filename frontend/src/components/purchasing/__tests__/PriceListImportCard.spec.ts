@@ -62,6 +62,23 @@ describe('PriceListImportCard', () => {
     button(wrapper, '2 prijzen opslaan')
   })
 
+  it('says that a column Fabrikantcode is not read, and why a list is refused (Melding: TAK-0676)', async () => {
+    const path = `POST /api/purchasing/price-lists/${supplierId}/preview`
+    for (const [answer, text] of [
+      [[200, { ...preview, ignores_manufacturer_code: true }], 'De kolom "Fabrikantcode" wordt niet gelezen.'],
+      [[422, { message: 'x', errors: { mapping: ['Noem de kolom dan "Leverancierscode".'] } }], 'Noem de kolom dan "Leverancierscode".'],
+    ] as [[number, unknown], string][]) {
+      stubFetch({ [suppliers]: [200, supplierPage], [path]: answer })
+      const wrapper = mount(PriceListImportCard, { attachTo: document.body })
+      await flushPromises()
+      await chooseFile(wrapper)
+      await button(wrapper, 'Prijslijst controleren').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain(text)
+      wrapper.unmount()
+    }
+  })
+
   it('sends the file with the lines to overwrite and shows the result', async () => {
     let sent: FormData | null = null
     stubFetch({ [suppliers]: [200, supplierPage], [`POST /api/purchasing/price-lists/${supplierId}/preview`]: [200, preview] })

@@ -33,7 +33,7 @@ final class OrderExcelController
         $rows[] = ['', '', 'Totaal '.$order->number.($supplier === '' ? '' : ' - '.$supplier), '', '', '', number_format($total / 100, 2, ',', '')];
         $bytes = $writer->build([[
             'name' => substr($order->number, 0, 31),
-            'header' => ['Art.nr. leverancier', 'Artikelcode', 'Omschrijving', 'Aantal', 'Eenheid', 'Prijs (EUR)', 'Bedrag (EUR)'],
+            'header' => ['Leverancierscode', 'Artikelcode', 'Omschrijving', 'Aantal', 'Eenheid', 'Prijs (EUR)', 'Bedrag (EUR)'],
             'rows' => $rows,
         ]]);
 

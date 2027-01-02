@@ -94,7 +94,7 @@ describe('LeveranciersView', () => {
     await form.trigger('submit')
     await flushPromises()
     expect(edit.calls).not.toContain(`PUT /api/suppliers/${supplierId}`)
-    expect(edit.wrapper.text()).toContain('Een andere leverancierscode kan verwijzingen breken')
+    expect(edit.wrapper.text()).toContain('Een ander nummer van de leverancier kan verwijzingen breken')
     await form.trigger('submit')
     await flushPromises()
     expect(edit.calls).toContain(`PUT /api/suppliers/${supplierId}`)

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Purchasing;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Purchasing\SupplierPrice;
 use App\Domains\Purchasing\SupplierPriceList;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -110,6 +111,33 @@ final class PriceListTest extends TestCase
         $this->postJson("/api/purchasing/price-lists/{$bosta->id}/preview", [
             'headers' => ['Brutoprijs', 'Artikelnummer'], 'rows' => [['15,00', 'BO-1']], 'discount_pct' => 20,
         ])->assertOk()->assertJsonPath('mapping.supplier_sku', 'Artikelnummer')->assertJsonPath('counts.ongewijzigd', 1);
+    }
+
+    public function test_a_column_with_the_code_of_the_manufacturer_never_fills_the_code_of_the_supplier(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier('Bosta');
+        $article = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($article, [[$supplier, 1000]]);
+        ArticleSupplier::query()->where('article_id', $article)->update(['supplier_sku' => 'BO-1']);
+        $base = "/api/purchasing/price-lists/{$supplier->id}";
+        $list = ['headers' => ['Artikelcode', 'Fabrikantcode', 'Inkoopprijs'], 'rows' => [['A-1', 'FAB-9', '11,00']]];
+        // A list from before this rule remembered the column as the code of the supplier; choosing it does not work either.
+        (new SupplierPriceList)->forceFill(['supplier_id' => $supplier->id, 'file_name' => 'oud.xlsx', 'effective_on' => '2026-12-01', 'mapping' => ['supplier_sku' => 'Fabrikantcode', 'code' => 'Artikelcode', 'cost_price' => 'Inkoopprijs']])->save();
+
+        foreach ([[], ['mapping' => ['supplier_sku' => 'Fabrikantcode', 'code' => 'Artikelcode', 'cost_price' => 'Inkoopprijs']]] as $mapping) {
+            $this->postJson("{$base}/preview", [...$list, ...$mapping])->assertOk()->assertJsonPath('ignores_manufacturer_code', true)
+                ->assertJsonMissingPath('mapping.supplier_sku')->assertJsonPath('results.0.status', 'wijzigt')->assertJsonMissing(['label' => 'Leverancierscode']);
+        }
+        $this->postJson("{$base}/apply", $list)->assertOk()->assertJsonPath('changed', 1);
+        $this->assertSame(['BO-1', 1100], array_values(ArticleSupplier::query()->where('article_id', $article)->firstOrFail()->only(['supplier_sku', 'cost_price_cents'])));
+
+        $this->postJson("{$base}/preview", ['headers' => ['Fabrikantcode', 'Inkoopprijs'], 'rows' => [['BO-1', '12,00']]])->assertUnprocessable()
+            ->assertJsonPath('errors.mapping.0', 'De kolom "Fabrikantcode" wordt niet gelezen als code van de leverancier. Staan er de codes van de leverancier in? Noem de kolom dan "Leverancierscode".');
+        foreach (['Leverancierscode', 'Artikelnummer leverancier', 'Artikelcode leverancier', 'Art.nr. leverancier'] as $heading) {
+            $this->postJson("{$base}/preview", ['headers' => [$heading, 'Fabrikantcode', 'Inkoopprijs'], 'rows' => [['BO-1', 'X', '12,00']]])->assertOk()
+                ->assertJsonPath('mapping.supplier_sku', $heading)->assertJsonPath('ignores_manufacturer_code', false)->assertJsonPath('counts.wijzigt', 1);
+        }
     }
 
     public function test_a_price_changed_by_hand_is_only_overwritten_on_request(): void

@@ -437,7 +437,7 @@ async function submit(): Promise<void> {
   const current = editing.value
   // A changed code can break references: warn once, the second click on Opslaan goes through.
   if (current !== null && canEditCode.value && !codeChangeConfirmed.value && form.value.text.code.trim() !== '' && form.value.text.code.trim() !== (current.code ?? '')) {
-    localErrors.value = { code: 'Een andere leverancierscode kan verwijzingen breken. Klik nogmaals op Opslaan om te bevestigen.' }
+    localErrors.value = { code: 'Een ander nummer van de leverancier kan verwijzingen breken. Klik nogmaals op Opslaan om te bevestigen.' }
     codeChangeConfirmed.value = true
     return
   }

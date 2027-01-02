@@ -218,6 +218,8 @@ const PRICE_LIST_STATUSES = ['nieuw', 'wijzigt', 'ongewijzigd', 'onbekend', 'fou
 
 export const priceListPreviewSchema = z.object({
   mapping: record(z.nullable(z.string())),
+  /** The list has a column "Fabrikantcode" and no code of the supplier. */
+  ignores_manufacturer_code: z.optional(z.boolean()),
   discount_pct: sensitiveText(),
   results: z.array(
     z.object({
