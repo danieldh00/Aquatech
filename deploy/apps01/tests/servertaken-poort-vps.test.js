@@ -41,6 +41,7 @@ async function setUp(t) {
   fs.writeFileSync(inside('open'), Object.values(OPEN).map((title) => `  [ ] ${title}\n`).join(''));
   fs.writeFileSync(inside('usr/local/sbin/aquatech-servertaken'), `#!/usr/bin/env bash
 echo "$STACK $TASKS_REF $*" >>"$POORT_TEST_ROOT/calls"
+mkdir -p "$POORT_TEST_ROOT/made"; : >"$POORT_TEST_ROOT/made/$1"
 case "$1" in
   status) echo "Servertaken voor $STACK (commit x)"; echo "  [x] Server voorbereiden (2027-01-01)"; cat "$POORT_TEST_ROOT/open" ;;
   controle) echo "rood: back-up"; exit 1 ;;
@@ -72,7 +73,7 @@ const start = { action: 'start', reason: 'test', who: 'owner@example.test' };
 const yes = { owner_said: 'ja, doe maar' };
 
 test('every open task of a stack waits for a yes, and then runs for that stack only', async (t) => {
-  const { ask, ended, changes } = await setUp(t);
+  const { ask, ended, changes, inside } = await setUp(t);
   const open = await ask({ action: 'open', project: 'hub-prod' });
   assert.deepStrictEqual([open.commit, open.open_tasks, open.need_owner_approval], [MASTER, Object.keys(OPEN), Object.keys(OPEN)]);
   assert.match((await ask({ ...start, project: 'hub-prod' })).error, /need the owner's yes/);
@@ -81,6 +82,8 @@ test('every open task of a stack waits for a yes, and then runs for that stack o
   const started = await ask({ ...start, ...yes, project: 'hub-prod', approved_tasks: open.need_owner_approval });
   assert.strictEqual((await ended(started.run)).state, 'done');
   assert.deepStrictEqual(changes(), [`hub-prod ${MASTER} openstaand --yes`]);
+  // Containers that are not root read what a task checks out; only the files of the gate itself are closed.
+  for (const made of ['made/status', 'made/openstaand']) assert.strictEqual(fs.statSync(inside(made)).mode & 0o777, 0o644, made);
 });
 
 test('a job runs alone, with the fixed arguments of the list, and only after a yes', async (t) => {
@@ -206,8 +209,15 @@ test('the VPS is recognised by its Hub, and apps01 by its database, not by a dir
   // The address is wrong on purpose: the next check after "is this the VPS" stops there, so nothing is installed.
   const answer = () => spawnSync('bash', [inside('neerzetten.sh'), '--vps', 'x'], { encoding: 'utf8', env: { ...process.env, PATH: `${inside('bin')}:${process.env.PATH}` } }).stderr;
   const accepted = /geen geldig adres/;
+  // A checkout made by the gate that still had umask 077, next to a secret that stays closed.
+  for (const name of ['repo/.git', 'repo/ops']) fs.mkdirSync(inside(`opt/aquatech-hub/hub-test/${name}`), { recursive: true });
+  const closed = ['.env', 'repo/.git/config', 'repo/ops/egress.test.conf'].map((name) => inside(`opt/aquatech-hub/hub-test/${name}`));
+  for (const file of closed) fs.writeFileSync(file, '', { mode: 0o600 });
+  fs.chmodSync(inside('opt/aquatech-hub/hub-test/repo/ops'), 0o700);
 
   assert.match(answer(), accepted);
+  assert.deepStrictEqual(closed.map((file) => fs.statSync(file).mode & 0o777), [0o600, 0o600, 0o644]);
+  assert.strictEqual(fs.statSync(inside('opt/aquatech-hub/hub-test/repo/ops')).mode & 0o777, 0o755);
   fs.mkdirSync(inside('opt/apps/aquatech/secrets'), { recursive: true }); // what an early server task 0021 left on the real VPS
   assert.match(answer(), accepted);
   fs.mkdirSync(inside('opt/apps/aquatech/pgdata'));
@@ -219,7 +229,7 @@ test('the VPS is recognised by its Hub, and apps01 by its database, not by a dir
   fs.writeFileSync(inside('bin/pveversion'), '#!/bin/sh\n', { mode: 0o755 });
   assert.match(answer(), /Proxmox-host/);
   fs.rmSync(inside('bin/pveversion'));
-  fs.rmdirSync(inside('opt/aquatech-hub'));
+  fs.rmSync(inside('opt/aquatech-hub'), { recursive: true });
   assert.match(answer(), /geen AquaTech Hub/);
 });
 
