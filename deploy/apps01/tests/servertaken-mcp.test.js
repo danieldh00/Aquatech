@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const SERVER = path.join(__dirname, '..', 'poort', 'mcp', 'server.mjs');
 const TEAM = 'team.cloudflareaccess.com';
@@ -109,6 +109,19 @@ test('asks the gate of the server that was named, apps01 without a name, and no 
   assert.strictEqual((await answer({})).gate, 'apps01');
   assert.deepStrictEqual(await answer({ server: 'vps' }), { gate: 'vps', request: { project: 'x1', action: 'open', who: 'owner@example.test' } });
   for (const server of ['pve', 'constructor', '', ['vps'], null]) assert.match((await answer({ server })).error, /unknown server/, JSON.stringify(server));
+});
+
+test('the check of the installer fails only on a server that was asked for', () => {
+  const gate = (ok) => `${process.execPath} --eval console.log(JSON.stringify({ok:${ok},projects:{},error:"closed"}))`;
+  const check = (vps, ...servers) => spawnSync(process.execPath, [SERVER, '--controle', ...servers], {
+    encoding: 'utf8', env: { PATH: process.env.PATH, ACCESS_TEAM: TEAM, ACCESS_AUD: AUD, ACCESS_EMAILS: 'a@b.test', GATE_COMMAND: gate(true), ...(vps === undefined ? {} : { VPS_GATE_COMMAND: gate(vps) }) },
+  });
+  const closed = check(false, 'apps01');
+  assert.strictEqual(closed.status, 0, closed.stderr);
+  assert.match(closed.stdout, /LET OP: de poort voor vps/);
+  assert.strictEqual(check(false, 'apps01', 'vps').status, 1);
+  assert.strictEqual(check(true, 'apps01', 'vps').status, 0);
+  assert.strictEqual(check(undefined, 'apps01', 'vps').status, 1, 'a server that is not set up is not a success');
 });
 
 test('has a limit per minute', async () => {

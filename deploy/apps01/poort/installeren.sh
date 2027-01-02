@@ -79,7 +79,7 @@ vps_connect() {
   fi
   [[ "$VPS_TARGET" =~ ^[a-z_][a-z0-9_-]*@[A-Za-z0-9.-]+$ ]] || die "VPS_SSH moet de vorm gebruiker@adres hebben."
   log "inloggen op de VPS als $VPS_TARGET"
-  ssh -4 -M -N -f -o ControlPath="$WORK/vps" -o ControlPersist=600 "${SSH_OPTS[@]}" "$VPS_TARGET" || die "inloggen op de VPS is niet gelukt; er is niets veranderd."
+  ssh -4 -M -N -f -o ControlPath="$WORK/vps" -o ControlPersist=600 "${SSH_OPTS[@]}" "$VPS_TARGET" || die "inloggen op de VPS is niet gelukt; daar is niets veranderd."
   connection="$(vps "$VPS_TARGET" 'echo "$SSH_CONNECTION"')"
   read -r HOME_IP _ VPS_IP VPS_PORT <<<"$connection"
   [[ "$HOME_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && "$VPS_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && "$VPS_PORT" =~ ^[0-9]+$ ]] || die "de adressen van de verbinding met de VPS zijn niet te bepalen; er is niets veranderd."
@@ -98,14 +98,15 @@ vps_root() { # <arguments of neerzetten.sh...>
 if [[ "$MODE" == verwijderen && -n "$VPS" ]]; then
   fetch poort/neerzetten.sh
   mkdir "$WORK/naar-vps"; cp "$WORK/neerzetten.sh" "$WORK/naar-vps/"
-  vps_connect
-  vps_root --weg || die "de poort op de VPS is niet verwijderd."
-  on_apps01 "$REMOTE_DIR" <<'REMOTE' || die "de MCP-server op apps01 kent de VPS nog; de poort daar is al wel weg."
+  # apps01 first: from then on Claude cannot reach the VPS, also when nobody can sign in there any more.
+  on_apps01 "$REMOTE_DIR" <<'REMOTE' || die "de MCP-server op apps01 kent de VPS nog; er is niets weggehaald."
 set -euo pipefail
 cd "$1"
 sed -i '/^VPS_GATE_/d' .env
 docker compose up -d --wait --wait-timeout 120 </dev/null
 REMOTE
+  vps_connect
+  vps_root --weg || die "Claude kan niet meer bij de VPS, maar de poort staat daar nog."
   rm -f "$CONFIG_DIR/vps"
   log "klaar: Claude kan niets meer op de VPS. De poort voor apps01 is gebleven."
   exit 0
@@ -259,11 +260,12 @@ fi
 to_apps01 "$REMOTE_DIR/secrets/known_hosts" 1000 <"$WORK/known_hosts"
 
 log "bouwen en de verbinding met de poort controleren"
-on_apps01 "$REMOTE_DIR" <<'REMOTE' || die "de MCP-server kan een poort niet bereiken; hij is niet vernieuwd of gestart. Zie de melding hierboven."
+# Without --vps a VPS that is closed or away is only a warning: it may not stop an update of the gate at home.
+on_apps01 "$REMOTE_DIR" apps01 ${VPS:+vps} <<'REMOTE' || die "de MCP-server kan een poort niet bereiken; hij is niet vernieuwd of gestart. Zie de melding hierboven."
 set -euo pipefail
-cd "$1"
+cd "$1"; shift
 docker compose build -q mcp </dev/null
-docker compose run --rm -T --no-deps mcp node /app/server.mjs --controle </dev/null
+docker compose run --rm -T --no-deps mcp node /app/server.mjs --controle "$@" </dev/null
 REMOTE
 
 if ! ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "sudo -n test -s $REMOTE_DIR/secrets/tunnel_token"; then

@@ -243,13 +243,16 @@ async function handle(request, response) {
   }
 }
 
-// `node server.mjs --controle`: can this container reach every gate? Used by installeren.sh; opens no port.
+// `node server.mjs --controle <server>...`: can this container reach the gates? Only the named servers have to answer; another one gives a
+// warning. Used by installeren.sh; opens no port.
 if (process.argv[2] === '--controle') {
-  let failures = 0
+  const required = process.argv.slice(3)
+  let failures = required.filter((name) => !GATES.has(name)).length
   for (const name of GATES.keys()) {
     const answer = await askGate(name, { action: 'projects', who: 'installatie' })
-    console.log(answer.ok ? `De poort voor ${name} antwoordt; projecten: ${Object.keys(answer.projects).join(', ')}.` : `FOUT (${name}): ${answer.error}`)
-    if (!answer.ok) failures += 1
+    if (answer.ok) console.log(`De poort voor ${name} antwoordt; projecten: ${Object.keys(answer.projects).join(', ')}.`)
+    else console.log(`${required.includes(name) ? 'FOUT' : 'LET OP'}: de poort voor ${name} antwoordt niet: ${answer.error}`)
+    if (!answer.ok && required.includes(name)) failures += 1
   }
   process.exit(failures === 0 ? 0 : 1)
 }
