@@ -104,7 +104,7 @@ describe('Fabrikantcodes in the Subartikelen list (TAK-0643)', () => {
   it('fills the list from the clicked row down, makes new rows of the rest and saves nothing by itself', async () => {
     const requests = server((row) => (row.id === null ? answer({ action: 'incomplete', message: 'Nieuw. Vul de code en de optiewaarde in.' }) : answer()))
     const wrapper = await mountIt()
-    expect(wrapper.text()).toContain('Klik in het eerste vak en plak (Ctrl+V) een kolom uit Excel')
+    expect(wrapper.text()).toContain('klik in het eerste vak onder Fabrikantcode en plak (Ctrl+V) een kolom uit Excel')
     expect(button(wrapper, 'Opslaan')).toBeUndefined()
 
     await paste(wrapper, 0, '60141234\r\n60141235\r\n60141236\r\n')
