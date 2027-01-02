@@ -122,7 +122,9 @@ final class ParcelTracking
             ->where(static fn (Builder $either): Builder => $either
                 ->where(static fn (Builder $query): Builder => $query->where('status', Parcel::DELIVERED)->where('status_at', '<', $before))
                 ->orWhere(static fn (Builder $query): Builder => $query->where('manual_status', Parcel::DELIVERED)->where('manual_at', '<', $before))
-                ->orWhereIn('order_id', PurchaseOrder::query()->select('id')->where('closed_at', '<', $before)))
+                // A number typed later on an old order holds no DHL data yet.
+                ->orWhere(static fn (Builder $query): Builder => $query->where('created_at', '<', $before)
+                    ->whereIn('order_id', PurchaseOrder::query()->select('id')->where('closed_at', '<', $before))))
             ->update(['number' => '', 'url' => '', 'detail' => '', 'expected_on' => null, 'expected_from' => '', 'expected_to' => '', 'updated_at' => now()]);
     }
 }

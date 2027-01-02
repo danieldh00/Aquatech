@@ -742,6 +742,7 @@ async function mockArticles(page: Page): Promise<void> {
     }),
   )
   await page.route('**/api/articles/catalogue', (route) => route.fulfill({ json: catalogue }))
+  await page.route('**/api/articles/export/choices', (route) => route.fulfill({ json: { brands: ['Unidelta'] } }))
   await page.route('**/api/articles/price-proposals', (route) =>
     route.fulfill({
       json: {
