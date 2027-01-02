@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The "Past bij" and "Vaak samen besteld" suggestions of the product page (module gerelateerde-artikelen), for a set of
- * articles in a fixed number of queries. "Past bij" is the manual list of the article; "vaak samen besteld" is
+ * articles in a fixed number of queries. "Past bij" is the manual list of the article itself, one way only: the article is
+ * not shown at the articles in its list (Melding: TAK-0690). "Vaak samen besteld" is
  * calculated from the orders (not cancelled) and cached for an hour. Only articles the caller says are published are returned.
  */
 final class RelatedForShop
@@ -21,9 +22,6 @@ final class RelatedForShop
 
     /** At most this many "vaak samen besteld" articles per article. */
     public const int MAX_TOGETHER = 4;
-
-    /** At most this many articles per product page come from the "Past bij" lists of other articles (the shop shows 8). */
-    public const int MAX_FITTED = 40;
 
     public function __construct(private readonly Tenancy $tenancy) {}
 
@@ -44,34 +42,6 @@ final class RelatedForShop
         foreach ($links as $link) {
             if (isset($published[$link->related_id]) && count($result[$link->article_id] ?? []) < RelatedResponse::MAX_LINKS) {
                 $result[$link->article_id][] = $link->related_id;
-            }
-        }
-
-        return $result;
-    }
-
-    /**
-     * The other way round (TAK-0134): per article the articles that have it in their own "Past bij" list, by name. An article
-     * that lists a pump as "Past bij" is shown on the product page of that pump. Only published articles are returned.
-     *
-     * @param  list<string>  $articleIds  the articles whose product pages show the result
-     * @param  array<string, true>  $published
-     * @return array<string, list<string>>
-     */
-    public function fittedBy(array $articleIds, array $published): array
-    {
-        if ($articleIds === []) {
-            return [];
-        }
-        $result = [];
-        $links = ArticleRelated::query()
-            ->join('articles', 'articles.id', '=', 'article_related.article_id')
-            ->whereIn('article_related.related_id', $articleIds)
-            ->orderBy('articles.name')->orderBy('articles.code')
-            ->get(['article_related.article_id', 'article_related.related_id']);
-        foreach ($links as $link) {
-            if (isset($published[$link->article_id]) && count($result[$link->related_id] ?? []) < self::MAX_FITTED) {
-                $result[$link->related_id][] = $link->article_id;
             }
         }
 
