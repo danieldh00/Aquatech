@@ -5,15 +5,15 @@ General agreements for working with Claude in a project with a coordinator and t
 **Maintenance:** whoever changes the working method updates this file in the same PR. The copy in the project files (`werkwijze/WERKWIJZE.md`) stays equal to this version.
 
 ## Language policy (Daniël 2026-12-13)
-- Work internally in English: reasoning, plans, task lists, tool calls, subagent prompts, thread briefs, handoffs, summaries, memory/notes, code comments, commit messages, runbooks and project knowledge files.
+- Work internally in English: plans, task lists, subagent prompts, briefs, handoffs, memory, code comments, commit messages, runbooks and project knowledge files.
 - Reply to the user in their own language (Daniël: Dutch, 2026-12-16), tersely.
 - Exception: client- and user-facing output stays in the user's/clients' language (Dutch for AquaTech): app UI text, TAK-melding and dashboard-task comments, emails/Teams messages to clients or colleagues, user-facing script output.
 - Never translate proper nouns, product names, mailbox/group names, paths, UI labels, menu paths or quoted error messages.
 - When you edit an internal file that is still in another language for a task, translate the whole file, unless another thread is working in it.
 
 ## How to start a new project
-1. **Claude Code on a repo:** copy this file to `docs/WERKWIJZE.md` in the new repo and make `CLAUDE.md` from `CLAUDE-sjabloon.md` (Claude Code reads it automatically and points to this file).
-2. **Claude project (claude.ai) or other environment:** paste the contents of this file into the project instructions, followed by the project context from step 3.
+1. **Claude Code on a repo:** copy this file to `docs/WERKWIJZE.md` in the new repo and make `CLAUDE.md` from `CLAUDE-sjabloon.md`, next to this file in the project files (`werkwijze/`). Claude Code reads `CLAUDE.md` automatically and it points to this file.
+2. **Claude project (claude.ai) or other environment:** paste this file and the filled-in template into the project instructions, followed by the project context from step 3.
 3. **Fill in per project** (this file deliberately does not contain it):
    - repo (name, main branch, where the application lives) and CI/review rules;
    - environment: hosting, database, deploy, server access and who may run what on the server;
@@ -41,21 +41,21 @@ General agreements for working with Claude in a project with a coordinator and t
 
 ## User reports
 Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from colleagues who phrase things functionally and sometimes vaguely. Before building, these rules apply:
-- **Translate first, then build:** turn every report into a technical task and walk the decision ladder. A wish is a problem, not a design: solve it within the existing structure, not literally as asked.
+- **Translate first, then build:** turn every report into a technical task and walk the decision ladder (`CLAUDE.md`). A wish is a problem, not a design: solve it within the existing structure, not literally as asked.
 - **Does it exist already?** Then that goes back as a reaction to the report (where and how it works) and the report is rejected with that reason. Nothing is built.
 - **Reject or proceed:** conflicts with the project rules (price rules, security, SaaS hold, own bookkeeping/CRM/HR, promoting pickup) = reject with reason, or put to the admin. If it touches a migration, a core file or a new module, write a short spec first and build without waiting for approval.
 - **Small and targeted:** no rebuild or refactor because of a report. Bundle related reports in one PR.
 - **A bug always with a test:** first a test that shows the bug, then the fix.
 - **Visual:** a new screen or other look first gets mockup options on the report; build after approval.
 - **Public repo:** in PRs, commits and code only `Melding: TAK-xxxx`, never names, customer data or screenshots.
-- **Items of a second dashboard project** (Daniël 2027-01-01): the hourly run also picks up the meldingen and tasks of a project whose product moves into this one. For AquaTech that is aquatechservice.nl (PRJ-0010), marked `[website]`; every other project stays untouched.
+- **Items of a second dashboard project** (Daniël 2027-01-01): the hourly run also picks up the meldingen and tasks of a project whose product moved into this one. For AquaTech that is aquatechservice.nl (PRJ-0010), marked `[website]`; every other project stays untouched.
   - They are built in the Hub (`docs/features/website.md`), not in the old repository, and keep their own TAK code: codes are unique over all projects, so `Melding: TAK-xxxx`, the release gate and "done" work as for any other melding. Link the PR with its full URL.
   - What visitors of the website see is approved by a person (Daniël 2026-12-29), not by Claude. Screens of the Hub follow the normal rule.
-  - Until the website runs from the Hub (`docs/website-overzetten.md`): texts, images and settings are changed in the admin of the live site, because the take-over brings them along and refuses after a change in the Hub. A PR that changes a public page stays a draft until after the switch, outside the PR of the builder thread: the switch itself changes nothing for visitors, and server task 0031 refuses it when the title, description, canonical address, headings or images of a page differ from the live site.
-  - Something broken on the live site goes to the owner right away and is fixed in the old repository by its own rules; its release waits for the owner. The same fix in the Hub gets its own task in AquaTech. That PR is the exception to the draft rule: it is merged and released together with the live fix, before the switch, because the take-over brings content along and no templates.
+  - The website runs from the Hub since 2027-01-02, so a PR that changes it goes the normal way and is live with the next release to `master`. Texts, images and settings are changed in the Hub (Aquatechservice > Website). Nothing is fixed in the old repository any more.
+  - Something broken on the live website is urgent work: report it to the owner right away.
 
 ## Do not wait
-- Park what waits on the user and continue with the rest.
+- Take the advised option and build. Park what really waits on the user and continue with the rest.
 - If something can be better within the task, do it, unless it changes something the user deliberately chose: then put that choice to him (Daniël 2026-12-25). A bigger improvement outside the task becomes its own dashboard task, not extra work in a melding (Daniël 2026-12-28).
 - If a step can be undone, do it and report it. Only irreversible steps (production, bulk delete, message to the outside) wait for a go.
 
@@ -67,11 +67,11 @@ Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from col
 
 ## Code and PRs
 - Never directly on `develop` or `master`; branch fresh from `origin/develop`.
-- **Branches `develop` and `master`** (Daniël 2026-12-22, ADR 0167): builder PRs target `develop`; once every change is approved, one release PR brings `develop` to `master` (next bullet). `develop` runs on the development environment (apps01, test data via `testdata:vullen`), `master` on the VPS (staging, later production). `release.yml` runs on `master` only (the admin push token never runs on `develop`): fragments collect on `develop` and are bumped on `master` after the `develop` -> `master` merge.
+- **Branches `develop` and `master`** (Daniël 2026-12-22, ADR 0167): builder PRs target `develop`; once every change is approved, one release PR brings `develop` to `master` (next bullet). `develop` runs on the test environment (apps01, test data via `testdata:vullen`), `master` on the VPS: the test stand and production, so a release reaches real visitors (`docs/AQUATECH-CONTEXT.md`, *Environments*). `release.yml` runs on `master` only (the admin push token never runs on `develop`): fragments collect on `develop` and are bumped on `master` after the `develop` -> `master` merge.
 - **Testing and release** (Daniël 2026-12-22, ADR 0169, runbook `docs/release-develop-master.md`): after the merge into `develop` the builder sets the melding to "te testen" with test instructions and a link, not to done. The approval of the tester alone is enough, and so is Claude's for what it tested completely (below). The hourly run runs `scripts/release/release-gate.js`: it opens one release PR from a frozen branch, auto-merge with a merge commit, with everything on `develop` up to the oldest melding that is not approved after its last change; newer work waits (TAK-0375). So test the oldest melding first. Required checks and both Claude reviews stay mandatory; the release PR then merges by itself, also with workflow files in it (Daniël 2026-12-22). The hourly run may push only `release/*` branches, only with approved changes. Done = released to `master`, with the version. Rejected, or not good for more than 1 working day: revert it from `develop`. Every PR names its meldingen on a `Melding:` line; without it the gate sees technical work and does not wait for a test. A fix because the test failed keeps the TAK code; any other later work on merged code (review finding, leftover, extra wish) gets a new one, else it ties releases together.
 - **Test first, in a sandbox** (Daniël 2026-12-23): before a melding goes to "te testen", Claude runs its test steps itself in its own sandbox: the app built from the branch or from `develop`, an own PostgreSQL database, the test data (`TESTDATA=aan`, `php artisan testdata:vullen`), own test accounts and headless Chromium. Not in the user's own browser and not on apps01. The needed modules and settings are on, and the result is compared with what the reporter asked. The comment on the melding says what was tested, where, and that it works, and mentions the tester (dashboard only, never on GitHub). What a sandbox cannot show (a real mail, a payment, a phone) stays in the steps for the tester. Stop the sandbox backend on port 8000 before a mocked e2e run: the preview server passes unmocked addresses on to it.
 - **No fixed waiting time before an approval** (Daniël 2026-12-30, TAK-0599): the gate checks that the test saw the last change. Claude approves with a `tested_commit` of `develop` that has it (not the commit of an own branch); for a person the builder sets "te testen" only once the development environment runs the merge.
-- **Old WordPress shop: live without a Hub release** (Daniël 2026-12-30, TAK-0599): a change that touches only that shop goes live by a VPS command pinned to its merge commit on `develop`, once CI and both Claude reviews passed and it was tested completely. First check that commit for unreleased server files of the Hub (`deploy/`, `ops/`). Its PR stays open until the test is complete and merges last, so it does not hold up a release of the Hub; only a trial on a closed copy (`--proef`) may run on the VPS from an open PR, with CI and both reviews green. Steps: `docs/release-develop-master.md`.
+- **Old WordPress shop: live without a Hub release** (Daniël 2026-12-30, TAK-0599): a change that touches only that shop goes live with a job of the gate (project `wpshop`) at its merge commit on `develop`, after the owner's yes, once CI and both Claude reviews passed and it was tested completely. First check that commit for unreleased server files of the Hub (`deploy/`, `ops/`). Its PR stays open until the test is complete and merges last, so it does not hold up a release of the Hub. Steps: `docs/release-develop-master.md`.
 - **Claude may approve what it tested completely** (Daniël 2026-12-23): Claude may press Akkoord in the dashboard for a melding of which it tested every part and saw it working; the comment says so. A part that could not be tested, or does not work, waits for the tester. A rejection by the tester stands.
 - **Test data moves with features** (ADR 0167): a PR that adds something a tester needs data for (table, status, flow) extends `backend/app/Domains/TestData/TestDataSet.php` in the same PR.
 - **A guide with every new feature** (Daniël 2026-12-23, Melding: TAK-0401): a PR that adds something a user must learn brings a short guide in `backend/resources/guides/` (what it is, modules, rights, settings, steps). The app shows guides on the test environment only (Handleidingen, the question mark in the top bar). Remove the guide of a released melding in the next PR that touches that folder.
@@ -84,25 +84,17 @@ Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from col
 - Auto-merge only when CI and the required reviews are green **and** the review comments on the current head are read and handled (a green review can still have open findings). If a review fails on limits, rerun it. Exception (Daniël 2026-12-29): the package PR of `pakketten.yml` merges on green checks and both reviews alone; smaller findings in it are handled afterwards.
 - Database migrations are positional: at merge take the next free number on `develop`. Several threads often run at once, so the required check `version-must-increase` refuses a new migration number that another pushed branch or `develop` has under another name (`scripts/release/migration-numbers.js`, Melding: TAK-0396). A number is taken from the moment the branch is pushed; the message names the other branch and a free number.
 - Tests for edge cases; the same database as production in the tests.
-- **Prove a migration, audit or big refactor by running old and new side by side** (Daniël 2026-12-16): same seeded data in a sandbox, automatic read compare, business flows compared on their effects, findings filed without duplicates and never fixed in the same run. Method: `docs/testing/flow-compare.md`; AquaTech runner: `scripts/omzetting/flowrun/`.
+- **Prove a migration, audit or big refactor by running old and new side by side** (Daniël 2026-12-16): same seeded data in a sandbox, automatic read compare, business flows compared on their effects, findings filed without duplicates and never fixed in the same run. Method: `docs/testing/flow-compare.md`.
 - Check UI at 1440 and 375 px in the browser, with DOM/CSS measurement; screenshots for your own check are fine. Don't send or commit screenshots unless asked. Mockup options on a melding are allowed.
 - One deep security scan before go-live.
 - Run `/structuurcheck` at every big milestone (e.g. a release with migrations, a new module or before go-live), and raise structural improvements (type checking, architecture, tests, management) yourself as the project grows.
 - No model names or IDs in commits, PRs, code or docs. Never secrets, passwords or personal data in repo, chat or memory (certainly not in a public repo).
-- **Enforce bans with hooks, not only as text**: mechanically checkable "do not" rules live in `.claude/hooks/rules.mjs` and are blocked by one Node script (`guard.mjs`, `PreToolUse` in `.claude/settings.json`); only new lines in a change count. A new ban that fits a pattern: one rule in `rules.mjs` + a test in `guard.test.mjs` (`node --test .claude/hooks/`). What needs judgment (merge conditions, parallel threads, business rules) stays text, CI or branch protection. Override only by the human: `AQUATECH_HOOKS_OFF=1`.
+- **Enforce bans with hooks, not only as text**: mechanically checkable "do not" rules are blocked by one Node script (`.claude/hooks/guard.mjs`, `PreToolUse` in `.claude/settings.json`); only new lines in a change count. A new ban that fits a pattern: one rule in `rules.mjs` + a test in `guard.test.mjs`; one that needs code: a file in `rules/` + a test in `__tests__/`. What needs judgment (merge conditions, parallel threads, business rules) stays text, CI or branch protection. Override only by the human: `AQUATECH_HOOKS_OFF=1`.
 - A new external integration: setting in the app, status and log visible, never tokens in the output.
 - **Freeze the old codebase at cutover** (Daniël 2026-12-14): once a new stack goes live, nothing new is built in the old code. It changes only for the cutover or a fallback, with the owner's OK, until it is removed. Enforce it with a guard hook, not only as text.
 
 ## Beslisladder vóór nieuwe code (against overbuilding)
-Walk this ladder before writing new code and stop at the first step that solves it:
-1. **Must it exist?** Does the task really ask for it? If not: do not build and say so.
-2. **Does it exist in the codebase?** Search first and reuse or extend; no second copy.
-3. **Can the standard library do it?** No own helper for what is built in.
-4. **Can the platform or browser do it natively?** (database, HTML/CSS, Web APIs) No script for what CSS or the database can do.
-5. **Can an already installed dependency do it?** Use what is there.
-6. **Only then a minimal new change**, as small and simple as possible. No new dependency without a clear reason, which goes in the PR description.
-
-Simplicity is not code golf: names, comments and readability stay per the code style. No speculative options, abstractions or settings "for later".
+Walk the decision ladder in `CLAUDE.md` before writing new code. A new project gets it from `CLAUDE-sjabloon.md`.
 
 ## Default preferences (adjust per user)
 - Language and time zone: Dutch, Europe/Amsterdam (for client-facing output; internal work in English, see *Language policy*).
@@ -110,8 +102,10 @@ Simplicity is not code golf: names, comments and readability stay per the code s
 - Term "KPI's" instead of "kengetallen" or "cijfers".
 
 ## Server tasks and scripts
-- Never give the user loose server commands in chat. If a change needs something on the server, add a server task that shows as a checklist in the app (visible only when something is open).
-- One fixed command runs everything, as root on the hypervisor host (e.g. Proxmox). Guest machines have root login off, so scripts go via ssh as a normal user + sudo.
+- Never give the user loose server commands in chat. If a change needs something on the server, add a numbered server task; it shows as a checklist in the app while it is open.
+- **Claude starts server tasks itself** (Daniël 2027-01-01, for the VPS 2027-01-02) through a gate on the server with fixed actions: only merged commits with both reviews passed. Build a task so that the gate can start it: no questions on the terminal and no secret to type. What cannot be undone, and everything on production, first gets the user's yes in the chat. AquaTech: `AGENTS.md`, *Server tasks*.
+- The fixed command that runs all open tasks stays as the fallback for when the gate is down.
+- Guest machines have root login off, so scripts go via ssh as a normal user + sudo.
 - Raw GitHub files always at a fixed commit SHA, never on a branch.
 - Home connection at a consumer ISP: outbound port 25 is probably blocked; mail via an API (e.g. Microsoft Graph) or port 587.
 - Backups configurable and visible in the app, with an optional external copy.
@@ -122,10 +116,7 @@ Simplicity is not code golf: names, comments and readability stay per the code s
 - Keep project memory compact: durable agreements and ongoing work, no lists of finished PRs.
 
 ## External search and research: Firecrawl
-- Use the Firecrawl connector by default for external data and research: web search, reading pages, structured data (Alexandria), developer docs, papers and legislation. So not WebSearch, WebFetch or the `web-fetch` agent.
-- If the Firecrawl tools are deferred, load them first with ToolSearch (query `firecrawl`). Pass the same instruction to subagents that search externally.
-- Fall back to other web tools only when Firecrawl is missing, fails or does not fit (page behind a login, local page). Say so in one line.
-- Never put customer names, personal data, internal hostnames or secrets in queries or in `objective`.
+The Firecrawl connector is the default for external data; the rules are in `CLAUDE.md` and in `CLAUDE-sjabloon.md` for a new project.
 
 ## Writing instructions for Claude (CLAUDE.md, skills, agents, prompts)
 Current models follow an instruction literally, so a stale or double rule does harm.
