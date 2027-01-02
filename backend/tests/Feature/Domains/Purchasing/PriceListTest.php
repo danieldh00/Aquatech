@@ -132,6 +132,12 @@ final class PriceListTest extends TestCase
         $this->postJson("{$base}/apply", $list)->assertOk()->assertJsonPath('changed', 1);
         $this->assertSame(['BO-1', 1100], array_values(ArticleSupplier::query()->where('article_id', $article)->firstOrFail()->only(['supplier_sku', 'cost_price_cents'])));
 
+        // Once the column has the right name it is read, also with the remembered choices above: the old one and the one just stored.
+        $renamed = ['headers' => ['Artikelcode', 'Leverancierscode', 'Inkoopprijs'], 'rows' => [['', 'BO-1', '12,00']]];
+        $this->postJson("{$base}/preview", $renamed)->assertOk()->assertJsonPath('mapping.supplier_sku', 'Leverancierscode')->assertJsonPath('counts.wijzigt', 1);
+        SupplierPriceList::query()->where('file_name', '!=', 'oud.xlsx')->delete();
+        $this->postJson("{$base}/preview", $renamed)->assertOk()->assertJsonPath('mapping.supplier_sku', 'Leverancierscode')->assertJsonPath('counts.wijzigt', 1);
+
         $this->postJson("{$base}/preview", ['headers' => ['Fabrikantcode', 'Inkoopprijs'], 'rows' => [['BO-1', '12,00']]])->assertUnprocessable()
             ->assertJsonPath('errors.mapping.0', 'De kolom "Fabrikantcode" wordt niet gelezen als code van de leverancier. Staan er de codes van de leverancier in? Noem de kolom dan "Leverancierscode".');
         foreach (['Leverancierscode', 'Artikelnummer leverancier', 'Artikelcode leverancier', 'Art.nr. leverancier'] as $heading) {

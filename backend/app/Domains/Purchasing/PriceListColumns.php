@@ -58,9 +58,24 @@ final class PriceListColumns
         if ($remembered !== null) {
             $known = $lookup($remembered->mapping);
             if ((isset($known['supplier_sku']) || isset($known['ean']) || isset($known['code'])) && (isset($known['gross_price']) || isset($known['cost_price']))) {
-                return $known;
+                // A choice without the code of the supplier does not hide a column that carries its name now.
+                $code = self::recognise($normalized)['supplier_sku'] ?? null;
+
+                return isset($known['supplier_sku']) || $code === null || in_array($code, $known, true) ? $known : [...$known, 'supplier_sku' => $code];
             }
         }
+
+        return self::recognise($normalized);
+    }
+
+    /**
+     * The fields found by the names of their columns.
+     *
+     * @param  list<string>  $normalized
+     * @return array<string, int>
+     */
+    private static function recognise(array $normalized): array
+    {
         $columns = [];
         foreach (PriceListImport::FIELDS as $field => $definition) {
             $names = [self::normalize($definition['label']), ...$definition['aliases']];
