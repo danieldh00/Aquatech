@@ -19,7 +19,7 @@ final class BookSheetExport
     /** Behind the heading of a figure that the import does not read (Melding: TAK-0679). */
     private const string INFO = ' (alleen info)';
 
-    public const array HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad'.self::INFO, 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs'.self::INFO, 'Waarde'.self::INFO, 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'];
+    public const array HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad'.self::INFO, 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs'.self::INFO, 'Waarde'.self::INFO, 'Leverancierscode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'];
 
     /** Hoofdproduct is only there to filter on, so a long name does not widen the sheet. */
     private const int GROUP_WIDTH = 20;
@@ -43,7 +43,7 @@ final class BookSheetExport
                 $line['freight_unit'] === null ? self::euro($line['transport_cost_cents']) : round($line['freight_unit'] / 10000, 4),
                 self::euro($line['landed_cents']),
                 $line['cost_price_cents'] === null ? null : round(intdiv($line['on_hand'] * $line['cost_price_cents'], Quantity::SCALE) / 100, 2),
-                $line['manufacturer_code'] === '' ? null : $line['manufacturer_code'],
+                $line['supplier_code'] === '' ? null : $line['supplier_code'],
                 $line['min_qty'] === 0 ? null : (float) Quantity::format($line['min_qty']),
                 $line['max_qty'] === null ? null : (float) Quantity::format($line['max_qty']),
                 $line['order_qty'],
