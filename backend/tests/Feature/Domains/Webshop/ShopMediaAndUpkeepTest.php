@@ -14,6 +14,7 @@ use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Models\ShopProductFeed;
 use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,6 +79,24 @@ final class ShopMediaAndUpkeepTest extends TestCase
             ->assertJsonPath('articles.0.documents', [['id' => $public, 'name' => 'blad.pdf', 'size_bytes' => strlen($this->pdf('/N 1'))]])
             ->assertJsonPath('articles.1.image', null)
             ->assertJsonPath('articles.1.documents', []);
+    }
+
+    public function test_a_sub_article_shows_each_pdf_of_its_main_product_once_and_keeps_its_own(): void
+    {
+        $group = $this->shopArticle('SERIE', 1000, ['is_group' => true]);
+        $sub = $this->shopArticle('SERIE-1', 1000, ['group_id' => $group->id]);
+        $this->withMedia($group);
+        // The same file was added to the sub-article by hand before, next to a PDF of its own.
+        $this->withMedia($sub);
+        $this->assertNull(app(ArticleMedia::class)->addDocument($sub, $this->pdf('/N 3'), 'eigen.pdf'));
+        ArticleDocument::query()->where('name', 'eigen.pdf')->update(['public' => true]);
+
+        $feed = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()
+            ->assertJsonPath('articles.0.code', 'SERIE-1')->assertJsonCount(1, 'articles.0.documents')->assertJsonPath('articles.0.documents.0.name', 'eigen.pdf')
+            ->assertJsonCount(1, 'groups.0.documents')->assertJsonPath('groups.0.documents.0.name', 'blad.pdf')->json();
+        $this->assertIsArray($feed);
+        /** @var array<string, mixed> $feed */
+        $this->assertSame(['eigen.pdf', 'blad.pdf'], array_column(ShopProductFeed::of($feed)['details']['SERIE-1']['documents'] ?? [], 'name'));
     }
 
     public function test_catalogue_gives_the_price_of_each_packaging_for_guests_and_business_customers(): void

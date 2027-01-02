@@ -316,6 +316,7 @@ describe('AppHeader parts of the company', () => {
 describe('AppHeader sub-headings and badges', () => {
   beforeEach(() => {
     resetSessionForTests()
+    localStorage.removeItem('aquatech_nav_groups')
   })
 
   it('opens the start page from the head of Installatie and unfolds the group, which a second click leaves open', async () => {
@@ -353,9 +354,41 @@ describe('AppHeader sub-headings and badges', () => {
     await flushPromises()
     expect(open()).toEqual(['Verkoop'])
 
+    // A page without a group leaves the menu as it was.
     await router.push('/')
     await flushPromises()
+    expect(open()).toEqual(['Verkoop'])
+    wrapper.unmount()
+  })
+
+  it('leaves a closed Installatie closed when Beheer or a page below it opens (TAK-0681)', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    // Opened in an earlier visit, on a page without a group.
+    localStorage.setItem('aquatech_nav_groups', 'Installatie')
+    const router = makeRouter()
+    await router.push('/')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    const open = () => wrapper.findAll('.at-nav-sec.open').map((group) => group.get('.at-nav-sec-head').text())
+    expect(open()).toEqual(['Installatie'])
+
+    await router.push('/offertes')
+    await flushPromises()
+    expect(open()).toEqual(['Verkoop'])
+    await wrapper.findAll('.at-nav-sec-head').find((head) => head.text() === 'Verkoop')?.trigger('click')
     expect(open()).toEqual([])
+
+    await wrapper.findAll('.at-nav-single a').find((link) => link.text() === 'Beheer')?.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toContain('/beheer')
+    expect(open()).toEqual([])
+    await router.push('/beheer/kleuren')
+    await flushPromises()
+    expect(open()).toEqual([])
+    // Also after loading the page again.
+    wrapper.unmount()
+    const again = mount(AppHeader, { global: { plugins: [router] } })
+    expect(again.findAll('.at-nav-sec.open')).toHaveLength(0)
+    again.unmount()
   })
 
   it('shows the number of unread news next to Nieuws, and nothing at 0', async () => {

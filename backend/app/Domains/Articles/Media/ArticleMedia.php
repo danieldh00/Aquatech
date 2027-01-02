@@ -320,12 +320,14 @@ final class ArticleMedia
 
     /**
      * For the webshop catalogue (ADR 0060): per article the hashes of its pictures (the main one first) and its public
-     * PDFs, without bytes. Two queries, whatever the number of articles.
+     * PDFs, without bytes. Two queries, whatever the number of articles. The shop also shows the PDFs of the main product at
+     * a sub-article, so its own copy of the same file is left out (Melding: TAK-0683).
      *
      * @param  list<string>  $articleIds
+     * @param  array<string, string|null>  $groupOf  The main product per sub-article.
      * @return array<string, array{images: list<string>, documents: list<array{id: string, name: string, size_bytes: int}>}>
      */
-    public function shopMedia(array $articleIds): array
+    public function shopMedia(array $articleIds, array $groupOf = []): array
     {
         if ($articleIds === []) {
             return [];
@@ -335,9 +337,13 @@ final class ArticleMedia
             $media[$image->article_id] ??= ['images' => [], 'documents' => []];
             $media[$image->article_id]['images'][] = $image->content_hash;
         }
-        $documents = ArticleDocument::query()->select(['id', 'article_id', 'name', 'size_bytes'])
+        $documents = ArticleDocument::query()->select(['id', 'article_id', 'name', 'size_bytes', 'content_hash'])
             ->whereIn('article_id', $articleIds)->where('public', true)->orderBy('created_at')->get();
+        $filesOf = $documents->groupBy('article_id')->map(static fn ($own) => $own->pluck('content_hash'));
         foreach ($documents as $document) {
+            if ($filesOf->get($groupOf[$document->article_id] ?? '')?->contains($document->content_hash) === true) {
+                continue;
+            }
             $media[$document->article_id] ??= ['images' => [], 'documents' => []];
             $media[$document->article_id]['documents'][] = ['id' => $document->id, 'name' => $document->name, 'size_bytes' => (int) $document->size_bytes];
         }
