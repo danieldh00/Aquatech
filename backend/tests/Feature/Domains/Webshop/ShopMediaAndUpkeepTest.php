@@ -97,6 +97,10 @@ final class ShopMediaAndUpkeepTest extends TestCase
         $this->assertIsArray($feed);
         /** @var array<string, mixed> $feed */
         $this->assertSame(['eigen.pdf', 'blad.pdf'], array_column(ShopProductFeed::of($feed)['details']['SERIE-1']['documents'] ?? [], 'name'));
+
+        // An archived main product shows nothing in the shop: the sub-article then shows its own copy.
+        $group->forceFill(['archived_at' => now()])->save();
+        $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->assertJsonCount(0, 'groups')->assertJsonCount(2, 'articles.0.documents');
     }
 
     public function test_catalogue_gives_the_price_of_each_packaging_for_guests_and_business_customers(): void
