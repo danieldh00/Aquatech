@@ -8,7 +8,10 @@ if ! grep -q " $WEBSITE_KEPT " /proc/mounts; then
   WEBSITE_KEPT=/tmp/kept
   echo 'website-kept: no volume on /srv/kept, earlier builds of the website are not kept' >&2
 fi
-if ! mkdir -p "$WEBSITE_KEPT/build" "$WEBSITE_KEPT/upload" "$WEBSITE_KEPT/answer"; then
+# mkdir says nothing about folders that were there already, so really write in them.
+if ! { mkdir -p "$WEBSITE_KEPT/build" "$WEBSITE_KEPT/upload" "$WEBSITE_KEPT/answer" \
+  && touch "$WEBSITE_KEPT/build/.writable" "$WEBSITE_KEPT/upload/.writable" "$WEBSITE_KEPT/answer/.writable" \
+  && rm -f "$WEBSITE_KEPT/build/.writable" "$WEBSITE_KEPT/upload/.writable" "$WEBSITE_KEPT/answer/.writable"; }; then
   echo "website-kept: cannot write in $WEBSITE_KEPT" >&2
   exit 1
 fi

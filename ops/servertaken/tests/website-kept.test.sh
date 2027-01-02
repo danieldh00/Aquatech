@@ -15,6 +15,12 @@ echo "/dev/sda1 $WORK/kept ext4 rw 0 0" >>"$WORK/mounts"; mkdir "$WORK/kept"
 [ "$(start)" = "$WORK/kept" ] && [ -d "$WORK/kept/build" ] && [ -d "$WORK/kept/answer" ] || { echo "not ok - with the volume"; exit 1; }
 echo "ok - uses the volume"
 
+# Folders of an earlier start that cannot be written any more. A link to nowhere refuses the write for root as well.
+ln -s "$WORK/missing/file" "$WORK/kept/upload/.writable"
+if start; then echo "not ok - existing folders that cannot be written start quietly"; exit 1; fi
+grep -q 'cannot write' "$WORK/err" || { echo "not ok - no message for existing folders"; exit 1; }
+echo "ok - existing folders that cannot be written stop the start too"
+
 # A file in the way of the folder: root cannot write there either.
 rm -rf "$WORK/kept"; : >"$WORK/kept"
 if start; then echo "not ok - a broken volume starts quietly"; exit 1; fi
