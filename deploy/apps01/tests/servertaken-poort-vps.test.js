@@ -140,13 +140,14 @@ test('a list of tasks that cannot be trusted starts nothing', async (t) => {
 
 test('the fixed jobs exist on the VPS and none of them deletes for good or asks for a secret', () => {
   const script = fs.readFileSync(path.join(ROOT, 'deploy/vps/servertaken.sh'), 'utf8');
-  const allowed = new Set(['bijwerken', 'taak 0031 --overnemen', 'taak 0024 --installeren', 'taak 0028 --proef', 'taak 0028 --groot', 'taak 0028 --terug']);
+  const allowed = new Set(['bijwerken', 'taak 0031 --overnemen', 'taak 0024 --installeren', 'taak 0028 --status', 'taak 0028 --proef', 'taak 0028 --groot', 'taak 0028 --terug']);
   for (const [name, project] of Object.entries(JSON.parse(fs.readFileSync(PROJECTS, 'utf8')))) {
     assert.strictEqual(project.branch, name === 'wpshop' ? 'develop' : 'master');
     for (const [job, { arguments: words, what }] of Object.entries(project.jobs)) {
       assert.ok(allowed.has(words.join(' ')), `${job}: first check that it can be undone, then add it here`);
       assert.ok(what.length > 20);
       if (words[0] !== 'taak') continue;
+      if (project.stack === 'hub-test') assert.match(what, /moves the server files of hub-test/, `${job}: the yes of the owner rests on this text`);
       assert.match(script, new RegExp(`^TAAK_WITH(OUT)?_STACK=.* ${words[1]} `, 'm'));
       const task = fs.readdirSync(path.join(ROOT, 'ops/servertaken')).find((file) => file.startsWith(`${words[1]}-`));
       assert.ok(fs.readFileSync(path.join(ROOT, 'ops/servertaken', task), 'utf8').includes(words[2]), `${job}: ${task} does not know ${words[2]}`);
