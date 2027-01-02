@@ -155,26 +155,20 @@ function isStart(group: NavGroup): boolean {
   return group.to !== undefined && router.resolve(group.to).path === route.path
 }
 
-/** The group that holds the open page, or the one the user opened last. Only one group is open at a time. */
-const chosenGroup = ref<string | null>(remembered(GROUP_KEY))
+/**
+ * The unfolded group, kept for the next visit. Only one group is open at a time. A page of a group unfolds that group; a
+ * page without one (Overzicht, Beheer) leaves the menu as it was (Melding: TAK-0681).
+ */
+const openGroup = ref<string | null>(remembered(GROUP_KEY))
 const activeGroup = computed(() => sections.value.find((group) => isStart(group) || group.items.some(isCurrent))?.title ?? null)
-const openGroup = ref<string | null>(null)
-watch(
-  [activeGroup, sections],
-  () => {
-    openGroup.value = activeGroup.value ?? chosenGroup.value
-  },
-  { immediate: true },
-)
+watch(activeGroup, (title) => {
+  if (title !== null) openGroup.value = title
+}, { immediate: true })
+watch(openGroup, (title) => { remember(GROUP_KEY, title ?? '') })
 
-/** Opens or closes a group; the choice counts on pages that belong to no group. */
+/** Opens or closes a group. */
 function toggleGroup(group: NavGroup): void {
-  const title = group.title ?? ''
-  openGroup.value = openGroup.value === title ? null : title
-  if (activeGroup.value === null) {
-    chosenGroup.value = openGroup.value
-    remember(GROUP_KEY, openGroup.value ?? '')
-  }
+  openGroup.value = openGroup.value === group.title ? null : group.title
 }
 
 /**

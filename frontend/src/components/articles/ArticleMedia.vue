@@ -185,7 +185,7 @@ function size(bytes: number): string {
         </p>
         <template v-if="groupId && media && media.group_documents.length > 0">
           <p class="media__empty">
-            PDF's van het hoofdproduct. Die horen ook bij dit subartikel; je wijzigt ze bij het hoofdproduct.
+            Dit artikel toont de PDF's van het hoofdproduct. Je wijzigt ze bij het hoofdproduct.
           </p>
           <ul class="media__documents">
             <li

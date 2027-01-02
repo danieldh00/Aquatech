@@ -9,8 +9,9 @@ use Throwable;
  * storefront's inspectSlip (hub/backend/src/webshop/order-slips-worker.js, pdf-lib): same limits, same order of checks
  * and the same messages. Annotations, page actions, metadata, forms, outlines and everything else the pages do not
  * draw stay behind; what is copied (page boxes, resources and contents) is written as plain object text, so the
- * screen after it (OrderSlips::problem) sees every dictionary. Stream data is copied as it is; only FlateDecode is
- * unpacked (bounded) to read object streams and to recognise a decompression bomb before anything is parsed.
+ * screen after it (OrderSlips::problem) sees every dictionary. Stream data is copied as it is, except that a text
+ * encoding around it (ASCII85Decode, ASCIIHexDecode) is taken off; FlateDecode is only unpacked (bounded) to read object
+ * streams and to recognise a decompression bomb before anything is parsed.
  */
 final class PdfRebuild
 {
@@ -37,7 +38,7 @@ final class PdfRebuild
     private const int MAX_COPIED = 20_000;
 
     /** Filters that cannot be bounded here: a PDF that names one is refused (as in the storefront). */
-    private const array UNSUPPORTED_FILTERS = ['ASCIIHexDecode', 'ASCII85Decode', 'RunLengthDecode', 'LZWDecode'];
+    private const array UNSUPPORTED_FILTERS = ['RunLengthDecode', 'LZWDecode'];
 
     /** The keys of a page that are copied; the rest (annotations, actions, metadata, structure) stays behind. */
     private const array PAGE_KEYS = ['Resources', 'MediaBox', 'CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'Rotate', 'Contents', 'Group', 'UserUnit'];
@@ -70,7 +71,13 @@ final class PdfRebuild
 
     private int $next = 3;
 
-    private function __construct(private readonly PdfReader $reader) {}
+    /** Whether a text encoding was taken off a stream. */
+    private bool $unwrapped = false;
+
+    /**
+     * @param  int  $maxBytes  At most this many bytes come out of the text encodings, all streams together.
+     */
+    private function __construct(private readonly PdfReader $reader, private int $maxBytes) {}
 
     /**
      * Checks and rebuilds the PDF.
@@ -121,9 +128,17 @@ final class PdfRebuild
             }
         }
         try {
-            $clean = (new self($reader))->write($pages);
+            $rebuild = new self($reader, $maxBytes);
+            $clean = $rebuild->write($pages);
         } catch (Throwable) {
             return ['error' => self::UNUSABLE];
+        }
+        // What sat inside a text encoding was hidden from the checks above, so the result goes through them as well.
+        if (self::usesUnsupportedFilter($clean, PdfAscii::FILTERS)) {
+            return ['error' => self::UNSUPPORTED];
+        }
+        if ($rebuild->unwrapped && ! self::streamsWithinLimits($clean)) {
+            return ['error' => self::BOMB];
         }
         if (strlen($clean) > $maxBytes) {
             return ['error' => self::tooLarge($label, $maxBytes)];
@@ -144,15 +159,17 @@ final class PdfRebuild
     /**
      * Whether the raw file names a filter that cannot be bounded (also written with #xx), or a /Filter whose value is
      * not directly a name or an array of names (a reference could point into a compressed object stream).
+     *
+     * @param  list<string>  $also  More filters to refuse.
      */
-    public static function usesUnsupportedFilter(string $bytes): bool
+    public static function usesUnsupportedFilter(string $bytes, array $also = []): bool
     {
         if (preg_match_all('#/[^\s\0/\[\]<>()%{}]+#', $bytes, $matches, PREG_OFFSET_CAPTURE) === false) {
             return true;
         }
         foreach ($matches[0] as [$raw, $offset]) {
             $name = (string) preg_replace_callback('/#([0-9a-fA-F]{2})/', static fn (array $hex): string => chr(((int) hexdec($hex[1])) & 255), substr($raw, 1));
-            if (in_array($name, self::UNSUPPORTED_FILTERS, true)) {
+            if (in_array($name, [...self::UNSUPPORTED_FILTERS, ...$also], true)) {
                 return true;
             }
             if ($name === 'Filter' && ! self::filterIsDirect($bytes, $offset + strlen($raw))) {
@@ -435,9 +452,50 @@ final class PdfRebuild
         return $out."trailer\n<</Size {$size} /Root 1 0 R>>\nstartxref\n{$xref}\n%%EOF\n";
     }
 
-    /** A stream object as text: its copied dictionary with the real length, then its data as it was. */
+    /**
+     * The stream without the text encodings around its data. Only the outer ones can be taken off: one behind another
+     * filter stays, and is refused by the check on the result.
+     *
+     * @throws PdfUnreadable
+     */
+    private function withoutAscii(PdfStream $stream): PdfStream
+    {
+        $value = $stream->dict->get('Filter');
+        $filters = is_array($value) ? array_values($value) : [$value];
+        $outer = 0;
+        $data = $stream->data;
+        while (($filters[$outer] ?? null) instanceof PdfName && in_array($filters[$outer]->name, PdfAscii::FILTERS, true)) {
+            $data = PdfAscii::decode($filters[$outer]->name, $data, $this->maxBytes);
+            if ($data === null) {
+                throw new PdfUnreadable('bad text encoding');
+            }
+            $this->maxBytes -= strlen($data);
+            $outer++;
+        }
+        if ($outer === 0) {
+            return $stream;
+        }
+        $this->unwrapped = true;
+        $entries = $stream->dict->entries;
+        $entries['Filter'] = array_slice($filters, $outer);
+        // The parameters belong to the filters by position; the text encodings have none.
+        $parameters = $this->reader->resolve($entries['DecodeParms'] ?? null);
+        if (is_array($parameters)) {
+            $entries['DecodeParms'] = array_slice(array_values($parameters), $outer);
+        } elseif ($parameters !== null && $entries['Filter'] !== []) {
+            throw new PdfUnreadable('parameters without position');
+        }
+        if ($entries['Filter'] === []) {
+            unset($entries['Filter'], $entries['DecodeParms']);
+        }
+
+        return new PdfStream(new PdfDict($entries), $data);
+    }
+
+    /** A stream object as text: its copied dictionary with the real length, then its data. */
     private function streamText(PdfStream $stream): string
     {
+        $stream = $this->withoutAscii($stream);
         $entries = [];
         foreach ($stream->dict->entries as $key => $value) {
             if (! in_array($key, self::DROPPED_KEYS, true) && $key !== 'Length') {
