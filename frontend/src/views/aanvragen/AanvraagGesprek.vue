@@ -83,19 +83,26 @@ function follow(rounds = ROUNDS): void {
   }, ROUND_MS)
 }
 
+/** Where the greeting at the end of the reply starts, or the end of the text without one. */
+function textEnd(): number {
+  const end = reply.value.lastIndexOf('\n\nMet vriendelijke groet,')
+  return end === -1 ? reply.value.length : end
+}
+
 /** Puts a lesson in the reply, above the greeting at the end or below what is typed already. */
 function insert(text: string): void {
-  const end = reply.value.lastIndexOf('\n\nMet vriendelijke groet,')
-  const before = (end === -1 ? reply.value : reply.value.slice(0, end)).trimEnd()
-  reply.value = `${before}\n\n${text}${end === -1 ? '' : reply.value.slice(end)}`
+  const end = textEnd()
+  reply.value = `${reply.value.slice(0, end).trimEnd()}\n\n${text}${reply.value.slice(end)}`
 }
 
 /** Brings the field for the reply into view, ready to type. */
 function startReply(): void {
   const field = form.value?.querySelector('textarea')
   field?.focus({ preventScroll: true })
-  // Below "Beste …,": the place for the text.
-  field?.setSelectionRange(reply.value.indexOf('\n\n') + 2, reply.value.indexOf('\n\n') + 2)
+  // Below "Beste …,", or behind what is typed already.
+  const blank = reply.value.indexOf('\n\n')
+  const at = replyBlock.dirty.value || blank === -1 ? textEnd() : blank + 2
+  field?.setSelectionRange(at, at)
   form.value?.scrollIntoView({ block: 'start' })
 }
 
