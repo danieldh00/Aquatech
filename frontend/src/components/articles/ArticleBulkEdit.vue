@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { applyBulkPrices, previewBulkPrices, type BulkPricePreview } from '@/api/articleBulkPrices'
-import { bulkArticles, bulkSetImage, categoryLabels, previewBulkArticles, type BulkArticleAction, type BulkArticleChanges, type BulkArticlesPreview, type Catalogue } from '@/api/articles'
+import { applyBulkSupplier, bulkArticles, bulkSetImage, categoryLabels, previewBulkArticles, previewBulkSupplier, type BulkArticleAction, type BulkArticleChanges, type BulkArticlesPreview, type BulkSupplierMode, type BulkSupplierPreview, type Catalogue } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -14,13 +14,14 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import { BULK_PRICE_LABELS, BULK_PRICE_MODES, BULK_PRICE_UNITS, useBulkPriceFields } from '@/composables/useBulkPriceFields'
 import { formatCents, formatFactor } from '@/utils/money'
 import { readNumber } from '@/utils/number-input'
+import { can } from '@/session'
 import { resizedImage, shopImages } from '@/utils/resize-image'
 import { shortDay } from '@/utils/day'
 import { inputToWorkingDays, WORKING_DAYS_ERROR } from './submit-errors'
 
 /**
  * Dialog "Bulk bewerken" for the chosen articles (TAK-0014, TAK-0051): prices, offer, brand, category, unit, stock
- * status, shipping class, picture, archive and "laten leveren door leverancier" in one flow. Everything starts on "Geen verandering".
+ * status, supplier, shipping class, picture, archive and "laten leveren door leverancier" in one flow. Everything starts on "Geen verandering".
  * Two steps: first a check with the number of articles and old → new per article (and a warning for deviating
  * factors), then the change. A field left alone changes nothing.
  */
@@ -74,6 +75,8 @@ const supplierDelivers = ref(KEEP)
 const phaseOut = ref(KEEP)
 const FOLLOWS = '__follows__'
 const shippingClass = ref(KEEP)
+const supplier = ref(KEEP)
+const supplierMode = ref<BulkSupplierMode>('add')
 const brand = ref('')
 const brandClear = ref(false)
 const promoMode = ref('')
@@ -85,6 +88,7 @@ const image = ref<File | null>(null)
 
 const pricePreview = ref<BulkPricePreview | null>(null)
 const setPreview = ref<BulkArticlesPreview | null>(null)
+const supplierPreview = ref<BulkSupplierPreview | null>(null)
 const archivePreview = ref<BulkArticlesPreview | null>(null)
 const checked = ref(false)
 const busy = ref(false)
@@ -103,6 +107,7 @@ const shippingClassOptions = computed(() => [
   { value: FOLLOWS, label: 'Volgt artikelgroep of categorie' },
   ...(props.catalogue?.shipping_classes ?? []).map((item) => ({ value: item.id, label: item.name })),
 ])
+const supplierOptions = computed(() => [{ value: KEEP, label: 'Geen verandering' }, ...(props.catalogue?.suppliers ?? []).filter((item) => !item.archived).map((item) => ({ value: item.id, label: item.name }))])
 const unitOptions = computed(() => [{ value: KEEP, label: 'Geen verandering' }, ...(props.catalogue?.units ?? []).map((item) => ({ value: item.name, label: item.name }))])
 const keepOptions = (yes: string, no: string): { value: string; label: string }[] => [
   { value: KEEP, label: 'Geen verandering' },
@@ -121,7 +126,7 @@ const ARCHIVE_OPTIONS = [
   { value: 'restore', label: 'Uit archief halen' },
 ]
 
-const nothingChosen = computed(() => !pricesChosen() && Object.keys(articleChanges().changes).length === 0 && archive.value === KEEP && image.value === null)
+const nothingChosen = computed(() => !pricesChosen() && Object.keys(articleChanges().changes).length === 0 && supplier.value === KEEP && archive.value === KEEP && image.value === null)
 
 function failure(caught: unknown): string {
   if (caught instanceof ApiValidationError) return Object.values(caught.fieldErrors).flat().join(' ')
@@ -176,10 +181,17 @@ function resetFields(): void {
   promoUntil.value = ''
 }
 
+function resetSupplier(): void {
+  supplier.value = KEEP
+  supplierMode.value = 'add'
+  supplierPreview.value = null
+}
+
 /** Starts again from step one with every field on "Geen verandering". */
 function reset(): void {
   resetPrices()
   resetFields()
+  resetSupplier()
   archive.value = KEEP
   image.value = null
   if (fileInput.value) fileInput.value.value = ''
@@ -205,13 +217,15 @@ async function check(): Promise<void> {
   busy.value = true
   try {
     const setKeys = Object.keys(set.changes).length > 0
-    const [priceResult, setResult, archiveResult] = await Promise.all([
+    const [priceResult, setResult, supplierResult, archiveResult] = await Promise.all([
       pricesChosen() ? previewBulkPrices(chosenIds.value, prices.changes, costDate.value) : Promise.resolve(null),
       setKeys ? previewBulkArticles('set', chosenIds.value, set.changes) : Promise.resolve(null),
+      supplier.value === KEEP ? Promise.resolve(null) : previewBulkSupplier(chosenIds.value, supplier.value, supplierMode.value),
       archive.value === KEEP ? Promise.resolve(null) : previewBulkArticles(archive.value as BulkArticleAction, chosenIds.value),
     ])
     pricePreview.value = priceResult
     setPreview.value = setResult
+    supplierPreview.value = supplierResult
     archivePreview.value = archiveResult
     checked.value = true
   } catch (caught) {
@@ -225,6 +239,7 @@ async function check(): Promise<void> {
 const parts = computed(() => [
   { label: 'prijzen', count: pricePreview.value?.changing ?? 0 },
   { label: 'gegevens', count: setPreview.value?.changing ?? 0 },
+  { label: 'leverancier', count: supplierPreview.value?.changing ?? 0 },
   { label: 'archief', count: archivePreview.value?.changing ?? 0 },
   { label: 'afbeelding', count: image.value === null ? 0 : chosenIds.value.length },
 ].filter((part) => part.count > 0))
@@ -245,6 +260,7 @@ const phaseOutWarning = computed(() => {
     facts.purchase_orders.length > 0 ? `Nog in bestelling: ${some(facts.purchase_orders)}.` : '',
   ].filter((text) => text !== '').join(' ')
 })
+const newSalePrices = computed(() => supplierPreview.value?.rows.some((row) => row.sale !== null) === true)
 const blocked = computed(() => [...(setPreview.value?.blocked ?? []), ...(archivePreview.value?.blocked ?? [])])
 
 /**
@@ -267,6 +283,11 @@ async function commit(): Promise<void> {
       done.push(`velden: ${String(result.done)} aangepast${result.blocked.length > 0 ? `, ${String(result.blocked.length)} overgeslagen` : ''}`)
       resetFields()
       setPreview.value = null
+    }
+    if (supplierPreview.value !== null) {
+      const result = await applyBulkSupplier(chosenIds.value, supplier.value, supplierMode.value)
+      done.push(`leverancier: ${String(result.done)} ${result.done === 1 ? 'artikel' : 'artikelen'}`)
+      resetSupplier()
     }
     if (archivePreview.value !== null) {
       const result = await bulkArticles(archive.value as BulkArticleAction, chosenIds.value)
@@ -311,6 +332,11 @@ function show(field: string, value: unknown): string {
   }
   if (typeof value === 'string' || typeof value === 'number') return String(value)
   return '–'
+}
+
+/** The suppliers of an article as text, the preferred one marked. */
+function suppliersText(links: BulkSupplierPreview['rows'][number]['before']): string {
+  return links.length === 0 ? '–' : links.map((link) => `${link.name}${link.preferred ? ' (voorkeur)' : ''}`).join(', ')
 }
 
 function step(row: { before: number | string | null; after: number | string | null }): string {
@@ -518,6 +544,32 @@ function step(row: { before: number | string | null; after: number | string | nu
             />
           </UiField>
           <UiField
+            v-if="can('gegevens.inkoopprijzen')"
+            v-slot="{ id, describedBy }"
+            label="Leverancier"
+            hint="Geldt ook voor de subartikelen van een gekozen hoofdartikel."
+          >
+            <UiSelect
+              :id="id"
+              v-model="supplier"
+              :described-by="describedBy"
+              :options="supplierOptions"
+            />
+          </UiField>
+          <UiField
+            v-if="supplier !== KEEP"
+            v-slot="{ id, describedBy }"
+            label="Artikel heeft al een andere leverancier"
+            :hint="supplierMode === 'add' ? 'De leveranciers die er al staan blijven, ook de voorkeur.' : 'De gekozen leverancier krijgt de voorkeur. De oude voorkeursleverancier verdwijnt bij het artikel, met zijn artikelnummer en inkoopprijs.'"
+          >
+            <UiSelect
+              :id="id"
+              v-model="supplierMode"
+              :described-by="describedBy"
+              :options="[{ value: 'add', label: 'Toevoegen' }, { value: 'replace', label: 'Vervangen' }]"
+            />
+          </UiField>
+          <UiField
             v-slot="{ id, describedBy }"
             label="Laten leveren door leverancier"
           >
@@ -696,6 +748,59 @@ function step(row: { before: number | string | null; after: number | string | nu
           class="hint"
         >
           De eerste {{ setPreview.rows.length }} artikelen worden getoond; de aantallen gelden voor alle artikelen.
+        </p>
+      </template>
+      <template v-if="supplierPreview">
+        <h3>Leverancier</h3>
+        <p
+          v-if="supplierPreview.unchanged > 0"
+          class="hint"
+        >
+          Bij {{ supplierPreview.unchanged }} {{ supplierPreview.unchanged === 1 ? 'artikel' : 'artikelen' }} verandert niets: de leverancier staat er al.
+        </p>
+        <div
+          v-if="supplierPreview.rows.length > 0"
+          class="table-scroll"
+        >
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>Artikel</th>
+                <th>Nu</th>
+                <th>Straks</th>
+                <th v-if="newSalePrices">
+                  Verkoop volgens factor
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in supplierPreview.rows"
+                :key="row.id"
+              >
+                <td>{{ row.code }} {{ row.name }}</td>
+                <td>{{ suppliersText(row.before) }}</td>
+                <td class="wijzigt">
+                  {{ suppliersText(row.after) }}
+                </td>
+                <td v-if="newSalePrices">
+                  <template v-if="row.sale">{{ money(row.sale.before) }} → {{ money(row.sale.after) }}</template><template v-else>gelijk</template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p
+          v-if="newSalePrices"
+          class="hint"
+        >
+          De nieuwe verkoopprijs door de factor van de leverancier gaat niet vanzelf in. Hij staat daarna bij Prijzen na te kijken.
+        </p>
+        <p
+          v-if="supplierPreview.changing > supplierPreview.rows.length"
+          class="hint"
+        >
+          De eerste {{ supplierPreview.rows.length }} artikelen worden getoond; de aantallen gelden voor alle artikelen.
         </p>
       </template>
       <p v-if="archivePreview">

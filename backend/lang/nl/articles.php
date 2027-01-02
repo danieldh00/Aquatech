@@ -12,6 +12,7 @@ return [
     'bulk_group_archived' => 'De artikelgroep is gearchiveerd; haal eerst de groep uit het archief.',
     'bulk_group_has_active_subs' => 'Deze artikelgroep heeft nog actieve subartikelen: selecteer die ook of archiveer ze eerst.',
     'bulk_shipping_class_unknown' => 'Deze verzendklasse bestaat niet (meer). Vernieuw de pagina.',
+    'bulk_supplier_unknown' => 'Deze leverancier bestaat niet (meer) of is gearchiveerd. Vernieuw de pagina.',
     'bulk_follows_group' => 'Een subartikel volgt categorie en eenheid van zijn artikelgroep: wijzig de groep.',
     'bulk_group_no_stock' => 'Een artikelgroep heeft geen eigen voorraad: wijzig de subartikelen.',
     'bulk_group_no_phase_out' => 'Een artikelgroep kan niet zelf uitlopend zijn: zet dit aan op de subartikelen.',

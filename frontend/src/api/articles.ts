@@ -749,6 +749,33 @@ export function previewBulkArticles(action: BulkArticleAction, ids: readonly str
   return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, preview: true, ...changes }, schema: bulkArticlesPreviewSchema })
 }
 
+/** `add` keeps the suppliers that are there, `replace` takes the place of the preferred one (Melding: TAK-0673). */
+export type BulkSupplierMode = 'add' | 'replace'
+
+const supplierNamesSchema = z.array(z.object({ name: z.string(), preferred: z.boolean() }))
+const bulkSupplierPreviewSchema = z.object({
+  changing: z.int(),
+  unchanged: z.int(),
+  rows: z.array(z.object({
+    id: z.string(),
+    code: z.string(),
+    name: z.string(),
+    before: supplierNamesSchema,
+    after: supplierNamesSchema,
+    sale: z.nullable(z.object({ before: z.nullable(z.int()), after: z.nullable(z.int()) })),
+  })),
+})
+export type BulkSupplierPreview = z.infer<typeof bulkSupplierPreviewSchema>
+
+/** What linking this supplier to the articles would change; writes nothing. */
+export function previewBulkSupplier(ids: readonly string[], supplierId: string, mode: BulkSupplierMode, client: ApiClient = api): Promise<BulkSupplierPreview> {
+  return client.request('/api/articles/bulk-supplier', { method: 'POST', body: { ids, supplier_id: supplierId, mode, preview: true }, schema: bulkSupplierPreviewSchema })
+}
+
+export function applyBulkSupplier(ids: readonly string[], supplierId: string, mode: BulkSupplierMode, client: ApiClient = api): Promise<{ done: number }> {
+  return client.request('/api/articles/bulk-supplier', { method: 'POST', body: { ids, supplier_id: supplierId, mode }, schema: z.object({ done: z.int() }) })
+}
+
 /** Sets one picture on up to 100 articles; an existing picture is replaced. */
 export function bulkSetImage(ids: readonly string[], image: File, sizes: ShopImages | null = null, client: ApiClient = api): Promise<{ done: number; unknown: number }> {
   const body = new FormData()
