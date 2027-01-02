@@ -332,12 +332,48 @@ final class ArticleFileTest extends TestCase
 
         // No time at all still writes one article, so every request gets further.
         $import = app(ArticleImport::class);
-        foreach ([2, 1, 0] as $remaining) {
-            $done = $import->apply($import->plan($bytes, $admin), $admin->id, 0.0);
-            $this->assertSame([1, $remaining, []], [$done['updated'], $done['remaining'], $done['failed']]);
+        $from = 0;
+        foreach ([[2, 1], [1, 2], [0, null]] as [$remaining, $next]) {
+            $done = $import->apply($import->plan($bytes, $admin, $from), $admin->id, 0.0);
+            $this->assertSame([1, $remaining, $next, []], [$done['updated'], $done['remaining'], $done['next'], $done['failed']]);
+            $from = (int) $next;
         }
         $this->assertSame(0, $import->plan($bytes, $admin)->counts()['wijzigt']);
         $this->assertSame(3, ArticleSupplier::query()->where('preferred', true)->count());
+    }
+
+    /** A unit in other capitals stays "changed" after it was written, and a factor article gets another price than the file says. */
+    public function test_a_later_part_never_touches_a_row_that_was_handled_before(): void
+    {
+        $this->category();
+        $this->supplier('Factor', '3.0000');
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $this->article('A.1');
+        $this->article('A.3');
+        $bytes = (string) $this->file([
+            ['Code' => 'A.1', 'Eenheid' => 'ST'],
+            ['Code' => 'NIEUW.1', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Categorie' => 'Beregening > Sproeiers', 'Inkoopprijs (€)' => '4,00', 'Verkoopprijs (€)' => '10,00', 'Prijsmodus' => 'factor'],
+            ['Code' => 'A.2', 'Merk' => 'Onbekend'],
+            ['Code' => 'A.3', 'Eenheid' => 'ST'],
+        ], [['Code' => 'NIEUW.1', 'Leverancier' => 'Factor']])->get();
+
+        $import = app(ArticleImport::class);
+        $parts = [];
+        $from = 0;
+        do {
+            $done = $import->apply($import->plan($bytes, $admin, $from), $admin->id, 0.0);
+            $parts[] = [$done['created'], $done['updated'], $done['skipped'], $done['next']];
+            $from = (int) $done['next'];
+        } while ($done['next'] !== null && count($parts) < 9);
+
+        $this->assertSame([[0, 1, 0, 1], [1, 0, 1, 3], [0, 1, 0, null]], $parts);
+        $this->assertSame(1200, Article::query()->where('code', 'NIEUW.1')->value('sale_price_cents'));
+
+        // Through the route: only the rest of the file is judged and counted.
+        $this->postJson('/api/articles/import', ['file' => $this->upload($bytes), 'apply' => true, 'from' => 3])->assertOk()
+            ->assertJsonPath('updated', 1)->assertJsonPath('created', 0)->assertJsonPath('skipped', 0)->assertJsonPath('next', null);
+        $this->postJson('/api/articles/import', ['file' => $this->upload($bytes), 'apply' => true, 'from' => -1])->assertUnprocessable()->assertJsonValidationErrors('from');
     }
 
     public function test_the_stock_limits_need_the_right_to_change_stock(): void
@@ -353,11 +389,30 @@ final class ArticleFileTest extends TestCase
             $this->postJson('/api/articles/import', ['file' => $file(), 'apply' => true, 'skip_errors' => true])->assertOk()->assertJsonPath('updated', 0)->assertJsonPath('created', 0);
         }
         $this->assertSame(['2.0000', '7.0000'], $limits());
-        // What the export gave reads back.
+        $this->assertSame([], array_intersect(['Minimum voorraad', 'Maximum voorraad'], array_keys($this->sheet($this->export(), 'Artikelen')[0])));
+        // What a colleague exported reads back.
         $this->import($this->file([['Code' => 'A.1', 'Minimum voorraad' => '2', 'Maximum voorraad' => '7']]))->assertOk()->assertJsonPath('counts.ongewijzigd', 1);
 
         $this->actingAs(User::factory()->withRights('artikelen.bewerken', 'artikelen.importexport', 'voorraad.bewerken')->create());
         $this->import($this->file([['Code' => 'A.1', 'Minimum voorraad' => '3']]), true)->assertOk()->assertJsonPath('updated', 1);
         $this->assertSame(['3.0000', '7.0000'], $limits());
+    }
+
+    public function test_the_minimum_order_of_the_webshop_follows_the_pack_unless_someone_chose_it(): void
+    {
+        $follows = $this->article('A.1');
+        $own = $this->article('A.2');
+        (new ShopArticleTerms)->forceFill(['article_id' => $own->id, 'pack_size' => 1, 'min_qty' => 10])->save();
+        $this->actingAs(User::factory()->admin()->create());
+        $terms = static fn (Article $article): array => array_values(ShopArticleTerms::query()->where('article_id', $article->id)->firstOrFail()->only(['pack_size', 'min_qty']));
+        $file = fn (string $pack): UploadedFile => $this->file([['Code' => 'A.1', 'Bestellen per webshop' => $pack], ['Code' => 'A.2', 'Bestellen per webshop' => $pack]]);
+
+        $this->import($file('4'))->assertOk()->assertJsonCount(1, 'rows.0.changes')
+            ->assertJsonPath('rows.1.changes.1', ['field' => 'shop_minimum', 'label' => 'Minimale afname webshop', 'from' => '10', 'to' => '12']);
+        $this->import($file('50'), true)->assertOk();
+        $this->assertSame([[50, 50], [50, 50]], [$terms($follows), $terms($own)]);
+        // A typing mistake that is put right leaves nothing behind.
+        $this->import($file('1'), true)->assertOk();
+        $this->assertSame([1, 1], $terms($follows));
     }
 }

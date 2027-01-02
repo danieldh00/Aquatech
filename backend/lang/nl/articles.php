@@ -89,6 +89,7 @@ return [
     'pdf_double' => 'Deze PDF staat al bij dit artikel.',
     'import_note' => 'Het bestand maakt gewone artikelen en wijzigt bestaande. Artikelgroepen en subartikelen maak je op het scherm; een subartikel volgt zijn groep.',
     'export_too_many' => 'Dit zijn :count artikelen; in één bestand passen er :max. Kies een merk, categorie of zoekterm.',
+    'import_too_many_new' => 'In dit bestand staan meer dan :max nieuwe artikelen. Verdeel ze over meer bestanden.',
     'import_brand_unknown' => 'Het merk ":value" bestaat niet; er wordt niets aangemaakt. Kies een merk uit de lijst.',
     'import_manufacturer_long' => 'De Fabrikantcode is te lang (hoogstens :max tekens).',
     'import_manufacturer_double' => 'De Fabrikantcode ":value" staat ook op regel :line van het bestand.',

@@ -17,13 +17,23 @@ use Illuminate\Validation\ValidationException;
  */
 final class ImportArticlesController
 {
+    /** One request takes about this long; the web server stops at 60 seconds. The screen sends the same file again for the rest. */
+    private const float SECONDS = 30.0;
+
+    /** Writing gets at least this long, also after a slow check. */
+    private const float LEAST_SECONDS = 5.0;
+
     public function __invoke(ImportArticlesRequest $request, ArticleImport $import, AuditLog $audit): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
 
+        $start = microtime(true);
+        // Thousands of rows: more than the 30 seconds of PHP itself.
+        set_time_limit(60);
+
         try {
-            $plan = $import->plan($request->bytes(), $actor);
+            $plan = $import->plan($request->bytes(), $actor, $request->from());
         } catch (SpreadsheetException $exception) {
             throw ValidationException::withMessages(['file' => [$exception->getMessage()]]);
         }
@@ -37,11 +47,11 @@ final class ImportArticlesController
             return new JsonResponse(['message' => ArticleText::get('import_has_errors'), 'code' => 'has_errors', ...$plan->preview($actor)], 409);
         }
 
-        $done = $import->apply($plan, $actor->id);
+        $done = $import->apply($plan, $actor->id, max(self::LEAST_SECONDS, self::SECONDS - (microtime(true) - $start)));
         $audit->record('articles.imported', $actor->id, [
-            'created' => $done['created'], 'updated' => $done['updated'], 'skipped' => $counts[ArticleImportPlan::WRONG], 'failed' => count($done['failed']),
+            'created' => $done['created'], 'updated' => $done['updated'], 'skipped' => $done['skipped'], 'failed' => count($done['failed']),
         ]);
 
-        return new JsonResponse([...$done, 'skipped' => $counts[ArticleImportPlan::WRONG], 'unchanged' => $counts[ArticleImportPlan::UNCHANGED]]);
+        return new JsonResponse($done);
     }
 }

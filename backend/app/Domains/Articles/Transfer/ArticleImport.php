@@ -68,11 +68,14 @@ final class ArticleImport
 
     private const int MAX_ALIASES = 50;
 
+    /** At most this many new articles in one file: every field of a new one is checked, which takes time. */
+    private const int MAX_NEW = 2000;
+
     /** Rows checked at once. */
     private const int BLOCK = 500;
 
-    /** Longest time one request writes; the screen sends the same file again for the rest. */
-    private const float WRITE_SECONDS = 15.0;
+    /** Fields that the article form also holds against other records or each other (`ArticleFields::check`). */
+    private const array CHECKED_IN_DATABASE = ['unit', 'ean', 'category_id', 'cost_price_cents', 'price_mode', 'stock_managed'];
 
     /** @var array<string, string> category id => path, archived ones too */
     private array $categoryPaths = [];
@@ -204,9 +207,11 @@ final class ArticleImport
     /**
      * Checks a file against the articles that exist. Writes nothing.
      *
+     * @param  int  $from  the rows before this one were handled by an earlier request and stay out (`next` of apply)
+     *
      * @throws SpreadsheetException when the file cannot be read
      */
-    public function plan(string $bytes, ?User $viewer = null): ArticleImportPlan
+    public function plan(string $bytes, ?User $viewer = null, int $from = 0): ArticleImportPlan
     {
         $names = $this->reader->sheetNames($bytes);
         $find = static fn (string $wanted): ?string => array_values(array_filter($names, static fn (string $name): bool => Str::lower(trim($name)) === Str::lower($wanted)))[0] ?? null;
@@ -236,6 +241,7 @@ final class ArticleImport
         $rows = [];
         $costPrices = [];
         $targets = [];
+        $new = 0;
         // In blocks, so of a large file only a few hundred articles are in memory at once.
         foreach (array_chunk($table['rows'], self::BLOCK) as $block) {
             $lines = [];
@@ -252,13 +258,13 @@ final class ArticleImport
             $this->extras->load($codes);
             $keywordsOf = $this->currentKeywords($existing);
             foreach ($lines as $line) {
-                $row = $this->checkRow($line['line'], $line['values'], $existing, $categories, $seen, $keywordsOf, $classIds, $viewer === null || $viewer->hasRight('voorraad.bewerken'));
+                $row = $this->checkRow($line['line'], $line['values'], $existing, $categories, $seen, $keywordsOf, $classIds, $viewer === null || $viewer->hasRight('voorraad.bewerken'), count($rows) >= $from);
                 if ($row['code'] !== '' && $seen[Str::lower($row['code'])] === $row['line']) {
-                    $cost = $row['input']['cost_price_cents'] ?? null;
+                    $cost = $row['input']['cost_price_cents'] ?? $row['existing']['cost_price_cents'] ?? null;
                     $costPrices[Str::lower($row['code'])] = is_int($cost) ? $cost : null;
                 }
-                if ($row['existing'] !== null && ! ($row['fields'] ?? false)) {
-                    $row['input'] = [];
+                if ($row['existing'] === null && ++$new > self::MAX_NEW) {
+                    throw new SpreadsheetException(ArticleText::get('import_too_many_new', ['max' => self::MAX_NEW]));
                 }
                 $rows[] = $row;
             }
@@ -270,7 +276,7 @@ final class ArticleImport
             }
         }
 
-        return new ArticleImportPlan([...$unknown, ...$unknownSupplier], $this->withSuppliers($rows, $this->supplierSheet->plan($supplierLines, $targets, $costPrices), $targets, $seen));
+        return new ArticleImportPlan([...$unknown, ...$unknownSupplier], $this->withSuppliers($rows, $this->supplierSheet->plan($supplierLines, $targets, $costPrices), $targets, $seen))->from($from);
     }
 
     /**
@@ -364,37 +370,40 @@ final class ArticleImport
 
     /**
      * Writes the new and changed rows without problems; every row on its own, so one failure stops no other. A large file
-     * does not fit in one request: what is left after WRITE_SECONDS is counted in `remaining`. The same file again goes on
-     * there, because a row that was written is unchanged by then.
+     * does not fit in one request: after `$seconds` it stops and `next` says where the same file goes on
+     * (`$from` of plan), so no row is ever written twice. The counts are about the rows of this part only.
      *
-     * @return array{created: int, updated: int, remaining: int, failed: list<array{line: int, message: string}>}
+     * @return array{created: int, updated: int, unchanged: int, skipped: int, remaining: int, next: int|null, failed: list<array{line: int, message: string}>}
      */
-    public function apply(ArticleImportPlan $plan, string $actorId, float $seconds = self::WRITE_SECONDS): array
+    public function apply(ArticleImportPlan $plan, string $actorId, float $seconds): array
     {
-        $created = 0;
-        $updated = 0;
-        $remaining = 0;
-        $failed = [];
+        $done = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'remaining' => 0, 'next' => null, 'failed' => []];
         $start = microtime(true);
-        foreach ($plan->rows as $row) {
-            if (! in_array($row['status'], [ArticleImportPlan::NEW, ArticleImportPlan::CHANGED], true)) {
-                continue;
+        foreach ($plan->rows as $index => $row) {
+            $writes = in_array($row['status'], [ArticleImportPlan::NEW, ArticleImportPlan::CHANGED], true);
+            // At least one row per request, so every part gets further.
+            if ($writes && $done['created'] + $done['updated'] + count($done['failed']) > 0 && microtime(true) - $start > $seconds) {
+                $left = array_slice($plan->rows, $index);
+                $done['next'] = $plan->start + $index;
+                $done['remaining'] = count(array_filter($left, static fn (array $row): bool => in_array($row['status'], [ArticleImportPlan::NEW, ArticleImportPlan::CHANGED], true)));
+
+                break;
             }
-            if ($created + $updated > 0 && microtime(true) - $start > $seconds) {
-                $remaining++;
+            if (! $writes) {
+                $row['status'] === ArticleImportPlan::WRONG ? $done['skipped']++ : $done['unchanged']++;
 
                 continue;
             }
             try {
                 DB::transaction(fn () => $this->write($row, $actorId));
-                $row['status'] === ArticleImportPlan::NEW ? $created++ : $updated++;
+                $row['status'] === ArticleImportPlan::NEW ? $done['created']++ : $done['updated']++;
             } catch (Throwable $exception) {
                 report($exception);
-                $failed[] = ['line' => $row['line'], 'message' => ArticleText::get('import_row_failed')];
+                $done['failed'][] = ['line' => $row['line'], 'message' => ArticleText::get('import_row_failed')];
             }
         }
 
-        return ['created' => $created, 'updated' => $updated, 'remaining' => $remaining, 'failed' => $failed];
+        return $done;
     }
 
     /**
@@ -430,7 +439,7 @@ final class ArticleImport
      */
     private function writeFields(array $row, Article $article, string $actorId): array
     {
-        $request = FormRequest::create('/', 'POST', $row['input']);
+        $request = FormRequest::create('/', 'POST', $row['existing'] === null ? $row['input'] : [...$this->currentInput($article), ...$row['input']]);
         $isGroup = (bool) $article->is_group;
         $oldCost = $article->cost_price_cents;
         // With the id, so a composed product keeps its price from the parts and its fixed amount (Melding: TAK-0385).
@@ -634,9 +643,10 @@ final class ArticleImport
      * @param  array<string, string>  $keywordsOf  the Zoekwoorden of the existing articles by article id
      * @param  array<string, string>  $classIds  shipping class id by lower case name
      * @param  bool  $maySetStock  whether the viewer may change the stock limits
+     * @param  bool  $judge  false for a row that was handled before: it only counts for double codes
      * @return ImportRow
      */
-    private function checkRow(int $line, array $values, array $existing, array $categories, array &$seen, array $keywordsOf = [], array $classIds = [], bool $maySetStock = true): array
+    private function checkRow(int $line, array $values, array $existing, array $categories, array &$seen, array $keywordsOf = [], array $classIds = [], bool $maySetStock = true, bool $judge = true): array
     {
         $code = $values['code'] ?? '';
         $key = Str::lower($code);
@@ -694,30 +704,35 @@ final class ArticleImport
             $row['name'] = is_string($input['name'] ?? null) ? $input['name'] : '';
         }
         // Only what the file changes is judged: an article that no longer fits a newer rule still reads back unchanged.
-        if ($problems === [] && ($article === null || $fieldChanges !== [])) {
-            $problems = $this->validate($input, $article);
+        if ($judge && $problems === [] && ($article === null || $fieldChanges !== [])) {
+            $problems = $this->validate($input, $article, array_column($fieldChanges, 'field'));
         }
-        $row['changes'] = $article === null || $problems !== [] ? [] : [...$fieldChanges, ...$this->extras->changes($article->id, $row['extras'])];
+        $changes = $article === null || $problems !== [] ? [] : [...$fieldChanges, ...$this->extras->changes($article->id, $row['extras'])];
         if ($article !== null && $problems === [] && $row['aliases'] !== []) {
-            $row['changes'][] = ['field' => 'aliases', 'label' => 'Oude nummers', 'from' => '', 'to' => implode('; ', $row['aliases'])];
+            $changes[] = ['field' => 'aliases', 'label' => 'Oude nummers', 'from' => '', 'to' => implode('; ', $row['aliases'])];
         }
         $before = $article === null ? '' : KeywordLists::clean($keywordsOf[$article->id] ?? '');
         if ($article !== null && $problems === [] && $keywords !== null && $keywords !== $before) {
-            $row['changes'][] = ['field' => 'keywords', 'label' => 'Zoekwoorden', 'from' => $before, 'to' => $keywords];
+            $changes[] = ['field' => 'keywords', 'label' => 'Zoekwoorden', 'from' => $before, 'to' => $keywords];
         }
         $classChange = $article !== null && $problems === [] ? $this->shippingClassChange($article, $row['shipping_class']) : null;
         if ($classChange !== null) {
-            $row['changes'][] = $classChange;
+            $changes[] = $classChange;
         }
-        if ($article?->archived_at !== null && $row['changes'] !== []) {
+        if ($article?->archived_at !== null && $changes !== []) {
             $problems[] = ArticleText::get('import_archived');
-            $row['changes'] = [];
+            $changes = [];
         }
         $row['problems'] = $problems;
+        $row['changes'] = array_map(ArticleImportPlan::packed(...), $changes);
+        if ($article !== null) {
+            // Only what changes; the rest comes from the article when it is written.
+            $row['input'] = array_intersect_key($input, array_flip(array_column($fieldChanges, 'field')));
+        }
         $row['status'] = match (true) {
             $problems !== [] => ArticleImportPlan::WRONG,
             $article === null => ArticleImportPlan::NEW,
-            $row['changes'] !== [] => ArticleImportPlan::CHANGED,
+            $changes !== [] => ArticleImportPlan::CHANGED,
             default => ArticleImportPlan::UNCHANGED,
         };
 
@@ -932,13 +947,18 @@ final class ArticleImport
      * The rules of the article form on the merged values.
      *
      * @param  array<string, mixed>  $input
+     * @param  list<string>  $changed  the changed fields of an existing article; thousands of rows do not need all the rules
      * @return list<string>
      */
-    private function validate(array $input, ?Article $article): array
+    private function validate(array $input, ?Article $article, array $changed): array
     {
-        $validator = Validator::make($input, ArticleFields::rules());
+        $rules = $article === null ? ArticleFields::rules() : array_intersect_key(ArticleFields::rules(), array_flip($changed));
+        $validator = Validator::make($input, $rules);
         if ($validator->fails()) {
             return array_values(array_unique($validator->errors()->all()));
+        }
+        if ($article !== null && array_intersect($changed, self::CHECKED_IN_DATABASE) === []) {
+            return [];
         }
         $validator = Validator::make($input, []);
         ArticleFields::check(FormRequest::create('/', 'POST', $input), $validator, $article !== null && $article->is_group, $article?->id);

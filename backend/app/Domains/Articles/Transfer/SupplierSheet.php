@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type ImportTarget from ArticleImportPlan
  *
  * @phpstan-type Link array{supplier_id: string, name: string, supplier_sku: string, cost_price_cents: int|null, order_qty: int, lead_days: int|null, lead_days_min: int|null, preferred: bool}
- * @phpstan-type SupplierPlan array{line: int, problems: list<string>, changes: list<array{field: string, label: string, from: string, to: string}>, writes: array<string, array<string, bool|int|string|null>>}
+ * @phpstan-type SupplierPlan array{line: int, problems: list<string>, changes: list<string>, writes: array<string, array<string, bool|int|string|null>>}
  */
 final class SupplierSheet
 {
@@ -193,7 +193,7 @@ final class SupplierSheet
     /**
      * @param  array<string, Link>  $before
      * @param  array<string, Link>  $after
-     * @return array{changes: list<array{field: string, label: string, from: string, to: string}>, writes: array<string, array<string, bool|int|string|null>>}
+     * @return array{changes: list<string>, writes: array<string, array<string, bool|int|string|null>>}
      */
     private function differences(array $before, array $after): array
     {
@@ -218,7 +218,7 @@ final class SupplierSheet
             }
         }
 
-        return ['changes' => $changes, 'writes' => $writes];
+        return ['changes' => array_map(ArticleImportPlan::packed(...), $changes), 'writes' => $writes];
     }
 
     /**

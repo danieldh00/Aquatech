@@ -37,8 +37,9 @@ const transferDoneSchema = z.object({
   skipped: z.int(),
   unchanged: z.int(),
   failed: z.array(z.object({ line: z.int(), message: z.string() })),
-  /** Rows of a large file that did not fit in this request. */
+  /** Rows of a large file that did not fit in this request, and where the same file goes on. */
   remaining: z.optional(z.int()),
+  next: z.optional(z.nullable(z.int())),
 })
 export type TransferDone = z.infer<typeof transferDoneSchema>
 
@@ -58,21 +59,23 @@ export function previewArticleImport(file: File, client: ApiClient = api): Promi
 
 /**
  * Writes the new and changed rows of the same file; `skipErrors` leaves the wrong rows out. The server stops after a while
- * in a large file: the same file again goes on with the rest, until nothing is left. `progress` hears what is left.
+ * in a large file and says where to go on: the same file goes up again until nothing is left. `progress` hears what is left.
  */
 export async function applyArticleImport(file: File, skipErrors: boolean, progress: (remaining: number) => void = () => undefined, client: ApiClient = api): Promise<TransferDone> {
-  let created = 0
-  let updated = 0
-  let unchanged: number | null = null
+  const total: TransferDone = { created: 0, updated: 0, skipped: 0, unchanged: 0, failed: [] }
+  let from = 0
   for (;;) {
-    const part = await client.request('/api/articles/import', { method: 'POST', body: body(file, true, skipErrors), schema: transferDoneSchema })
-    created += part.created
-    updated += part.updated
-    unchanged ??= part.unchanged
-    const remaining = part.remaining ?? 0
-    // A part that wrote nothing would go on forever.
-    if (remaining === 0 || part.created + part.updated === 0) return { ...part, created, updated, unchanged }
-    progress(remaining)
+    const form = body(file, true, skipErrors)
+    if (from > 0) form.set('from', String(from))
+    const part = await client.request('/api/articles/import', { method: 'POST', body: form, schema: transferDoneSchema })
+    for (const key of ['created', 'updated', 'skipped', 'unchanged'] as const) total[key] += part[key]
+    total.failed.push(...part.failed)
+    const next = part.next ?? null
+    if (next === null) return total
+    // Every part gets further; anything else would go on forever.
+    if (next <= from) throw new Error('The import does not get further')
+    from = next
+    progress(part.remaining ?? 0)
   }
 }
 

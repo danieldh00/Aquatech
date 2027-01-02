@@ -173,12 +173,12 @@ describe('ImportExportView', () => {
 
   it('goes on with the rest of a large file and adds the parts up', async () => {
     const parts = [
-      { created: 1, updated: 2, skipped: 0, unchanged: 4, failed: [], remaining: 2 },
-      { created: 0, updated: 2, skipped: 0, unchanged: 7, failed: [], remaining: 0 },
+      { created: 1, updated: 2, skipped: 0, unchanged: 4, failed: [{ line: 3, message: 'Niet gelukt.' }], remaining: 2, next: 7 },
+      { created: 0, updated: 2, skipped: 0, unchanged: 3, failed: [], remaining: 0, next: null },
     ]
-    let sent = 0
+    const sent: (FormDataEntryValue | null)[] = []
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-      const answer = url.endsWith('/choices') ? { brands: [] } : init?.body instanceof FormData && init.body.has('apply') ? parts[sent++] : { ...preview, counts: { ...preview.counts, fout: 0 } }
+      const answer = url.endsWith('/choices') ? { brands: [] } : init?.body instanceof FormData && init.body.has('apply') ? parts[sent.push(init.body.get('from')) - 1] : { ...preview, counts: { ...preview.counts, fout: 0 } }
       return Promise.resolve(new Response(JSON.stringify(answer), { status: 200 }))
     })
     const wrapper = mount(ImportExportView, { attachTo: document.body })
@@ -187,8 +187,9 @@ describe('ImportExportView', () => {
     await flushPromises()
     await wrapper.findAll('button').find((item) => item.text().endsWith('opslaan'))?.trigger('click')
     await flushPromises()
-    expect(sent).toBe(2)
-    expect(wrapper.text()).toContain('1 nieuw, 4 bijgewerkt, 4 ongewijzigd')
+    expect(sent).toEqual([null, '7'])
+    expect(wrapper.text()).toContain('1 nieuw, 4 bijgewerkt, 7 ongewijzigd')
+    expect(wrapper.text()).toContain('Niet gelukt.')
     expect(wrapper.text()).not.toContain('Bezig met opslaan')
   })
 })

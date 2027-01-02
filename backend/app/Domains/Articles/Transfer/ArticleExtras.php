@@ -34,8 +34,11 @@ final class ArticleExtras
     /** @var array<string, array<string, string>> article id => current values */
     private array $current = [];
 
-    /** @var array<string, int> article id => minimum order of the webshop */
+    /** @var array<string, int> article id => minimum order of the webshop that someone chose, 1 when it only follows the pack */
     private array $shopMinimum = [];
+
+    /** @var array<string, int> article id => minimum order of the webshop as it is now */
+    private array $shopMinimumNow = [];
 
     /** @var array<string, string> lower case name => name */
     private array $brands = [];
@@ -83,7 +86,9 @@ final class ArticleExtras
         foreach (array_chunk($ids, 1000) as $chunk) {
             foreach (ShopArticleTerms::query()->whereIn('article_id', $chunk)->get(['article_id', 'brand', 'pack_size', 'min_qty']) as $row) {
                 $terms[$row->article_id] = ['brand' => $row->brand ?? '', 'pack' => $row->pack_size];
-                $this->shopMinimum[$row->article_id] = $row->min_qty;
+                // A minimum that is just the pack follows the pack; only a minimum of its own stays.
+                $this->shopMinimum[$row->article_id] = $row->min_qty === $row->pack_size ? 1 : $row->min_qty;
+                $this->shopMinimumNow[$row->article_id] = $row->min_qty;
             }
         }
         foreach ($codes as $id => $code) {
@@ -157,7 +162,7 @@ final class ArticleExtras
         $pack = $values['shop_pack'] ?? '';
         if ($pack !== '') {
             $size = preg_match('/^\d{1,6}$/', $pack) === 1 ? (int) $pack : 0;
-            if ($size < 1 || $size > WholesaleTerms::MAX_TERM || (new WholesaleTerms($size, $this->shopMinimum[$article->id ?? ''] ?? 1, []))->minimum() > ShopPricer::MAX_QTY) {
+            if ($size < 1 || $size > WholesaleTerms::MAX_TERM || $this->minimumFor($article->id ?? '', $size) > ShopPricer::MAX_QTY) {
                 $problems[] = ArticleText::get('import_order_qty', ['column' => self::LABELS['shop_pack'], 'value' => $pack, 'max' => ShopPricer::MAX_QTY]);
             } else {
                 $wanted['shop_pack'] = (string) $size;
@@ -191,7 +196,21 @@ final class ArticleExtras
             $changes[] = ['field' => $field, 'label' => self::LABELS[$field] ?? $field, 'from' => $current[$field] ?? '', 'to' => $value];
         }
 
+        // The minimum order is a multiple of the pack, so an own minimum can move along; the check says so.
+        if (isset($wanted['shop_pack'])) {
+            $pack = (int) $wanted['shop_pack'];
+            [$from, $to] = [$this->shopMinimumNow[$articleId] ?? 1, $this->minimumFor($articleId, $pack)];
+            if ($from !== $to && $to !== $pack) {
+                $changes[] = ['field' => 'shop_minimum', 'label' => 'Minimale afname webshop', 'from' => (string) $from, 'to' => (string) $to];
+            }
+        }
+
         return $changes;
+    }
+
+    private function minimumFor(string $articleId, int $pack): int
+    {
+        return (new WholesaleTerms($pack, $this->shopMinimum[$articleId] ?? 1, []))->minimum();
     }
 
     /**
@@ -210,7 +229,7 @@ final class ArticleExtras
         }
         if (isset($wanted['shop_pack'])) {
             $terms['pack_size'] = (int) $wanted['shop_pack'];
-            $terms['min_qty'] = (new WholesaleTerms($terms['pack_size'], $this->shopMinimum[$articleId] ?? 1, []))->minimum();
+            $terms['min_qty'] = $this->minimumFor($articleId, $terms['pack_size']);
         }
         if ($terms !== []) {
             // One terms row per article; a new row starts unpublished like the article form's first save.

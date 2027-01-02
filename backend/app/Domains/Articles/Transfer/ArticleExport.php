@@ -90,7 +90,14 @@ final class ArticleExport
 
         // Who does not see purchase prices cannot change suppliers either, so that sheet stays out.
         $withSuppliers = ! SensitiveData::hides(SensitiveData::PURCHASE, $viewer);
-        $sheets = [SensitiveData::withoutMoney(['name' => ArticleImport::SHEET, 'header' => $header, 'rows' => $rows], $viewer)];
+        // The stock limits belong to the right for stock.
+        $drop = $viewer === null || $viewer->hasRight('voorraad.inzien') ? [] : array_intersect($header, [ArticleExtras::LABELS['min_stock'], ArticleExtras::LABELS['max_stock']]);
+        $articles = [
+            'name' => ArticleImport::SHEET,
+            'header' => array_values(array_diff_key($header, $drop)),
+            'rows' => $drop === [] ? $rows : array_map(static fn (array $row): array => array_values(array_diff_key($row, $drop)), $rows),
+        ];
+        $sheets = [SensitiveData::withoutMoney($articles, $viewer)];
         if ($withSuppliers) {
             $sheets[] = ['name' => SupplierSheet::NAME, 'header' => SupplierSheet::header(), 'rows' => $this->supplierSheet->rows($forSuppliers)];
         }

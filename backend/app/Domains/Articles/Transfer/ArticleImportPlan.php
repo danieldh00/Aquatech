@@ -9,8 +9,9 @@ use App\Models\User;
  * The outcome of checking an article file: per row new, changed, unchanged or wrong, with what would change.
  * Nothing is written until the same file is sent again with `apply`.
  *
+ * @phpstan-type Change array{field: string, label: string, from: string, to: string}
  * @phpstan-type ImportTarget array{id: string, code: string, name: string, group: bool, archived: bool, cost_price_cents: int|null}
- * @phpstan-type ImportRow array{line: int, status: string, code: string, name: string, problems: list<string>, changes: list<array{field: string, label: string, from: string, to: string}>, existing: ImportTarget|null, input: array<string, mixed>, aliases: list<string>, keywords: string|null, shipping_class: array{id: string|null, auto: bool}|null, extras?: array<string, string>, fields?: bool, suppliers?: array<string, array<string, bool|int|string|null>>, sheet?: string}
+ * @phpstan-type ImportRow array{line: int, status: string, code: string, name: string, problems: list<string>, changes: list<string>, existing: ImportTarget|null, input: array<string, mixed>, aliases: list<string>, keywords: string|null, shipping_class: array{id: string|null, auto: bool}|null, extras?: array<string, string>, fields?: bool, suppliers?: array<string, array<string, bool|int|string|null>>, sheet?: string}
  */
 final class ArticleImportPlan
 {
@@ -28,8 +29,36 @@ final class ArticleImportPlan
     /**
      * @param  list<string>  $unknown  headings of the file that no field recognises
      * @param  list<ImportRow>  $rows
+     * @param  int  $start  how many rows of the file come before these
      */
-    public function __construct(public array $unknown, public array $rows) {}
+    public function __construct(public array $unknown, public array $rows, public int $start = 0) {}
+
+    /**
+     * A change as one text. Thousands of rows with a dozen changes each do not fit in memory as arrays.
+     *
+     * @param  Change  $change
+     */
+    public static function packed(array $change): string
+    {
+        return json_encode([$change['field'], $change['label'], $change['from'], $change['to']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * @return Change
+     */
+    private static function unpacked(string $change): array
+    {
+        /** @var array{string, string, string, string} $parts */
+        $parts = json_decode($change, true, 2, JSON_THROW_ON_ERROR);
+
+        return array_combine(['field', 'label', 'from', 'to'], $parts);
+    }
+
+    /** The rest of the file, when the rows before it were handled by an earlier request. The order only depends on the file. */
+    public function from(int $start): self
+    {
+        return new self($this->unknown, array_slice($this->rows, $start), $start);
+    }
 
     /**
      * @return array{nieuw: int, wijzigt: int, ongewijzigd: int, fout: int}
@@ -68,7 +97,7 @@ final class ArticleImportPlan
         foreach ($shown as $row) {
             $rows[] = [
                 'line' => $row['line'], 'status' => $row['status'], 'code' => $row['code'], 'name' => $row['name'], 'sheet' => $row['sheet'] ?? '',
-                'problems' => $row['problems'], 'changes' => array_values(array_filter($row['changes'], static fn (array $change): bool => ! in_array($change['field'], $hidden, true))),
+                'problems' => $row['problems'], 'changes' => array_values(array_filter(array_map(self::unpacked(...), $row['changes']), static fn (array $change): bool => ! in_array($change['field'], $hidden, true))),
             ];
         }
 

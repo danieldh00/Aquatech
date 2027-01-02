@@ -20,6 +20,8 @@ final class ImportArticlesRequest extends FormRequest
             'file' => ['required', 'file', 'max:10240'],
             'apply' => ['nullable', 'boolean'],
             'skip_errors' => ['nullable', 'boolean'],
+            // Where a large file goes on: `next` of the previous answer.
+            'from' => ['nullable', 'integer', 'min:0', 'max:100000'],
         ];
     }
 
@@ -31,6 +33,11 @@ final class ImportArticlesRequest extends FormRequest
     public function skippingErrors(): bool
     {
         return $this->boolean('skip_errors');
+    }
+
+    public function from(): int
+    {
+        return $this->integer('from');
     }
 
     public function bytes(): string
