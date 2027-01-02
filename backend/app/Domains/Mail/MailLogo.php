@@ -15,7 +15,7 @@ final class MailLogo
     /** Of the logo on a website of this Hub (routes/website.php); the web server hands /storage/ on to Laravel. */
     private const string SITE_FOLDER = '/storage/mail-logo/';
 
-    /** @param  string|null  $site  address of the website the mail comes from, as https://example.nl; null: the app */
+    /** @param  string|null  $site  address of the website the mail comes from, with https and without a slash at the end; null: the app */
     public static function url(string $hash, ?string $site = null): string
     {
         return $site === null ? rtrim(config()->string('app.url'), '/').self::path($hash) : $site.self::SITE_FOLDER.$hash.'.png';
