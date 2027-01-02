@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Mail\Http\ShowMailLogoController;
 use App\Domains\Website\Forms\AddressController;
 use App\Domains\Website\Forms\ContactController;
 use App\Domains\Website\Http\HandleInertiaRequests;
@@ -56,6 +57,9 @@ Route::post(ContactClickController::PATH, ContactClickController::class);
 
 // Uploaded images; the web server has the ones of the old site itself.
 Route::get('/storage/images/{file}', ImageController::class)->where('file', '[\w(][\w .()-]*\.(jpg|jpeg|png|webp|gif)');
+
+// The logo in the mails from the mailbox of the website.
+Route::get('/storage/mail-logo/{hash}.png', ShowMailLogoController::class)->where('hash', '[a-f0-9]{40}');
 
 // Anything else is not on this site. Without this the addresses of the shop would answer here too.
 Route::any('/{anything}', static fn () => abort(404))->where('anything', '.*');

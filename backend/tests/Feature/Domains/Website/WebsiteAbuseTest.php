@@ -40,6 +40,7 @@ final class WebsiteAbuseTest extends TestCase
         'concept/{page}' => 'test_a_made_up_link_to_a_draft_costs_no_query',
         'contact/adres' => 'test_looking_up_addresses_has_a_limit_for_everybody_together',
         'storage/images/{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
+        'storage/mail-logo/{hash}.png' => 'test_made_up_logos_are_cheap_and_leave_nothing_in_the_cache',
         '{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
         '{anything}' => 'test_made_up_requests_leave_nothing_in_the_cache',
         'hvtberegening/{slug}' => 'test_made_up_old_addresses_are_cheap_and_never_lead_to_another_site',
@@ -149,6 +150,27 @@ final class WebsiteAbuseTest extends TestCase
             $this->assertGreaterThan(0, $before);
             $this->makeUpRequests();
             $this->assertCount($before, File::allFiles($path));
+        } finally {
+            File::deleteDirectory($path);
+        }
+    }
+
+    public function test_made_up_logos_are_cheap_and_leave_nothing_in_the_cache(): void
+    {
+        $path = sys_get_temp_dir().'/abuse-'.bin2hex(random_bytes(4));
+        config(['cache.default' => 'file', 'cache.stores.file.path' => "{$path}/data", 'cache.stores.file.lock_path' => "{$path}/locks"]);
+        Cache::forgetDriver('file');
+        try {
+            // The first one may keep what every request needs.
+            $this->get('/storage/mail-logo/'.sha1('0').'.png')->assertNotFound();
+            $kept = File::isDirectory($path) ? count(File::allFiles($path)) : 0;
+            for ($i = 1; $i <= 20; $i++) {
+                DB::flushQueryLog();
+                DB::enableQueryLog();
+                $this->visitor($i)->get('/storage/mail-logo/'.sha1((string) $i).".png?{$i}")->assertNotFound();
+                $this->assertLessThanOrEqual(3, count(DB::getQueryLog()));
+            }
+            $this->assertCount($kept, File::isDirectory($path) ? File::allFiles($path) : []);
         } finally {
             File::deleteDirectory($path);
         }
