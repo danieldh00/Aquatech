@@ -270,6 +270,16 @@ vpstask_016_dhl_volgen_toestaan() { vpstask_004_stack_starten; }
 # Without them no push notification reaches a phone. The same step as 004.
 vpstask_017_pushmeldingen_toestaan() { vpstask_004_stack_starten; }
 
+# Melding: TAK-0685: what visitors asked on the old website goes to Aanvragen of the production Hub, each request once. Only adds, so
+# the figures and the content stay. A stopped container counts as "still there": 0031 then fails, instead of this being recorded as done.
+vpstask_018_oude_aanvragen_ophalen() {
+  if [ "$STACK" != hub-prod ]; then log "echte aanvragen gaan alleen naar hub-prod; hier niets te doen"; return 0; fi
+  local containers
+  containers="$(docker ps -aq --filter label=com.docker.compose.project=aquatechservice-site)"
+  if [ -z "$containers" ]; then log "de oude website staat niet op deze server; niets op te halen"; return 0; fi
+  task 0031-website-overnemen.sh "$STACK" --aanvragen
+}
+
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
 mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")
@@ -342,6 +352,8 @@ case "$ACTION" in
     for line in ${OPEN[@]+"${OPEN[@]}"}; do
       id="${line%%|*}"
       is_open "$id" || continue
+      # The fill (0030) refuses a Hub that already has requests, so these come with the next normal run.
+      if [ "$ACTION" = productie ] && [ "$id" = 018-oude-aanvragen-ophalen ]; then continue; fi
       log "== ${line#*|} =="
       # A subshell with its own `set -e` stops at the first error of the task; `if` or `||` would switch that off.
       set +e; ( set -e; "vpstask_${id//-/_}" ); status=$?; set -e

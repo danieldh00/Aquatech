@@ -16,7 +16,7 @@ cp "$LIST" "$FAKE_REPO/backend/resources/servertaken/"
 cp "$REPO_SRC"/ops/servertaken/{lib,back-up-lib,switch-lib}.sh "$FAKE_REPO/ops/servertaken/"
 
 # Every server task records its call; it fails when $FAKE_STATE/fail names it. 0001 makes the stack like the real one.
-for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving 0024-wordpress-shop 0009-back-ups-beheren 0025-livegang-controle 0030-productie-vullen; do
+for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving 0024-wordpress-shop 0009-back-ups-beheren 0025-livegang-controle 0030-productie-vullen 0031-website-overnemen; do
   cat >"$FAKE_REPO/ops/servertaken/$script.sh" <<'SH'
 #!/usr/bin/env bash
 name="$(basename "$0" .sh)"
@@ -34,6 +34,7 @@ SH
 done
 printf '#!/usr/bin/env bash\ncat "$FAKE_STATE/uid" 2>/dev/null || echo 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\n[ -e "$FAKE_STATE/units-active" ]\n' >"$WORK/bin/systemctl"
+printf '#!/usr/bin/env bash\ncat "$FAKE_STATE/old-website" 2>/dev/null || true\n' >"$WORK/bin/docker"
 cat >"$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
 out=""; url=""
@@ -140,7 +141,7 @@ run --yes || fail "second run"
 [ "$(calls)" = "0001 0002 0006 0021 0021 0002 0002 0002 0024 0009 0002 0002 0002 0002 0002 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
 grep -q '^0002 hub-test --force$' "$FAKE_STATE/calls" && grep -q '^0021 hub-test --installeren$' "$FAKE_STATE/calls" || fail "arguments"
 [ "$(stat -c %a "$LEDGER")" = 644 ] || fail "ledger readable by the app"
-node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 17 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
+node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 18 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
 grep -qF -e "$(cat "$WORK/token")" -e "$(cat "$WORK/key")" "$WORK/out" "$FAKE_STATE/calls" && fail "a secret was shown"
 run || fail "third run"
 grep -q 'Niets open' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] || fail "nothing left to do"
@@ -173,11 +174,11 @@ run bijwerken --yes || fail "bijwerken"
 [ "$(cat "$FAKE_STATE/calls")" = "$(printf '0001 hub-test %s\n0002 hub-test --force' "$SHA")" ] || fail "bijwerken moves the checkout and restarts once"
 # The real check gets every file it needs from the fixed command (Melding: TAK-0663).
 mv "$FAKE_REPO/ops/servertaken/0025-livegang-controle.sh" "$WORK/0025.fake"; cp "$REPO_SRC/ops/servertaken/0025-livegang-controle.sh" "$FAKE_REPO/ops/servertaken/"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/docker"; chmod +x "$WORK/bin/docker"
+mv "$WORK/bin/docker" "$WORK/docker.fake"; printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/docker"; chmod +x "$WORK/bin/docker"
 if run controle; then fail "nothing runs here, so there are red lines"; fi
 grep -q 'onderdelen: niet gezond' "$WORK/out" && grep -q 'geheugen' "$WORK/out" && grep -q 'app-sleutel' "$WORK/out" || fail "the real check runs to the end"
 if grep -q -e 'No such file' -e 'unbound' "$WORK/out"; then fail "the real check misses a file"; fi
-rm "$WORK/bin/docker"; mv "$WORK/0025.fake" "$FAKE_REPO/ops/servertaken/0025-livegang-controle.sh"
+mv "$WORK/docker.fake" "$WORK/bin/docker"; mv "$WORK/0025.fake" "$FAKE_REPO/ops/servertaken/0025-livegang-controle.sh"
 pass "controle only looks; bijwerken moves the server files to the commit and restarts the stack once, after a yes"
 
 # The production Hub next to the test stand (Melding: TAK-0625, ADR 0192).
@@ -188,7 +189,7 @@ grep -q 'te weinig vrij geheugen' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] &&
 echo 'MemAvailable:    4000000 kB' >"$MEMINFO"
 if run productie; then fail "productie needs a confirmation"; fi
 [ ! -s "$FAKE_STATE/calls" ] && [ ! -e "$PROD" ] || fail "nothing ran without a confirmation"
-rm "$FAKE_STATE/units-active"; echo 0030 >"$FAKE_STATE/fail"
+rm "$FAKE_STATE/units-active"; echo 0030 >"$FAKE_STATE/fail"; echo container >"$FAKE_STATE/old-website"
 if run productie --yes; then fail "a failed fill must fail the run"; fi
 [ "$(calls)" = "0015 0001 0002 0006 0021 0021 0009 0030 " ] || fail "starts once and leaves the shop alone: $(calls)"
 grep -vE '^(0015|0001 hub-prod|0002 hub-prod|0006 hub-prod|0021 hub-prod|0009 hub-prod|0030 hub-prod)' "$FAKE_STATE/calls" | grep -q . && fail "another stack was touched"
@@ -197,7 +198,20 @@ grep -q '^APP_DOMAIN=echt.example.test$' "$PROD/.env" || fail "the address of pr
 rm "$FAKE_STATE/fail"; echo 'MemAvailable:     900000 kB' >"$MEMINFO"
 run productie --yes || fail "the second run finishes it, also with the memory in use"
 [ "$(calls)" = "0001 0030 " ] || fail "only what was left: $(calls)"
+grep -q '"018-' "$PROD_LEDGER" && fail "the requests wait for a normal run: the fill refuses a Hub that has requests"
+rm "$FAKE_STATE/old-website"
 pass "productie makes the second Hub with one start, fills it, and can be run again; the test stand and the shop stay as they are"
+
+# The requests of the old website (Melding: TAK-0685): only on production, and only as long as the old website is on the server.
+reopen() { sed -i 's/"018-[a-z-]*":"[^"]*"/"y":"y"/' "$LEDGER" "$PROD_LEDGER"; }
+echo container >"$FAKE_STATE/old-website"; reopen; VARS=(STACK=hub-test); run --yes || fail "018 on the test stand"
+grep -q '^0031' "$FAKE_STATE/calls" && fail "no real requests on the test stand"
+VARS=(STACK=hub-prod); run --yes || fail "018 on production"
+grep -qx '0031 hub-prod --aanvragen' "$FAKE_STATE/calls" || fail "fetches only the requests"
+reopen; echo 0031 >"$FAKE_STATE/fail"; if run --yes; then fail "a failed fetch must fail the run"; fi
+grep -q '"018-' "$PROD_LEDGER" && fail "a failed fetch stays open"; rm "$FAKE_STATE/fail" "$FAKE_STATE/old-website"
+run --yes || fail "018 without the old website"; grep -q '^0031' "$FAKE_STATE/calls" && fail "nothing to fetch"
+pass "the requests of the old website go to production once, never to the test stand"
 
 VARS=(); run status || fail "status with two stacks"
 [ "$(grep -c '^Servertaken voor hub-' "$WORK/out")" = 2 ] || fail "status shows both"
