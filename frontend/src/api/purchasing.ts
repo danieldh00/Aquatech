@@ -333,6 +333,20 @@ export async function fetchSupplierPacks(supplierId: string, articleId: string, 
   return answer.packs
 }
 
+const orderQuantitiesSchema = z.object({ order_quantities: z.array(z.object({ article_id: z.string(), order_qty: z.int() })) })
+
+/** "Bestellen per" of articles at a supplier, by article; an article that is not in it goes per piece (Melding: TAK-0672). */
+export async function fetchOrderQuantities(supplierId: string, articleIds: string[], client: ApiClient = api): Promise<Map<string, number>> {
+  const found = new Map<string, number>()
+  // The API takes 100 articles at a time.
+  for (let start = 0; start < articleIds.length; start += 100) {
+    const query = articleIds.slice(start, start + 100).map((id) => `article_ids[]=${encodeURIComponent(id)}`).join('&')
+    const answer = await client.request(`/api/purchasing/suppliers/${encodeURIComponent(supplierId)}/order-quantities?${query}`, { schema: orderQuantitiesSchema })
+    for (const link of answer.order_quantities) found.set(link.article_id, link.order_qty)
+  }
+  return found
+}
+
 export interface OrderLineInput {
   article_id: string
   /** Decimal with a dot, at most 4 decimals, more than 0. */

@@ -121,6 +121,37 @@ final class PackOrderLinesTest extends TestCase
         $this->getJson("/api/purchasing/suppliers/{$bosta->id}/packs?article_id={$article}")->assertNotFound();
     }
 
+    public function test_the_order_quantities_of_articles_at_a_supplier(): void
+    {
+        $id = '00000000-0000-4000-8000-000000000001';
+        $this->getJson("/api/purchasing/suppliers/{$id}/order-quantities?article_ids[]={$id}")->assertUnauthorized();
+        $this->actingAs(User::factory()->create());
+        $this->getJson("/api/purchasing/suppliers/{$id}/order-quantities?article_ids[]={$id}")->assertForbidden();
+
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $other = $this->supplier('Ander');
+        $boxed = $this->article('B-1');
+        $loose = $this->article('B-2');
+        $this->putJson("/api/articles/{$boxed}/suppliers", ['suppliers' => [
+            ['supplier_id' => $bosta->id, 'order_qty' => 20, 'preferred' => true],
+            ['supplier_id' => $other->id, 'order_qty' => 50, 'preferred' => false],
+        ]])->assertOk();
+        $this->putJson("/api/articles/{$loose}/suppliers", ['suppliers' => [['supplier_id' => $bosta->id, 'order_qty' => 1, 'preferred' => true]]])->assertOk();
+        $query = "order-quantities?article_ids[]={$boxed}&article_ids[]={$loose}&article_ids[]={$id}";
+        $this->getJson("/api/purchasing/suppliers/{$bosta->id}/{$query}")->assertOk()->assertExactJson(['order_quantities' => [['article_id' => $boxed, 'order_qty' => 20]]]);
+        $this->getJson("/api/purchasing/suppliers/{$other->id}/{$query}")->assertOk()->assertJsonPath('order_quantities.0.order_qty', 50);
+        $this->getJson("/api/purchasing/suppliers/{$bosta->id}/order-quantities")->assertUnprocessable()->assertJsonValidationErrors(['article_ids']);
+        $this->getJson("/api/purchasing/suppliers/{$bosta->id}/order-quantities?article_ids[]=x")->assertUnprocessable();
+        $this->getJson("/api/purchasing/suppliers/{$bosta->id}/order-quantities?".http_build_query(['article_ids' => array_fill(0, 101, $id)]))->assertUnprocessable();
+
+        // Ordering a loose number stays possible.
+        $this->postJson('/api/purchasing/orders', ['supplier_id' => $bosta->id, 'lines' => [['article_id' => $boxed, 'quantity' => '25']]])->assertCreated()->assertJsonPath('lines.0.quantity', '25');
+
+        DB::table('suppliers')->where('id', $bosta->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->getJson("/api/purchasing/suppliers/{$bosta->id}/{$query}")->assertNotFound();
+    }
+
     public function test_two_packs_with_the_same_name_can_both_be_on_an_order(): void
     {
         $this->stockUser();

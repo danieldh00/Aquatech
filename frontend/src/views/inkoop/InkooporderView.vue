@@ -54,6 +54,7 @@ import OrderArticleAdd from './OrderArticleAdd.vue'
 import OrderDocumentFields from './OrderDocumentFields.vue'
 import { changeSupplier, rowOf, rowOfArticle, rowOfDocument, type LineRow } from './order-lines'
 import OrderLinesTable from './OrderLinesTable.vue'
+import { useOrderQuantities } from './order-quantities'
 import { statusTone, type OrderAction } from './order-status'
 import { useSupplierOptions } from './supplier-options'
 import { can } from '@/session'
@@ -110,6 +111,11 @@ const routeId = computed(() => String(route.params.id ?? ''))
 const isNew = computed(() => routeId.value === 'nieuw')
 const direct = computed(() => isNew.value && route.query.direct === '1')
 const editable = computed(() => isNew.value || order.value?.status === 'concept')
+// Only on an order that still goes to the supplier: a receipt says what came in.
+const orderQty = useOrderQuantities(() => ({
+  supplierId: editable.value && !direct.value ? supplierId.value : '',
+  articleIds: lines.value.map((row) => row.articleId),
+}))
 const receiving = computed(() => order.value?.status === 'besteld' || order.value?.status === 'deels_ontvangen')
 
 /** The supplier delivers straight to the customer (or another address): finished with 'Geleverd bij klant', never received. */
@@ -632,6 +638,7 @@ onMounted(() => {
             <OrderLinesTable
               v-model:rows="lines"
               :columns="columns"
+              :order-qty="orderQty"
               @remove="removeLine"
             />
 
