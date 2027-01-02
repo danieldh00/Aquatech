@@ -5,7 +5,10 @@ the way. **The switch, the real requests and the removal wait for the approval o
 ## Before
 - The live website runs a release with `website:exporteren` and `website:aanvragen-exporteren`, and the Hub a release with 0031.
 - The production Hub runs (`aquatech-servertaken productie`, `docs/vps-develop.md`), with its mail connection: the contact form sends its mails from there.
+- The open tasks of the fixed command are done on both stacks (`sudo TASKS_REF=<release> aquatech-servertaken`): they bring the memory limits, the
+  volume and the way out to Google and Clarity that the website needs.
 - No change in the admin of the old website between the last take-over and the switch.
+- `TASKS_REF` is the same commit in every command below: that of the Hub release, never one of develop.
 
 ## Test site (apps01)
 Host task 047 in the fixed command takes over the test site. Then switch its address (below) and try everything there first.
