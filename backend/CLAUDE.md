@@ -1,8 +1,8 @@
 # backend/CLAUDE.md
 
 Backend of AquaTech Hub (ADR 0010): Laravel 13 (PHP 8.5). The app is a JSON API under `/api`, plus `/sanctum/csrf-cookie`
-and `/up`. The webshop pages and their form posts are in `routes/shop.php` (`app/Domains/Webshop/Storefront/`) and render
-Vue through Inertia SSR. No Blade.
+and `/up`. The webshop pages and their form posts are in `routes/shop.php` (`app/Domains/Webshop/Storefront/`), those of
+aquatechservice.nl in `routes/website.php` (`app/Domains/Website/`); both render Vue through Inertia SSR. No Blade.
 
 Architecture: `docs/ARCHITECTUUR-NIEUW.md`.
 
@@ -24,6 +24,7 @@ Architecture: `docs/ARCHITECTUUR-NIEUW.md`.
   own migration (copy the statements of migration 0649); `RowLevelSecurityTest` guards it. The runtime role `app` sees
   only rows of the organisation its connection set (`TenantDatabaseSession`).
 - Every route: `auth:sanctum` (unless deliberately public), a `throttle` limit (without a name it counts per route: `OwnThrottle`; give a name to share one counter), and a FormRequest for input.
+- A new public form also gets a captcha action.
 - Responses contain only explicitly chosen fields (API Resources or arrays), never a whole model.
 - Tests per route: 401, 403, 404, 422 and the success case.
 - Data model: ids as uuid, times as timestamptz in UTC, money in whole cents as integer (ADR 0016).

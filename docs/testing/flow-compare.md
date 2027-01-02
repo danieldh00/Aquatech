@@ -1,8 +1,8 @@
 # Flow compare: prove an old and a new system behave the same
 
 Method used for the Laravel/Vue switch-over (parity run parts 1 and 2, 2026-12-16), written so it can be reused for a
-future migration, an audit or a big refactor. The AquaTech scripts live in `scripts/omzetting/flowrun/`
-(`README.md` there has the commands). Results so far: `pariteit-flowrun/` in the project files.
+future migration, an audit or a big refactor. The AquaTech scripts are no longer in the
+repository, because the old app is gone. Results so far: `pariteit-flowrun/` in the project files.
 
 ## Principle
 

@@ -8,20 +8,13 @@ The old app is gone (Melding: TAK-0201); its compose project on apps01 (`/opt/ap
 
 - **No hostnames, IP addresses, tokens or secrets** in this folder: the repo is public (private per ADR 0159 is accepted but on hold; the rule stays either way). Use placeholders
   (`<host>`). Everything that differs per server lives in `<stackmap>/.env` and `<stackmap>/secrets/` on the server.
-- Claude never runs commands on the server itself; open server tasks of apps01 only through the connector `servertaken`, once it is installed
-  (ADR 0197). Server work = a numbered, idempotent server task
+- Claude never runs loose commands on a server, only server tasks through the connector `servertaken` (`AGENTS.md`, *Server tasks*).
+  Server work = a numbered, idempotent server task
   `servertaken/NNNN-name.sh` (four digits, header with Doel/Gebruik/Vereist/Idempotent/Terugdraaien), a line in the
-  table of `README.md`, a test in `servertaken/tests/` (mocked `docker`) and a numbered task in the fixed command that the
-  admin runs (skill `/servertaak-toevoegen`).
-- **Exception at the switchover** (decision Daniël 2026-12-12, ADR 0095): `0004-overstap.sh` does the switchover on the same server: only that task gives `app_migrate`
-  read access to schema `aquatech` (+ `BYPASSRLS`, for the takeover), installs `pg-backup.sh` and
-  `compose.shop-api.yml` in the folder of the old app and restarts the container `aquatech`.
-- `0013-oude-app-verwijderen.sh` (servertaak 034, TAK-0201) is the only task that removes something of project
-  `aquatech`: after a final backup the old app container, its images and units; it revokes the `aquatech` rights of
-  `app_migrate`. Never touch the database container, its volumes, the backups, WAL or the tunnel of that project
-  (no `docker image prune` either). `0014-oud-schema-verwijderen.sh` (host task 035, TAK-0205) is the only task that
-  drops schema `aquatech`, after a verified final dump. Stack names are `hub-test` and `hub-prod`; a service or alias is never named
-  `aquatech` or `postgres`.
+  table of `README.md`, a test in `servertaken/tests/` (mocked `docker`) and a numbered task that the gate
+  can start (skill `/servertaak-toevoegen`).
+- Never touch the database container of project `aquatech` on apps01, its volumes, the backups, WAL or the tunnel (no
+  `docker image prune` either). Stack names are `hub-test` and `hub-prod`; a service or alias is never named `aquatech` or `postgres`.
 - nginx (`docker/web/`): every `/app/` path goes to the SPA, everything else to Laravel; nginx proxies to nothing else.
   `add_header` in a `location` replaces inherited headers: use `spa-headers.conf`.
 - PostgreSQL only. Laravel uses its own schema `hub` with role `app` (DML only); only `migrate`
