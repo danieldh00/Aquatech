@@ -61,6 +61,23 @@ final class BulkBookTest extends TestCase
         $this->getJson('/api/stock/book-lines?articles[]='.$a->id)->assertOk()->assertJsonCount(1, 'data');
     }
 
+    /** Melding: TAK-0675: the page and its Excel file gave only the sub-articles that carry the category themselves. */
+    public function test_a_category_holds_the_sub_articles_without_a_category_of_their_own(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        [$top, $child, $other] = $this->categories();
+        $group = $this->article('106', null, ['is_group' => true, 'category_id' => $child->id]);
+        $this->article('106.1', 100, ['group_id' => $group->id]);
+        $this->article('106.2', 100, ['group_id' => $group->id, 'category_id' => $other->id]);
+        $this->article('107.1', 100);
+
+        $this->assertSame(['106.1'], $this->getJson('/api/stock/book-lines?categories[]='.$child->id)->assertOk()->json('data.*.code'));
+        $this->assertSame(['106.1'], $this->getJson('/api/stock/book-lines?categories[]='.$top->id)->assertOk()->json('data.*.code'));
+        $this->assertSame(['106.2'], $this->getJson('/api/stock/book-lines?categories[]='.$other->id)->assertOk()->json('data.*.code'));
+        $sheet = (new XlsxReader)->read((string) $this->get('/api/stock/book-sheet?categories[]='.$child->id)->assertOk()->getContent());
+        $this->assertSame(['106.1'], array_map(static fn (array $row): string => $row['cells'][0], $sheet['rows']));
+    }
+
     public function test_a_receipt_books_one_movement_per_article_at_the_entered_price(): void
     {
         $user = User::factory()->admin()->create();

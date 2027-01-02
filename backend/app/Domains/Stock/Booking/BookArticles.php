@@ -23,7 +23,8 @@ final class BookArticles
 
     /**
      * Active articles that can hold stock (no article groups) of the chosen categories (and the ones below them), of
-     * one supplier and/or exactly these ids; with none of these filters nothing is listed.
+     * one supplier and/or exactly these ids; with none of these filters nothing is listed. A sub-article without a
+     * category counts in that of its article group (Melding: TAK-0675).
      *
      * @param  list<string>  $categoryIds
      * @param  list<string>  $articleIds
@@ -40,7 +41,7 @@ final class BookArticles
             ->where('is_group', false)->bookable();
         $wanted = CategoryScope::withChildren($categoryIds);
         if ($wanted !== null) {
-            $query->whereIn('category_id', $wanted);
+            $query->ownOrOfGroup('category_id', $wanted);
         }
         if ($supplierId !== null) {
             $query->whereIn('id', ArticleSupplier::query()->where('supplier_id', $supplierId)->select('article_id'));
