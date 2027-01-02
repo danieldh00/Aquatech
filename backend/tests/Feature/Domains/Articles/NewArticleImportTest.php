@@ -140,9 +140,9 @@ final class NewArticleImportTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $older = array_map(static fn (string $heading): string => ['Leverancier (nummer)' => 'Leveranciersnummer', 'Leverancierscode' => 'Artikelcode leverancier'][$heading] ?? $heading, self::HEADER);
         $cells = $this->good('NIEUW.1', ['Leverancier (nummer)' => 'L1', 'Leverancierscode' => 'LEV-1']);
-        $file = static fn (array $header): UploadedFile => UploadedFile::fake()->createWithContent('nieuw.xlsx', (new XlsxWriter)->build([['name' => 'Artikelen', 'header' => $header, 'rows' => [array_map(static fn (string $heading): string => $cells[$heading] ?? '', self::HEADER)]]]));
+        $file = UploadedFile::fake()->createWithContent('nieuw.xlsx', (new XlsxWriter)->build([['name' => 'Artikelen', 'header' => $older, 'rows' => [array_map(static fn (string $heading): string => $cells[$heading] ?? '', self::HEADER)]]]));
 
-        $this->postJson('/api/articles/import-new', ['file' => $file($older), 'apply' => true])->assertOk()->assertJsonPath('created', 1);
+        $this->postJson('/api/articles/import-new', ['file' => $file, 'apply' => true])->assertOk()->assertJsonPath('created', 1);
         $this->assertSame('LEV-1', ArticleSupplier::query()->value('supplier_sku'));
     }
 
