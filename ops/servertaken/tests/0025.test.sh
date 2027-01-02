@@ -18,6 +18,7 @@ good() {
   printf '{"current":"abc1234","opsBehind":false}' >"$STATUS/status.json"
   printf '{"files":["base-%s-020000-000000010000000000000003.tar.enc"]}' "$(date -d '-2 day' +%Y%m%d)" >"$STACK_DIR/update/request/drive-gekopieerd.json"
   printf 'dump|geslaagd|%s|t\nketen|geslaagd|%s|f\n' "$(now '-1 day')" "$(now '-1 day')" >"$FAKE_STATE/runs"
+  echo f >"$FAKE_STATE/old-table-gone"; echo '3|3|' >"$FAKE_STATE/copied"
   rm -f "$FAKE_STATE/broken" "$FAKE_STATE/extra"
 }
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
@@ -30,7 +31,11 @@ case "$1" in
     echo "$service-7"; grep -x "$service-b" "$FAKE_STATE/extra" 2>/dev/null ;;
   inspect) case "$*" in *nl.aquatech.slot*) [[ "$*" == *-b ]] && echo b || echo a; exit 0 ;; esac
     grep -qx "${@: -1}" "$FAKE_STATE/broken" 2>/dev/null && echo "running unhealthy" || echo "running healthy" ;;
-  exec) cat "$FAKE_STATE/runs" ;;
+  exec) case "$*" in
+      *to_regclass*) cat "$FAKE_STATE/old-table-gone" ;;
+      *purchase_order_documents*) cat "$FAKE_STATE/copied" ;;
+      *) cat "$FAKE_STATE/runs" ;;
+    esac ;;
 esac
 DOCKER
 chmod +x "$WORK"/bin/*; export PATH="$WORK/bin:$PATH"
@@ -47,6 +52,7 @@ grep -q "app-sleutel: vingerafdruk $(printf base64:app-sleutel | sha256sum | cut
 if grep -q -e de-hoofdsleutel -e base64:app-sleutel "$WORK/out" "$FAKE_STATE/calls"; then fail "a key was shown"; fi
 [ "$(find "$HUB_ROOT" -type f -exec sha256sum {} + | sort)" = "$before" ] || fail "nothing changed on the server"
 if grep -vE '^(inspect|exec|ps) ' "$FAKE_STATE/calls" | grep -q .; then fail "only reading docker commands"; fi
+grep -q 'oude orderbestanden: 3 van 3 overgezet' "$WORK/out" || fail "count of the old order documents"
 pass "a server that is ready: every line green, no key shown, nothing changed"
 
 # Every fault turns exactly its own line red.
@@ -76,6 +82,10 @@ MIN_MEMORY_MB=999999 one_red 'geheugen' "memory"
 echo ssr-7 >"$FAKE_STATE/broken"; echo ssr-b >"$FAKE_STATE/extra"; one_red 'onderdelen: niet gezond: ssr' "the set of the visitors, not the one next to it"
 echo app-b | tee "$FAKE_STATE/broken" >"$FAKE_STATE/extra"; run || fail "a broken set without visitors is not a fault"; good
 mkdir "$STACK_DIR/edge"; echo a >"$STACK_DIR/edge/slot"; echo hub-edge-7 >"$FAKE_STATE/broken"; one_red 'onderdelen: niet gezond: hub-edge' "the entrance"
+echo '3|2|IO2027-0007' >"$FAKE_STATE/copied"; one_red 'oude orderbestanden: 2 van 3 overgezet, zonder kopie bij IO2027-0007' "a document without a copy"
+: >"$FAKE_STATE/copied"; one_red 'oude orderbestanden: niet te tellen' "a failed count is never green"
+: >"$FAKE_STATE/old-table-gone"; : >"$FAKE_STATE/copied"; one_red 'oude orderbestanden: niet te tellen' "no answer about the table"
+echo t >"$FAKE_STATE/old-table-gone"; run || fail "the old table is gone"; if grep -q orderbestanden "$WORK/out"; then fail "no line without the old table"; fi; good
 pass "every fault turns its own line red and the exit code to 1"
 
 : >"$FAKE_STATE/runs"

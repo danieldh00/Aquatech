@@ -2,7 +2,7 @@
 # Servertaak 0025 — is this server ready to go live? One green or red line per point (Melding: TAK-0539).
 # Doel:      everything that must be right on go-live day and after every server change, in one list: address and channel,
 #            the way out, mail, test data, tunnel, containers, server files, WAL archive, base backup on Google Drive,
-#            restore test, free disk and memory, and the fingerprints of both keys. Changes nothing.
+#            restore test, old order documents, free disk and memory, and the fingerprints of both keys. Changes nothing.
 # Gebruik:   sudo ops/servertaken/0025-livegang-controle.sh <stack>
 #            On the VPS: aquatech-servertaken controle
 # Vereist:   root; a stack with its own database (DB_MODE=eigen) made by servertaak 0001.
@@ -111,6 +111,21 @@ for kind in dump keten; do
   elif [ -z "$age" ] || (( age > MAX_TEST_DAYS * 1440 )); then red "$title: de laatste is ouder dan $MAX_TEST_DAYS dagen"
   else green "$title: $state, $(days_ago $(( age / 1440 )))"; fi
 done
+
+# ---------- old order documents ----------
+# Every row of the old table must have its identical copy in stock_files before that table may go (TAK-0686). Counts and order
+# numbers only. Asked as the superuser, so row-level security hides nothing; an answer that is no count is red.
+if [ "$(prod_psql -c "SELECT to_regclass('\"$SCHEMA\".purchase_order_documents') IS NULL" 2>/dev/null </dev/null || true)" != t ]; then
+  copied="$(prod_psql -c "SELECT count(*), count(*) FILTER (WHERE ok), left(coalesce(string_agg(number, ', ' ORDER BY number) FILTER (WHERE NOT ok), ''), 300)
+    FROM (SELECT coalesce(o.number, d.order_id::text) AS number, EXISTS (SELECT 1 FROM \"$SCHEMA\".stock_files f
+        WHERE f.tenant_id = d.tenant_id AND f.order_id = d.order_id AND f.block = 'inkoop' AND f.size = d.size
+          AND f.content_hash = d.content_hash AND f.data = d.data) AS ok
+      FROM \"$SCHEMA\".purchase_order_documents d LEFT JOIN \"$SCHEMA\".purchase_orders o ON o.id = d.order_id) rows" 2>/dev/null </dev/null || true)"
+  IFS='|' read -r total there orders <<<"$copied"
+  if [[ ! "$total|$there" =~ ^[0-9]+\|[0-9]+$ ]]; then red "oude orderbestanden: niet te tellen"
+  elif [ "$total" != "$there" ]; then red "oude orderbestanden: $there van $total overgezet, zonder kopie bij $orders"
+  else green "oude orderbestanden: $there van $total overgezet"; fi
+fi
 
 # ---------- room ----------
 disk="$(disk_free_gb)"; memory="$(free_memory_mb)"
