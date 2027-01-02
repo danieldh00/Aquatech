@@ -3,7 +3,7 @@
 # Build from the repo root: docker build -f ops/docker/app/Dockerfile .
 # Base images pinned by digest (refresh by hand in a PR).
 
-FROM mirror.gcr.io/library/php:8.5-fpm-alpine@sha256:63f9ff562ce08e04f67ea19cf55d278e27a2995d0b452528f339627a74af2c7f AS base
+FROM mirror.gcr.io/library/php:8.5-fpm-alpine@sha256:5773ad51c021843cfb14c27c52b65ac090eb246ff49e46431379dee1b4cefe9c AS base
 # OPcache is built into PHP 8.5; only the other extensions are compiled here.
 # apk upgrade: pick up Alpine security fixes released after the base image digest.
 RUN set -eux; \
@@ -20,7 +20,7 @@ RUN set -eux; \
 WORKDIR /var/www/html
 
 # Inertia SSR server of the shop pages (ADR 0154): one bundled Node file, run by the `ssr` role of this image.
-FROM mirror.gcr.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS shop-ssr
+FROM mirror.gcr.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS shop-ssr
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
