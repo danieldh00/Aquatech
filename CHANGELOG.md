@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.152.0
+
+`PdfReader` weigert een PDF met een objectstream die niet uit te pakken is (ASCII85Decode, ASCIIHexDecode of DecodeParms) in plaats van de objecten daarin stil weg te laten. Zo'n PDF krijgt de bestaande melding dat hij niet kan worden gelezen en het origineel blijft bewaard. Melding: TAK-0692.
+
+## 1.151.9
+
+Server task 0033 and the commands `artikelgegevens:exporteren` and `artikelgegevens:overnemen` bring the article data and stock of a production Hub in use up to date with the test stand, matched on id, all or nothing, with a trial and a way back (ADR 0200). VPS task 019 runs only the trial. Melding: TAK-0687.
+
+## 1.151.8
+
+`POST /api/stock/bulk-book` geeft `receipts` terug, het aantal echt geboekte ontvangsten; alleen dan opent de kaart "Bestanden bij deze ontvangst". De kop "Leverancier (nummer)" in het importbestand voor nieuwe artikelen viel samen met "Leverancier" en heet nu "Nummer leverancier". Het scherm verwachtte bij deze import de velden `hidden` en `sheet`, die alleen de gewone import stuurt. Melding: TAK-0689.
+
+## 1.151.7
+
+`PdfRebuild` haalt ASCII85Decode en ASCIIHexDecode van streams af (`PdfAscii`) en controleert het resultaat opnieuw op decompressiebommen; LZW en RunLength blijven geweigerd. De catalogus laat een PDF van een subartikel weg als het hoofdproduct hetzelfde bestand toont. De zijbalk houdt op pagina's zonder groep de stand die hij had. Melding: TAK-0682, TAK-0683, TAK-0681.
+
 ## 1.151.6
 
 VPS task 018 fetches the requests of the old website into the production Hub (`0031 --aanvragen`), each request once. It does nothing on the test stand or when the old website is no longer on the server. Melding: TAK-0685.
