@@ -10,6 +10,7 @@ use App\Domains\Inquiries\InquiryPersonData;
 use App\Domains\Inquiries\Mail\InquiryConversation;
 use App\Domains\Inquiries\Mail\Jobs\SendInquiryReplyJob;
 use App\Domains\Push\Jobs\SendWebPush;
+use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -310,6 +311,47 @@ final class InquiryMailTest extends TestCase
         $this->assertStringContainsString('Acht &lt;stuks&gt;.', json_encode($sent, JSON_THROW_ON_ERROR));
         $this->assertSame('verzonden', $inquiry->messages()->where('direction', 'uit')->sole()->status);
         Http::assertSent(static fn (Request $request): bool => str_contains($request->url(), 'aanvraag%40aquatechservice.nl/messages/uit-1/send'));
+    }
+
+    /** Melding: TAK-0696, TAK-0697: each website its own logo, name and address, and the logo from that website when this Hub shows it. */
+    public function test_a_reply_has_the_logo_and_details_of_the_website_it_is_about(): void
+    {
+        config(['app.url' => 'https://hub.example.test', 'website.hosts' => ['aquatechservice.nl', 'www.aquatechservice.nl']]);
+        $settings = new Settings;
+        $settings->set('quoteProfile', ['phone' => '0341 000000', 'email' => 'info@aquatechservice.nl', 'website' => 'iets-anders.example']);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->reply($this->inquiry())->assertCreated();
+        $this->reply($this->inquiry(Inquiry::SHOP))->assertCreated();
+        config(['website.hosts' => []]);
+        $this->reply($this->inquiry())->assertCreated();
+        (new DocumentLayout($settings))->save(['companyPhone' => '0341 111111'] + (new DocumentLayout($settings))->get(DocumentLayout::TRADE), DocumentLayout::TRADE);
+        $this->reply($this->inquiry(Inquiry::SHOP))->assertCreated();
+
+        [$service, $shop, $elsewhere, $ownPhone] = array_map(static function (array $mail): string {
+            $html = data_get($mail, 'content.body.content');
+
+            return is_string($html) ? $html : '';
+        }, array_values($this->outgoing));
+
+        $this->assertMatchesRegularExpression('#<img src="https://aquatechservice\.nl/storage/mail-logo/[a-f0-9]{40}\.png"[^>]* alt="AquaTechService"#', $service);
+        $this->assertStringContainsString('AquaTechService · 0341 000000 · info@aquatechservice.nl · aquatechservice.nl<', $service);
+        $this->assertStringNotContainsStringIgnoringCase('aquatechshop', $service);
+
+        $this->assertStringContainsString('<img src="https://hub.example.test/assets/aquatechshop-logo.png" width="199" height="40" alt="Aquatechshop"', $shop);
+        $this->assertStringContainsString('bgcolor="#ffffff"', $shop);
+        $this->assertStringContainsString('>Aquatechshop · aquatechshop.nl<', $shop);
+        $this->assertStringNotContainsStringIgnoringCase('aquatechservice', $shop);
+        $this->assertStringNotContainsString('0341 000000', $shop);
+        $this->assertStringContainsString('>Aquatechshop · 0341 111111 · aquatechshop.nl<', $ownPhone);
+
+        $this->assertStringContainsString('<img src="https://hub.example.test/api/mail-logo/', $elsewhere);
+    }
+
+    /** The mail takes the size of the logo from MailSite, so that must be the size of the file. */
+    public function test_the_logo_of_the_shop_is_there_in_the_size_of_the_mail(): void
+    {
+        $size = getimagesize(base_path('../frontend/shop-assets/aquatechshop-logo.png'));
+        $this->assertSame([432, 87], [$size[0] ?? 0, $size[1] ?? 0]);
     }
 
     /** Melding: TAK-0665: on a phone the answer can get lost, and then the same reply is sent again. */

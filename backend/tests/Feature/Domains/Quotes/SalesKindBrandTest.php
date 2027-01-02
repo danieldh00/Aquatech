@@ -16,6 +16,7 @@ use App\Domains\Quotes\QuoteMail;
 use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Settings;
+use App\Domains\Website\Forms\ConfirmationMail;
 use App\Domains\WorkOrders\Mail\AppointmentMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -142,6 +143,27 @@ final class SalesKindBrandTest extends TestCase
         $this->assertStringContainsString('Aquatech Nederland', $bodies[0]);
         $this->assertStringContainsString('bgcolor="#0a5a2a"', $bodies[1]);
         $this->assertStringContainsString('Tuinaanleg Test', $bodies[1]);
+    }
+
+    /** Melding: TAK-0697. */
+    public function test_the_confirmation_of_the_website_leaves_in_the_look_of_that_website(): void
+    {
+        config(['mail.default' => 'graph', 'website.hosts' => ['aquatechservice.nl']]);
+        $this->app->forgetInstance(GraphTokenProvider::class);
+        $this->saveLayout('installatie', ['companyName' => 'Tuinaanleg Test', 'companyWebsite' => 'iets-anders.example']);
+        Http::fake([
+            'login.microsoftonline.com/*' => Http::response(['access_token' => 'tok', 'expires_in' => 3599]),
+            'graph.microsoft.com/*' => Http::response('', 202),
+        ]);
+        Mail::to('klant@example.com')->send(new ConfirmationMail('Uw bericht', 'Dank u wel.', null));
+
+        [[$request]] = Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'sendMail'))->values()->all();
+        $html = data_get($request->data(), 'message.body.content');
+        $this->assertIsString($html);
+        $this->assertStringContainsString('<img src="https://aquatechservice.nl/storage/mail-logo/', $html);
+        $this->assertStringContainsString('Tuinaanleg Test', $html);
+        $this->assertStringContainsString('aquatechservice.nl</td>', $html);
+        $this->assertStringNotContainsString('X-Aquatech-Site', $request->body());
     }
 
     public function test_the_mail_texts_follow_the_kind_and_an_empty_installatie_text_is_that_of_handel(): void

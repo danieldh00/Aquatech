@@ -3,6 +3,7 @@
 namespace App\Domains\Mail;
 
 use App\Domains\Settings\CompanyProfile;
+use App\Domains\Settings\DocumentLayout;
 
 /**
  * Puts the body of a mail in the house style of the organisation (ADR 0113): a header with the logo (or the company
@@ -19,7 +20,7 @@ final class MailFrame
     /** Tells the transport for which kind of sale a mail is (ForSalesKind). */
     public const string KIND_HEADER = 'X-Aquatech-Soort';
 
-    public function __construct(private readonly MailLayout $layout, private readonly CompanyProfile $company) {}
+    public function __construct(private readonly MailLayout $layout, private readonly CompanyProfile $company, private readonly DocumentLayout $documents) {}
 
     /** Whether the body is already a whole HTML document (then it keeps its own look). */
     public static function isDocument(string $html): bool
@@ -29,10 +30,12 @@ final class MailFrame
 
     /**
      * The mail in the stored layout; a body that is a whole document stays as it is.
+     *
+     * @param  MailSite|null  $site  the website the mail comes from, which also decides the kind
      */
-    public function wrap(string $bodyHtml, ?string $kind = null): string
+    public function wrap(string $bodyHtml, ?string $kind = null, ?MailSite $site = null): string
     {
-        return self::isDocument($bodyHtml) ? $bodyHtml : $this->render($bodyHtml, null, null, true, $kind);
+        return self::isDocument($bodyHtml) ? $bodyHtml : $this->render($bodyHtml, null, null, true, $site->kind ?? $kind, $site);
     }
 
     /**
@@ -44,17 +47,30 @@ final class MailFrame
      * @param  bool  $hostedLogo  point the logo at the public address of the app instead of embedding it: a mail with
      *                            an inline base64 image is scored as junk (the preview cannot, its logo is not saved)
      * @param  string|null  $kind  handel or installatie: in the look and with the company block of that kind (ADR 0175)
+     * @param  MailSite|null  $site  the website the mail comes from: with its logo, name and address
      */
-    public function render(string $bodyHtml, ?array $button = null, ?array $style = null, bool $hostedLogo = false, ?string $kind = null): string
+    public function render(string $bodyHtml, ?array $button = null, ?array $style = null, bool $hostedLogo = false, ?string $kind = null, ?MailSite $site = null): string
     {
         $look = $style ?? $this->layout->style(null, $kind);
         $company = $this->company->get($kind);
-        $band = $look['headerStyle'] === 'band';
+        if ($site !== null) {
+            $company['website'] = $site->website;
+        }
+        if ($site?->name !== null) {
+            // The general phone number and address are those of the other website: only what the kind has of its own.
+            $own = $this->documents->company($kind);
+            $company = [...$company, 'name' => $site->name, 'phone' => $own['phone'] ?? '', 'email' => $own['email'] ?? ''];
+        }
+        $band = $look['headerStyle'] === 'band' && $site?->logo === null;
         $align = $look['logoPosition'] === 'center' ? 'center' : 'left';
         $ink = $band ? '#ffffff' : $look['headerColor'];
         $name = self::e($company['name']);
         $logo = $look['logo'];
-        $source = $logo === null ? '' : ($hostedLogo ? MailLogo::url($logo['hash']) : $logo['data_url']);
+        $source = $logo === null ? '' : ($hostedLogo ? MailLogo::url($logo['hash'], $site?->origin) : $logo['data_url']);
+        if ($site?->logo !== null) {
+            $source = $site->logo['url'];
+            $logo = ['height' => $look['logoHeight'], 'width' => (int) round($look['logoHeight'] * $site->logo['ratio'])];
+        }
         $brand = $logo !== null
             ? '<img src="'.self::e($source).'" width="'.$logo['width'].'" height="'.$logo['height'].'" alt="'.$name.'" style="display:block;border:0;height:'.$logo['height'].'px;width:'.$logo['width'].'px;max-width:100%'.($align === 'center' ? ';margin:0 auto' : '').'">'
             : '<span style="font-size:18px;font-weight:700;color:'.$ink.'">'.$name.'</span>';

@@ -2,6 +2,8 @@
 
 namespace App\Domains\Website\Forms;
 
+use App\Domains\Inquiries\Inquiry;
+use App\Domains\Mail\MailSite;
 use App\Domains\Mail\MailTemplate;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -10,6 +12,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 
 /**
  * Tells the visitor that the form arrived. It goes to an address that anyone can fill in, so it only has the text of the settings
@@ -35,6 +38,12 @@ final class ConfirmationMail extends Mailable implements ShouldBeEncrypted, Shou
     public function envelope(): Envelope
     {
         return new Envelope(subject: $this->mailSubject, replyTo: $this->answerTo === null ? [] : [new Address($this->answerTo)]);
+    }
+
+    /** In the look of the website (Melding: TAK-0697). */
+    public function headers(): Headers
+    {
+        return new Headers(text: [MailSite::HEADER => Inquiry::SERVICE]);
     }
 
     public function content(): Content
