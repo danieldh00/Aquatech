@@ -120,8 +120,15 @@ describe('aanvragen in the mobile app', () => {
     expect(pwaActions.value.map((action) => action.label)).toEqual(['Bellen', 'Antwoorden'])
     pwaActions.value[1]?.run?.()
     expect(document.activeElement?.tagName).toBe('TEXTAREA')
+    const field = wrapper.get('textarea').element
+    expect(field.selectionStart).toBe(field.value.indexOf('\n\n') + 2)
 
+    await wrapper.get('textarea').setValue('Beste,\n\nHalf antw\n\nMet vriendelijke groet,')
+    pwaActions.value[1]?.run?.()
+    expect(field.selectionStart).toBe('Beste,\n\nHalf antw'.length)
     await wrapper.get('textarea').setValue('Ja, die past.')
+    pwaActions.value[1]?.run?.()
+    expect(field.selectionStart).toBe('Ja, die past.'.length)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     routes[reply] = [201, { inquiry: { ...inquiry, status: 'wacht_op_klant', status_label: 'Wacht op klant', messages: [own] } }]
@@ -214,6 +221,18 @@ describe('aanvragen in the mobile app', () => {
     await refreshSession()
     const { wrapper } = await show(PwaStartView, '/')
     expect(wrapper.findAll('a').find((link) => link.attributes('href') === '/aanvragen')?.text()).toContain('3 te beantwoorden')
+  })
+
+  it.each([
+    ['the session has ended', [401, { message: 'Unauthenticated.' }], '/app/inloggen?terug=%2Fpwa%2F'],
+    ['2FA has to be set up first', [200, { ...owner, two_factor_enabled: false }], '/app/beveiliging'],
+  ] as const)('leaves Start when the app comes back and %s', async (_, answer, address) => {
+    await show(PwaStartView, '/')
+    const replace = vi.fn()
+    vi.stubGlobal('location', { pathname: '/pwa/', search: '', replace })
+    vi.stubGlobal('fetch', routeFetcher({ 'GET /api/me': [...answer] }))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => { expect(replace).toHaveBeenCalledWith(address) })
   })
 
   it('shows the figures without links to screens the app does not have', async () => {

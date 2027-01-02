@@ -306,21 +306,20 @@ function backToPassword(): void {
   background: color-mix(in srgb, var(--at-navy) 88%, var(--color-surface));
 }
 
-/* The fixed colours of the Microsoft logo. */
 .ms-red {
-  fill: #f25022;
+  fill: var(--ms-red);
 }
 
 .ms-green {
-  fill: #7fba00;
+  fill: var(--ms-green);
 }
 
 .ms-blue {
-  fill: #00a4ef;
+  fill: var(--ms-blue);
 }
 
 .ms-yellow {
-  fill: #ffb900;
+  fill: var(--ms-yellow);
 }
 
 .or {

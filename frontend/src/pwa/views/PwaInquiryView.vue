@@ -10,12 +10,13 @@ import UiField from '@/components/ui/UiField.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { can, moduleOn, refreshSession } from '@/session'
+import { can, moduleOn } from '@/session'
 import AanvraagGesprek from '@/views/aanvragen/AanvraagGesprek.vue'
 
 import { usePwaActions, useAppReturn, type PwaAction } from '../in-pwa'
 import PwaMaybeLink from '../PwaMaybeLink.vue'
 import { screenAllowed } from '../pwa-screens'
+import { updateSession } from '../session-end'
 
 /*
  * One aanvraag in the mobile app (Melding: TAK-0665): the conversation with the reply of the pc screen itself, who handles
@@ -62,7 +63,7 @@ function changed(next: Inquiry): void {
   if (current?.inquiry.id !== next.id) return
   const moved = current.inquiry.status !== next.status
   current.inquiry = next
-  if (moved) refreshSession().catch(() => undefined)
+  if (moved) void updateSession()
 }
 
 async function change(input: InquiryChange): Promise<void> {
