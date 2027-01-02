@@ -376,6 +376,15 @@ final class ArticleFileTest extends TestCase
         $this->postJson('/api/articles/import', ['file' => $this->upload($bytes), 'apply' => true, 'from' => -1])->assertUnprocessable()->assertJsonValidationErrors('from');
     }
 
+    public function test_a_file_with_more_than_2000_new_articles_is_refused(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        // Without a name: wrong rows count too and are checked quickly.
+        $rows = fn (int $count): array => array_map(static fn (int $number): array => ['Code' => "NIEUW.$number"], range(1, $count));
+        $this->import($this->file($rows(2000)))->assertOk()->assertJsonPath('counts.fout', 2000);
+        $this->import($this->file($rows(2001)))->assertUnprocessable()->assertSee('meer dan 2000 nieuwe artikelen');
+    }
+
     public function test_the_stock_limits_need_the_right_to_change_stock(): void
     {
         $article = $this->article('A.1');

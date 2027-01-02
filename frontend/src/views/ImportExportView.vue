@@ -243,7 +243,7 @@ function apply(): Promise<void> | undefined {
       <UiField
         v-slot="{ id, describedBy }"
         label="Excel-bestand"
-        hint="Hoogstens 5000 artikelen en 10 MB. De eerste regel bevat de kolomnamen."
+        hint="Hoogstens 5000 artikelen, waarvan 2000 nieuwe, en 10 MB. De eerste regel bevat de kolomnamen."
       >
         <input
           :id="id"
