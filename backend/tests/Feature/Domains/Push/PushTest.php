@@ -238,6 +238,7 @@ final class PushTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/push/test')->assertOk()->assertExactJson(['phones' => 0, 'problems' => []]);
+        $this->postJson('/api/push/subscriptions', self::phone('https://db5p.notify.windows.com/w/?token=x'))->assertUnprocessable()->assertJsonValidationErrors(['endpoint' => 'Edge']);
         foreach (['een', 'twee'] as $name) {
             $this->postJson('/api/push/subscriptions', self::phone('https://web.push.apple.com/'.$name))->assertCreated();
         }
@@ -248,12 +249,29 @@ final class PushTest extends TestCase
             return $answer instanceof \Closure ? $answer() : $answer;
         });
 
-        // One that cannot be reached: the other phone is not tried.
+        // One that cannot be reached: the other phone of the same service is not tried.
         $first = $this->postJson('/api/push/test')->assertOk()->assertJsonPath('phones', 0)->assertJsonPath('problems', [PushOutcome::Unreachable->problem()]);
         $this->assertStringNotContainsString('push.apple.com', (string) $first->getContent());
         $this->postJson('/api/push/test')->assertJsonPath('phones', 0)->assertJsonPath('problems', [PushOutcome::Refused->problem(), PushOutcome::Busy->problem()]);
         $this->postJson('/api/push/test')->assertJsonPath('phones', 1)->assertJsonPath('problems', [PushOutcome::Gone->problem()]);
         $this->assertDatabaseCount('push_subscriptions', 1);
+    }
+
+    public function test_one_push_service_out_of_reach_does_not_hold_up_the_phones_of_another(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        foreach (['https://web.push.apple.com/een', 'https://fcm.googleapis.com/fcm/send/twee', 'https://web.push.apple.com/drie'] as $address) {
+            $this->postJson('/api/push/subscriptions', self::phone($address))->assertCreated();
+        }
+        $tried = [];
+        Http::fake(function (ClientRequest $request) use (&$tried): mixed {
+            $tried[] = (string) parse_url($request->url(), PHP_URL_HOST);
+
+            return str_contains($request->url(), 'apple') ? throw new ConnectionException('weg') : Http::response('', 201);
+        });
+        $this->postJson('/api/push/test')->assertExactJson(['phones' => 1, 'problems' => [PushOutcome::Unreachable->problem()]]);
+        sort($tried);
+        $this->assertSame(['fcm.googleapis.com', 'web.push.apple.com'], $tried);
     }
 
     public function test_the_job_encrypts_and_signs_and_forgets_a_phone_that_is_gone(): void

@@ -58,17 +58,21 @@ enum PushTopic: string
         };
     }
 
-    /** The right the user needs for this kind (the right of what the notification is about). */
-    public function right(): string
+    /**
+     * The rights the user needs for this kind: of what the notification is about, and of the screen it opens.
+     *
+     * @return list<string>
+     */
+    public function rights(): array
     {
         return match ($this) {
-            self::WorkOrders => 'mobiel.werkorders',
-            self::Attention => 'mobiel.inkoop',
-            self::ServiceRequests => 'werkorders.inzien',
-            self::CustomerNotes => 'mobiel.klanten',
-            self::NewInquiries => 'klanten.bewerken',
-            self::Inquiries => 'klanten.inzien',
-            self::Test => 'mobiel.app',
+            self::WorkOrders => ['mobiel.werkorders'],
+            self::Attention => ['mobiel.inkoop'],
+            self::ServiceRequests => ['werkorders.inzien'],
+            self::CustomerNotes => ['mobiel.klanten'],
+            self::NewInquiries => ['klanten.bewerken', 'mobiel.klanten'],
+            self::Inquiries => ['klanten.inzien'],
+            self::Test => ['mobiel.app'],
         };
     }
 }

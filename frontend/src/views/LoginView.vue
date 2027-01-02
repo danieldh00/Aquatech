@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { completeTwoFactorChallenge, login } from '@/api/auth'
 import { microsoftEnabled, startMicrosoftSignIn } from '@/api/microsoft'
 import { fetchSetupOpen } from '@/api/setup'
+import SignInFrame from '@/components/SignInFrame.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiHelp from '@/components/ui/UiHelp.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -87,13 +88,21 @@ function toggleRecovery(): void {
   useRecovery.value = !useRecovery.value
   code.value = ''
 }
+
+/** Another account, or no phone at hand: start over. */
+function backToPassword(): void {
+  step.value = 'password'
+  useRecovery.value = false
+  code.value = ''
+  error.value = null
+}
 </script>
 
 <template>
-  <div class="login">
+  <SignInFrame>
     <form
       v-if="step === 'password'"
-      class="card form"
+      class="form"
       novalidate
       @submit.prevent="submitPassword"
     >
@@ -104,47 +113,86 @@ function toggleRecovery(): void {
       >
         Je wachtwoord is ingesteld. Log nu in met je e-mailadres en het nieuwe wachtwoord.
       </UiAlert>
-      <label for="email">E-mailadres of gebruikersnaam</label>
-      <input
-        id="email"
-        v-model="email"
-        class="input"
-        type="text"
-        autocapitalize="none"
-        spellcheck="false"
-        autocomplete="username"
-        required
-        :aria-invalid="fieldError('email') ? 'true' : undefined"
-        :aria-describedby="fieldError('email') ? 'email-error' : undefined"
-      >
-      <p
-        v-if="fieldError('email')"
-        id="email-error"
-        class="field-error"
-      >
-        {{ fieldError('email') }}
-      </p>
-      <label for="password">Wachtwoord</label>
-      <input
-        id="password"
-        v-model="password"
-        class="input"
-        type="password"
-        autocomplete="current-password"
-        required
-        :aria-invalid="fieldError('password') ? 'true' : undefined"
-        :aria-describedby="fieldError('password') ? 'password-error' : undefined"
-      >
-      <p
-        v-if="fieldError('password')"
-        id="password-error"
-        class="field-error"
-      >
-        {{ fieldError('password') }}
-      </p>
+      <template v-if="microsoft">
+        <button
+          class="btn microsoft"
+          type="button"
+          :disabled="busy"
+          @click="withMicrosoft"
+        >
+          <svg
+            viewBox="0 0 21 21"
+            width="20"
+            height="20"
+            aria-hidden="true"
+          >
+            <path
+              class="ms-red"
+              d="M0 0h10v10H0z"
+            />
+            <path
+              class="ms-green"
+              d="M11 0h10v10H11z"
+            />
+            <path
+              class="ms-blue"
+              d="M0 11h10v10H0z"
+            />
+            <path
+              class="ms-yellow"
+              d="M11 11h10v10H11z"
+            />
+          </svg>
+          Inloggen met Microsoft
+        </button>
+        <p class="or">
+          of met je wachtwoord
+        </p>
+      </template>
+      <div class="field">
+        <label for="email">E-mailadres of gebruikersnaam</label>
+        <input
+          id="email"
+          v-model="email"
+          class="input"
+          type="text"
+          autocapitalize="none"
+          spellcheck="false"
+          autocomplete="username"
+          required
+          :aria-invalid="fieldError('email') ? 'true' : undefined"
+          :aria-describedby="fieldError('email') ? 'email-error' : undefined"
+        >
+        <p
+          v-if="fieldError('email')"
+          id="email-error"
+          class="field-error"
+        >
+          {{ fieldError('email') }}
+        </p>
+      </div>
+      <div class="field">
+        <label for="password">Wachtwoord</label>
+        <input
+          id="password"
+          v-model="password"
+          class="input"
+          type="password"
+          autocomplete="current-password"
+          required
+          :aria-invalid="fieldError('password') ? 'true' : undefined"
+          :aria-describedby="fieldError('password') ? 'password-error' : undefined"
+        >
+        <p
+          v-if="fieldError('password')"
+          id="password-error"
+          class="field-error"
+        >
+          {{ fieldError('password') }}
+        </p>
+      </div>
       <UiHelp
         id="remember-hint"
-        class="remember-row"
         text="Dit apparaat blijft 30 dagen ingelogd, ook na sluiten van de browser. Alleen op je eigen apparaat."
       >
         <label class="remember">
@@ -170,27 +218,11 @@ function toggleRecovery(): void {
       >
         Inloggen
       </button>
-      <p class="hint">
-        Daarna vraagt de app om de code uit je authenticator-app.
-      </p>
-      <template v-if="microsoft">
-        <p class="or">
-          of
-        </p>
-        <button
-          class="btn btn-secondary microsoft"
-          type="button"
-          :disabled="busy"
-          @click="withMicrosoft"
-        >
-          Inloggen met Microsoft
-        </button>
-      </template>
     </form>
 
     <form
       v-else
-      class="card form"
+      class="form"
       novalidate
       @submit.prevent="submitCode"
     >
@@ -201,16 +233,18 @@ function toggleRecovery(): void {
       >
         Microsoft vroeg niet om een tweede stap. Vul daarom nog de code uit je app in.
       </p>
-      <label for="code">{{ useRecovery ? 'Herstelcode' : 'Code uit je authenticator-app' }}</label>
-      <input
-        id="code"
-        ref="codeInput"
-        v-model="code"
-        class="input"
-        :inputmode="useRecovery ? 'text' : 'numeric'"
-        :autocomplete="useRecovery ? 'off' : 'one-time-code'"
-        required
-      >
+      <div class="field">
+        <label for="code">{{ useRecovery ? 'Herstelcode' : 'Code uit je authenticator-app' }}</label>
+        <input
+          id="code"
+          ref="codeInput"
+          v-model="code"
+          class="input code"
+          :inputmode="useRecovery ? 'text' : 'numeric'"
+          :autocomplete="useRecovery ? 'off' : 'one-time-code'"
+          required
+        >
+      </div>
       <p
         v-if="error"
         class="form-error"
@@ -226,43 +260,75 @@ function toggleRecovery(): void {
         Bevestigen
       </button>
       <button
-        class="btn-link"
+        class="btn btn-secondary"
         type="button"
         @click="toggleRecovery"
       >
         {{ useRecovery ? 'Code uit de app gebruiken' : 'Een herstelcode gebruiken' }}
       </button>
+      <button
+        class="btn-link"
+        type="button"
+        @click="backToPassword"
+      >
+        Terug naar inloggen
+      </button>
     </form>
-  </div>
+  </SignInFrame>
 </template>
 
 <style scoped>
-.login {
+.field {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field .input.code {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+  text-align: center;
+}
+
+.microsoft {
+  display: flex;
+  gap: 12px;
+  align-items: center;
   justify-content: center;
-  padding: 72px 0;
+  border: 0;
+  background: var(--at-navy);
+  color: var(--color-inverse-text);
 }
 
-.login .card {
-  width: 100%;
-  max-width: 400px;
-  padding: 32px;
+.microsoft:hover {
+  background: color-mix(in srgb, var(--at-navy) 88%, var(--color-surface));
 }
 
-h1 {
-  margin-bottom: 16px;
+/* The fixed colours of the Microsoft logo. */
+.ms-red {
+  fill: #f25022;
 }
 
-.btn-primary {
-  margin-top: 16px;
+.ms-green {
+  fill: #7fba00;
+}
+
+.ms-blue {
+  fill: #00a4ef;
+}
+
+.ms-yellow {
+  fill: #ffb900;
 }
 
 .or {
   display: flex;
   gap: 12px;
   align-items: center;
-  margin: 16px 0;
+  margin: 0;
   color: var(--color-text-muted);
+  font-size: 0.875rem;
 }
 
 .or::before,
@@ -270,14 +336,6 @@ h1 {
   flex: 1;
   border-top: 1px solid var(--color-border);
   content: '';
-}
-
-.microsoft {
-  width: 100%;
-}
-
-.remember-row {
-  margin-top: 4px;
 }
 
 .remember {

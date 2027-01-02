@@ -149,6 +149,29 @@ describe('aanvragen in the mobile app', () => {
     expect(wrapper.get('textarea').element.value).toContain('Beste Petra')
   })
 
+  it('never mails a reply twice after the app was closed on it', async () => {
+    const routes: Routes = { [open]: [200, detail], [reply]: [500, { message: 'x' }] }
+    stub(routes)
+    const first = await show(PwaInquiryView, `/aanvragen/${id}`, { id })
+    await first.wrapper.get('textarea').setValue('Ja, die past.')
+    await first.wrapper.get('form').trigger('submit')
+    await flushPromises()
+    first.wrapper.unmount()
+    mounted = []
+
+    // Opened again: the same reply goes out with the same key, and the screen is left before the answer is in.
+    routes[reply] = [201, { inquiry: { ...inquiry, messages: [own] } }]
+    const second = await show(PwaInquiryView, `/aanvragen/${id}`, { id })
+    await second.wrapper.get('form').trigger('submit')
+    second.wrapper.unmount()
+    mounted = []
+    await flushPromises()
+    const keys = sent.filter((request) => request.route === reply).map((request) => request.key)
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+    expect(Object.keys(localStorage).filter((key) => key.includes(`aanvraag:${id}`))).toEqual([])
+  })
+
   it('opens another aanvraag from a notification with its own content', async () => {
     stub({ [open]: [200, detail], [`GET /api/inquiries/${other}`]: [200, { ...detail, inquiry: { ...inquiry, id: other, number: 'AS-1002', note: '' } }] })
     const { wrapper } = await show(PwaInquiryView, `/aanvragen/${id}`, { id })

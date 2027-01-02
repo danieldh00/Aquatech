@@ -13,7 +13,6 @@ import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { useSubmit } from '@/composables/useSubmit'
 import DraftNotice from '@/offline/DraftNotice.vue'
 import { useDraft } from '@/offline/useDraft'
-import { attemptKeys } from '@/pwa/attempt-keys'
 import { inPwa } from '@/pwa/in-pwa'
 import { can, session } from '@/session'
 
@@ -32,13 +31,21 @@ const sending = useSubmit()
 const retrying = useSubmit()
 const reply = ref('')
 const replyBlock = useDirtyBlock('Antwoord', () => reply.value)
+/**
+ * The last reply that was tried, with its key. The server may have sent it while its answer got lost, so the key stays with the
+ * draft: the same reply, also after the app was closed, never mails twice.
+ */
+interface Attempt { content: string; key: string }
+const attempt = ref<Attempt | null>(null)
 /** A phone closes an app in the background, so in the mobile app a half-written reply is kept (Melding: TAK-0665). */
 const inApp = inPwa()
-const kept = useDraft<string>({
-  read: () => (replyBlock.dirty.value ? reply.value : null),
-  restore: (text) => { reply.value = text },
+const kept = useDraft<{ text: string; attempt: Attempt | null }>({
+  read: () => (replyBlock.dirty.value ? { text: reply.value, attempt: attempt.value } : null),
+  restore: (value) => {
+    reply.value = value.text
+    attempt.value = value.attempt
+  },
 })
-const attempts = attemptKeys()
 const form = useTemplateRef<HTMLFormElement>('form')
 /** An aanvraag that came in by mail is the first mail itself. */
 const showsForm = computed(() => props.inquiry.kind !== 'mail' || props.inquiry.messages.length === 0)
@@ -53,6 +60,7 @@ let closed = false
 function prefill(): void {
   // The server gives this name to a mail without one.
   const name = props.inquiry.name === 'Onbekende afzender' ? 'klant' : props.inquiry.name
+  attempt.value = null
   reply.value = `Beste ${name},\n\n\n\nMet vriendelijke groet,\n${session.user?.name ?? ''}`
   replyBlock.markClean()
 }
@@ -95,11 +103,15 @@ defineExpose({ insert, startReply })
 
 async function send(status: 'wacht_op_klant' | 'afgehandeld'): Promise<void> {
   const content = { message: reply.value, status }
+  const text = JSON.stringify(content)
+  const key = attempt.value?.content === text ? attempt.value.key : crypto.randomUUID()
+  attempt.value = { content: text, key }
   const done = await sending.run(async () => {
-    emit('changed', await replyInquiry(props.inquiry.id, content.message, status, attempts.of(content)))
-    attempts.done(content)
+    emit('changed', await replyInquiry(props.inquiry.id, content.message, status, key))
   })
   if (!done) return
+  // Also when this screen was left while sending: nothing watches the field any more then.
+  kept.clear()
   prefill()
   follow()
 }

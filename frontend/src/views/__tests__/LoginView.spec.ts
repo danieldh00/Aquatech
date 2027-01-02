@@ -173,6 +173,14 @@ describe('LoginView', () => {
     expect(wrapper.get('label[for="code"]').text()).toBe('Herstelcode')
   })
 
+  it('goes back from the code to the password', async () => {
+    const { wrapper } = await mountAt('/inloggen', { 'POST /api/auth/login': [200, { two_factor: true }] })
+    await signIn(wrapper)
+    await wrapper.findAll('button').find((b) => b.text() === 'Terug naar inloggen')?.trigger('click')
+    expect(wrapper.find('#code').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('#password').element.value).toBe('')
+  })
+
   it('shows a password field error under the password field', async () => {
     const { wrapper } = await mountAt('/inloggen', {
       'POST /api/auth/login': [422, { message: 'Invalid.', errors: { password: ['Vul je wachtwoord in.'] } }],

@@ -62,6 +62,8 @@ const compact = ref(remembered(COMPACT_KEY) === '1')
 const userMenuOpen = ref(false)
 const { busy, error, run } = useSubmit()
 
+/** The screens around signing in fill the whole window (SignInFrame). */
+const ownFrame = computed(() => ['login', 'first-start', 'set-password', 'microsoft-return'].includes(String(route.name)))
 const signedIn = computed(() => session.user !== null)
 /** A customer (role of the kind klant) gets no sidebar, like in the old app: only the navy top bar with the title "Mijn portaal". */
 const customerOnly = computed(() => session.user?.role?.kind === 'klant')
@@ -291,6 +293,7 @@ async function onSignOut(): Promise<void> {
 
 <template>
   <header
+    v-if="!ownFrame"
     class="topbar"
     :data-part="showParts ? part || 'both' : undefined"
   >

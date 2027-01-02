@@ -236,6 +236,14 @@ final class InquiryMailTest extends TestCase
         $this->mail('m4', 'RE: Offerte tuin ['.$inquiry->number().']');
         $this->read();
         $this->assertSame([$new, [$handler->id, 'Antwoord op '.$inquiry->number(), 'De klant heeft geantwoord op een aanvraag die jij behandelt.', '/aanvragen/'.$inquiry->id]], $this->notifications());
+
+        // Without the screen Aanvragen in the mobile app, a tap opens Start.
+        $limited = User::factory()->withRights('klanten.inzien', 'klanten.bewerken', 'mobiel.planning')->create();
+        $this->giveAPhone($limited);
+        $inquiry->forceFill(['assigned_to' => $limited->id])->save();
+        $this->mail('m5', 'RE: Offerte tuin ['.$inquiry->number().']');
+        $this->read();
+        $this->assertSame([$limited->id, '/'], [$this->notifications()[2][0], $this->notifications()[2][3]]);
     }
 
     public function test_a_stranger_who_guesses_a_number_does_not_get_into_the_aanvraag(): void
