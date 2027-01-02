@@ -1,5 +1,5 @@
 # Website aquatechservice.nl in the Hub
-Content, images, settings, keys and figures of the website, taken over from its own containers. The Hub can show it on its own addresses; the website still serves itself until the switch. Managed in Aquatechservice > Website. Being built in parts. Melding: TAK-0635.
+Content, images, settings, keys and figures of the website, taken over from its own containers. Since 2027-01-02 the Hub shows aquatechservice.nl itself; the old containers only wait for the clean-up. Managed in Aquatechservice > Website. Melding: TAK-0635.
 Where: backend/app/Domains/Website/, backend/routes/website.php, frontend/src/website/, frontend/src/views/website/, frontend/src/page-builder/, frontend/website-assets/, ops/docker/web/templates/website.conf.template
 ADR: 0196
 
@@ -10,7 +10,7 @@ ADR: 0196
 - Images: only JPEG, PNG, WebP and GIF by their content, under `images/`.
 - Shown on the names in `WEBSITE_HOSTS` (stack `.env`, a space in between; empty = off). `WebsiteAddress` decides per request; nginx has a `server` of its own for them. Only aquatechservice.nl itself is for search engines and measures visitors, every other name is noindex.
 - `/login` of the website goes to the Hub.
-- Contact and quote form (`Forms/`): `POST /contact/vraag/indienen` stores an aanvraag (site `aquatechservice`, with `source` and `campaign` of the visit) and its photo at once; then two mails go through the queue: everything to the recipients in the settings of the website, and the fixed text of the settings to the visitor. Without mail or recipients the aanvraag is there all the same. Limits: 5 per visitor in 10 minutes, 300 per hour together, 60 photos and 60 confirmations per hour; Turnstile when both keys are filled in. `GET /contact/adres` finds the address of a postcode.
+- Contact and quote form (`Forms/`): `POST /contact/vraag/indienen` stores an aanvraag (site `aquatechservice`, with `source` and `campaign` of the visit) and its photo at once; then two mails go through the queue: everything to the recipients in the settings of the website, and the fixed text of the settings to the visitor, in the look of the website (`MailSite`, mail-layout.md). Without mail or recipients the aanvraag is there all the same. Limits: 5 per visitor in 10 minutes, 300 per hour together, 60 photos and 60 confirmations per hour; Turnstile when both keys are filled in. `GET /contact/adres` finds the address of a postcode.
 - Page cache (`Pages/PageCache.php`): files in store `website`, cleared by every save of a model in `Website/Models` and by `website:inlezen`. A kept page does no query. Header `X-Page-Cache: hit|miss|bypass`.
 - Uploaded images come from `site_files` (`Pages/ImageController.php`), the ones of the old site from `frontend/website-assets/storage/`.
 - Build: `npm run build-website`. `dist-website/` goes into the web image, its `manifest.json` and `website.mjs` (loaded by `src/shop/ssr.ts` for every page that is not `Shop/…`) into the app image. Keep the white space and attribute order of the templates: they are the markup of the old site.

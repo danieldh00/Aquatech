@@ -9,7 +9,7 @@ use App\Domains\Inquiries\InquiryMessage;
 use App\Domains\Inquiries\InquiryPush;
 use App\Domains\Inquiries\Mail\Jobs\SendInquiryReplyJob;
 use App\Domains\Mail\MailFrame;
-use App\Domains\Settings\DocumentLayout;
+use App\Domains\Mail\MailSite;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -252,7 +252,7 @@ final class InquiryConversation
             $paragraphs .= '<p style="margin:0 0 14px">'.nl2br(e($paragraph), false).'</p>';
         }
 
-        return $this->frame->wrap($paragraphs, $site === Inquiry::SERVICE ? DocumentLayout::INSTALLATION : DocumentLayout::TRADE);
+        return $this->frame->wrap($paragraphs, site: MailSite::of($site));
     }
 
     /** What went wrong, for the screen; an unknown error only by its name, because it can hold the text of a mail. */

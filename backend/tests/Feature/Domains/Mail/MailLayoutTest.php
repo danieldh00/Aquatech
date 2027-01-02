@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Mail;
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\MailFrame;
 use App\Domains\Mail\MailLayout;
+use App\Domains\Mail\MailLogo;
 use App\Domains\Mail\RenderedMail;
 use App\Domains\Mail\TestMail;
 use App\Domains\Settings\DocumentLayout;
@@ -89,6 +90,13 @@ final class MailLayoutTest extends TestCase
         $response->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->assertStringStartsWith("\x89PNG", (string) $response->getContent());
         $this->get('/api/mail-logo/'.str_repeat('a', 40).'.png')->assertNotFound();
+
+        // The same on the address of the website, for its mails (Melding: TAK-0696).
+        $onSite = $this->get(MailLogo::url($hash, 'https://aquatechservice.nl'));
+        $onSite->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertSame($response->getContent(), $onSite->getContent());
+        $this->assertSame([], $onSite->headers->getCookies());
+        $this->get(MailLogo::url(str_repeat('a', 40), 'https://aquatechservice.nl'))->assertNotFound();
     }
 
     public function test_the_test_mail_goes_to_the_own_address_with_the_form_layout(): void

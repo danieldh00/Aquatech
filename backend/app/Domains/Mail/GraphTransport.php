@@ -87,7 +87,7 @@ final class GraphTransport extends AbstractTransport
         $html = $email->getHtmlBody();
         $text = $email->getTextBody();
         if ($html !== null) {
-            $html = self::framed(self::stringBody($html), self::kind($email));
+            $html = self::framed(self::stringBody($html), self::kind($email), MailSite::of($email->getHeaders()->get(MailSite::HEADER)?->getBodyAsString()));
         }
 
         $payload = [
@@ -132,10 +132,10 @@ final class GraphTransport extends AbstractTransport
      * The HTML body in the house style of the organisation (ADR 0113). A mail is never lost over its look: when the
      * frame cannot be drawn the body goes out as it is.
      */
-    private static function framed(string $html, ?string $kind): string
+    private static function framed(string $html, ?string $kind, ?MailSite $site): string
     {
         try {
-            return app(MailFrame::class)->wrap($html, $kind);
+            return app(MailFrame::class)->wrap($html, $kind, $site);
         } catch (Throwable $error) {
             // Never the body: only that the layout fell away and why.
             Log::warning('Mail-opmaak kon niet worden toegepast', ['error' => $error::class]);
