@@ -47,15 +47,15 @@ function remove(key: string): void {
 
 <template>
   <div
-    class="pick"
+    class="file-pick"
     role="presentation"
-    :class="{ 'pick--over': dragging }"
+    :class="{ 'file-pick--over': dragging }"
     :data-test="`files-pick-${block}`"
     @dragover.prevent="dragging = true"
     @dragleave="dragging = false"
     @drop.prevent="drop"
   >
-    <div class="pick__head">
+    <div class="file-pick__head">
       <UiButton
         :disabled="disabled"
         :aria-label="`Bestanden kiezen voor ${label}`"
@@ -118,18 +118,18 @@ function remove(key: string): void {
 </template>
 
 <style scoped>
-.pick {
+.file-pick {
   padding: 10px 12px;
   border: 1px dashed var(--color-border);
   border-radius: var(--radius-md);
 }
 
-.pick--over {
+.file-pick--over {
   border-color: var(--color-accent);
   background: var(--color-column);
 }
 
-.pick__head {
+.file-pick__head {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;

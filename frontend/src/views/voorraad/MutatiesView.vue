@@ -49,11 +49,11 @@ const columns = [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Omschrijving' },
   { key: 'kind', label: 'Soort' },
+  { key: 'files', label: 'Bestanden', right: 'gegevens.inkoopprijzen' },
   { key: 'quantity', label: 'Aantal', align: 'right' as const },
   { key: 'balance', label: 'Stand', align: 'right' as const },
   { key: 'source', label: 'Bron' },
   { key: 'user_name', label: 'Door' },
-  { key: 'files', label: 'Bestanden', right: 'gegevens.inkoopprijzen' },
 ]
 
 function errorText(error: unknown): string {

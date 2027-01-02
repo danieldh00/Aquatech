@@ -99,7 +99,7 @@ defineExpose({ load, waiting })
 
 <template>
   <div
-    class="files"
+    class="stock-files"
     :aria-busy="loading || busy ? 'true' : 'false'"
   >
     <UiAlert
@@ -171,7 +171,7 @@ defineExpose({ load, waiting })
 </template>
 
 <style scoped>
-.files {
+.stock-files {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: 16px;
@@ -206,11 +206,15 @@ h3 {
   display: flex;
   gap: 8px;
   align-items: center;
-  justify-content: space-between;
+}
+
+.list .ui-button {
+  flex: none;
 }
 
 .text {
   display: grid;
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
