@@ -29,8 +29,10 @@ final class ImportArticlesController
         $actor = $request->user();
 
         $start = microtime(true);
-        // Thousands of rows: more than the 30 seconds of PHP itself.
-        set_time_limit(60);
+        // Thousands of rows: more than the 30 seconds of PHP itself. Without a limit (the command line, tests) none is set.
+        if ((int) ini_get('max_execution_time') > 0) {
+            set_time_limit(60);
+        }
 
         try {
             $plan = $import->plan($request->bytes(), $actor, $request->from());
