@@ -266,6 +266,8 @@ final class StockCountsTest extends TestCase
         $child = new Category;
         $child->forceFill(['name' => 'Sproeiers', 'level' => 2, 'parent_id' => $top->id])->save();
         $this->article('A.1', 100, ['category_id' => $child->id]);
+        $group = $this->article('A', null, ['is_group' => true, 'category_id' => $child->id]);
+        $this->article('A.2', 100, ['group_id' => $group->id]);
         $this->article('B.1', 100);
         $date = now('Europe/Amsterdam')->toDateString();
 
@@ -274,7 +276,7 @@ final class StockCountsTest extends TestCase
 
         $id = $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => $date, 'categories' => [$top->id]])->assertCreated()->json('id');
         $this->assertIsString($id);
-        $this->assertSame(['A.1'], StockCountLine::query()->withoutGlobalScopes()->where('count_id', $id)->pluck('code')->all());
+        $this->assertSame(['A.1', 'A.2'], StockCountLine::query()->withoutGlobalScopes()->where('count_id', $id)->orderBy('code')->pluck('code')->all());
     }
 
     private function startCount(): string

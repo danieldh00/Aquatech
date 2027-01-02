@@ -60,6 +60,33 @@ final class CountSheetExportTest extends TestCase
         $this->postJson('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('tellijst.xlsx', $content)])->assertOk()->assertJsonPath('counts.wijzigt', 0)->assertJsonPath('counts.fout', 0);
     }
 
+    /** Melding: TAK-0675: a category gave only the sub-articles that carry it themselves. */
+    public function test_a_sub_article_without_a_category_or_brand_follows_its_article_group(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $main = new Category;
+        $main->forceFill(['name' => 'Leidingen', 'level' => 1])->save();
+        $child = new Category;
+        $child->forceFill(['name' => 'Koppelingen', 'level' => 2, 'parent_id' => $main->id])->save();
+        $other = new Category;
+        $other->forceFill(['name' => 'Pompen', 'level' => 1])->save();
+        $brand = new Brand;
+        $brand->forceFill(['code' => 'UD', 'name' => 'Merk'])->save();
+        $group = $this->article('106', null, ['is_group' => true, 'category_id' => $child->id, 'main_group_id' => $brand->id]);
+        $this->article('106.1', 100, ['group_id' => $group->id]);
+        $this->article('106.2', 100, ['group_id' => $group->id, 'category_id' => $child->id, 'main_group_id' => $brand->id]);
+        $this->article('106.3', 100, ['group_id' => $group->id, 'category_id' => $other->id]);
+        $this->article('107.1', 100);
+
+        $rows = fn (string $query): array => array_map(static fn (array $row): array => [$row['cells'][0], $row['cells'][2]], (new XlsxReader)->read((string) $this->get('/api/stock/count-sheet'.$query)->assertOk()->getContent())['rows']);
+
+        $path = 'Leidingen > Koppelingen';
+        $this->assertSame([['106.1', $path], ['106.2', $path]], $rows('?category='.$main->id));
+        $this->assertSame([['106.3', 'Pompen']], $rows('?category='.$other->id));
+        $this->assertSame(['106.1', '106.2', '106.3'], array_column($rows('?brand='.$brand->id), 0));
+        $this->assertSame([['106.1', $path], ['106.2', $path], ['106.3', 'Pompen'], ['107.1', '']], $rows(''));
+    }
+
     public function test_the_sheet_filters_on_supplier_brand_and_only_with_stock(): void
     {
         $this->actingAs(User::factory()->staff()->create());

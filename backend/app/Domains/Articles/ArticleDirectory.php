@@ -599,7 +599,8 @@ final class ArticleDirectory
 
     /**
      * Ids of the articles in these categories (and the ones below them) and/or linked to this supplier (Melding:
-     * TAK-0322: a count of one category). No filter gives every id.
+     * TAK-0322: a count of one category); a sub-article without a category counts in that of its article group. No filter
+     * gives every id.
      *
      * @param  list<string>  $categoryIds
      * @return list<string>
@@ -609,7 +610,7 @@ final class ArticleDirectory
         $query = Article::query()->where('is_group', false);
         $wanted = CategoryScope::withChildren($categoryIds);
         if ($wanted !== null) {
-            $query->whereIn('category_id', $wanted);
+            $query->ownOrOfGroup('category_id', $wanted);
         }
         if ($supplierId !== null) {
             $query->whereIn('id', ArticleSupplier::query()->where('supplier_id', $supplierId)->select('article_id'));
@@ -628,8 +629,7 @@ final class ArticleDirectory
     {
         $wanted = CategoryScope::withChildren([$categoryId]) ?? [];
         $query = Article::query()->where('is_group', false)->whereNull('archived_at')->whereNotNull('sale_price_cents')
-            ->where(static fn (Builder $scope): Builder => $scope->whereIn('category_id', $wanted)
-                ->orWhere(static fn (Builder $sub): Builder => $sub->whereNull('category_id')->whereIn('group_id', Article::query()->whereIn('category_id', $wanted)->select('id'))));
+            ->ownOrOfGroup('category_id', $wanted);
 
         return array_values(array_filter($query->orderBy('name')->orderBy('code')->limit($limit)->pluck('id')->all(), is_string(...)));
     }
