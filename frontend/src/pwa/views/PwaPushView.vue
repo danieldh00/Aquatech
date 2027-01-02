@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
-import { ApiError } from '@/api/errors'
+import { ApiError, ApiValidationError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -27,6 +27,8 @@ const denied = ref(pushPermission() === 'denied')
 const topics = computed(() => state.value?.topics.filter((topic) => topic.available) ?? [])
 
 function messageOf(error: unknown, fallback: string): string {
+  // Why the server refuses this browser, such as Edge on a pc.
+  if (error instanceof ApiValidationError) return error.fieldErrors.endpoint?.[0] ?? error.userMessage
   return error instanceof ApiError ? error.userMessage : fallback
 }
 
