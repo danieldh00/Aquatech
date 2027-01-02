@@ -6,6 +6,7 @@ use App\Domains\Articles\Http\ApplyCodeConversionController;
 use App\Domains\Articles\Http\ApplySizeConversionController;
 use App\Domains\Articles\Http\ArchiveArticleController;
 use App\Domains\Articles\Http\BulkArticlesController;
+use App\Domains\Articles\Http\BulkSupplierController;
 use App\Domains\Articles\Http\CatalogueController;
 use App\Domains\Articles\Http\ChangeArticleCodeController;
 use App\Domains\Articles\Http\CheckSubItemRowsController;
@@ -119,6 +120,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::post('/composition/preview', PreviewCompositionController::class)->name('articles.composition.preview');
     Route::post('/bulk', BulkArticlesController::class)->middleware('right:artikelen.volledig')->name('articles.bulk');
     Route::post('/bulk-image', BulkImageController::class)->middleware('throttle:30,1,articles-bulk-image')->middleware('right:artikelen.volledig')->name('articles.bulk-image');
+    Route::post('/bulk-supplier', BulkSupplierController::class)->middleware(['right:artikelen.volledig', 'right:gegevens.inkoopprijzen'])->name('articles.bulk-supplier');
     Route::post('/bulk-prices/preview', PreviewBulkPricesController::class)->middleware(['right:artikelen.prijzen', 'right:gegevens.inkoopprijzen'])->name('articles.bulk-prices.preview');
     Route::post('/bulk-prices', ApplyBulkPricesController::class)->middleware('throttle:10,1,articles-bulk-prices')->middleware(['right:artikelen.prijzen', 'right:gegevens.inkoopprijzen'])->name('articles.bulk-prices.apply');
     Route::post('/', StoreArticleController::class)->name('articles.store');

@@ -188,6 +188,17 @@ final class TenantIsolationTest extends TestCase
         $this->assertNotNull(Supplier::query()->withoutGlobalScopes()->find($id));
     }
 
+    public function test_bulk_supplier_takes_no_supplier_or_article_of_another_tenant(): void
+    {
+        $own = $this->articleOf('EIGEN.1');
+        $foreign = $this->foreignArticle('ANDERS.9');
+        $supplier = Supplier::query()->create(['name' => 'Eigen']);
+        $theirs = $this->foreign(new Supplier, ['name' => 'Vreemde leverancier'])->id;
+
+        $this->postJson('/api/articles/bulk-supplier', ['ids' => [$own->id], 'supplier_id' => $theirs, 'mode' => 'add'])->assertUnprocessable();
+        $this->postJson('/api/articles/bulk-supplier', ['ids' => [$own->id, $foreign->id], 'supplier_id' => $supplier->id, 'mode' => 'add'])->assertOk()->assertJsonPath('done', 1);
+    }
+
     public function test_the_same_code_may_exist_in_another_tenant(): void
     {
         $this->foreignArticle('GEDEELD.1');
