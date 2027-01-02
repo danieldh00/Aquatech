@@ -34,4 +34,4 @@ Host task 047 in the fixed command takes over the test site. Then switch its add
 - At least 30 days later: `sudo STACK=hub-prod TASKS_REF=<commit> aquatech-servertaken taak 0032 --verwijderen` removes its data, keys and back-ups for good.
 - Still to do by then: the nightly copy of the live back-ups on the Proxmox host (`aquatechservice-kopie.timer`) with its copies, the old tunnel in
   Cloudflare, and `PUT /api/site-figures/aquatechservice` with the token of the website in the Hub.
-- From the first change in the Hub `website:inlezen` refuses, so 0031 cannot overwrite that work.
+- From the first change in the Hub `website:inlezen` refuses, so 0031 cannot overwrite that work. Once visitors come to the Hub, 0031 refuses too (its visits are counted there); `--aanvragen` and `--vergelijken` still work.

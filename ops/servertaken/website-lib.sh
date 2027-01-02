@@ -25,6 +25,15 @@ site_names() {
   if [ "$host" = aquatechservice.nl ]; then printf '%s www.%s' "$host" "$host"; else printf '%s' "$host"; fi
 }
 
+# Do visitors of this name already come out at this Hub? /login of the website only sends people to this Hub when this Hub answers.
+leads_to_hub() { # <name>
+  local hub target
+  hub="$(env_get APP_URL "$STACK_DIR/.env")"
+  target="$(curl -s -m 20 -o /dev/null -w '%{redirect_url}' "https://$1/login" || true)"
+  # Laravel leaves the slash at the end of a redirect out.
+  [ -n "$hub" ] && [ "${target%/}" = "${hub%/}/app" ]
+}
+
 set_website_hosts() { # <names>: one line of .env, rights and owner stay as they are
   local tmp
   tmp="$(mktemp "$STACK_DIR/.env.XXXXXX")"

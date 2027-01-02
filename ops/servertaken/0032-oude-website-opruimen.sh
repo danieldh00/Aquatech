@@ -44,14 +44,11 @@ confirm() { # <question> <word>
   [ "$answer" = "$2" ] || die "niet bevestigd; niets gedaan"
 }
 
-# Visitors must be here already. /login of the website only sends people to this Hub when this Hub answers.
-hub="$(env_get APP_URL "$STACK_DIR/.env")"; hub="${hub%/}"
+# Visitors must be here already.
 shown=" $(env_get WEBSITE_HOSTS "$STACK_DIR/.env") "
 for name in $(site_names); do
   [[ "$shown" == *" $name "* ]] || die "deze Hub laat $name niet zien; draai eerst 0031"
-  target="$(curl -s -m 20 -o /dev/null -w '%{redirect_url}' "https://$name/login" || true)"
-  # Laravel leaves the slash at the end of a redirect out.
-  [ "${target%/}" = "$hub/app" ] || die "$name komt nog niet uit bij deze Hub; zet eerst het adres om in Cloudflare"
+  leads_to_hub "$name" || die "$name komt nog niet uit bij deze Hub; zet eerst het adres om in Cloudflare"
   [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://$name/" || true)" = 200 ] || die "$name geeft geen pagina; er is niets gestopt"
 done
 

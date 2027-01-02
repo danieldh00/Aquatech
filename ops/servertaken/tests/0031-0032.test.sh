@@ -86,6 +86,12 @@ printf '/ aaa\n/contact xxx\n' >"$FAKE_STATE/new"; if take hub-prod --vergelijke
 called inlezen && fail "comparing changes nothing"
 pass "a page that differs or is missing stops the switch"
 
+reset; echo hub >"$FAKE_STATE/public"; if take hub-prod; then fail "take over after the switch"; fi
+[ ! -e "$FAKE_STATE/received" ] || fail "after the switch the figures of the Hub stay"
+grep -q 'komt al uit bij deze Hub' "$WORK/out" || fail "says why"
+take hub-prod --aanvragen && take hub-prod --vergelijken || fail "requests and comparing still work after the switch"
+pass "once visitors come to the Hub, nothing overwrites what it counted"
+
 # The real comparison of one page, with a `docker exec` that runs here and a `wget` that reads the file `page`.
 mkdir "$WORK/page"
 printf '#!/usr/bin/env bash\nexec "${@:3}"\n' >"$WORK/page/docker"
