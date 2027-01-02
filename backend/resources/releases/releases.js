@@ -13,6 +13,32 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.140.2',
+      date: '2027-01-02',
+      title: 'Nieuw inlogscherm',
+      items: [
+        { text: 'Het inlogscherm ziet er nu uit als het oude inlogscherm van aquatechservice.nl, met de foto en het logo naast het formulier en op een telefoon erboven. Inloggen zelf werkt zoals altijd.' },
+      ],
+    },
+    {
+      version: '1.140.1',
+      date: '2027-01-02',
+      title: 'Meldingen komen aan op de telefoon',
+      items: [
+        { text: 'Meldingen van de mobiele app komen nu aan op iPhone en Android. De proefmelding gaat direct weg en het scherm zegt wat er misgaat als hij niet verstuurd kan worden.', for: ['mobiel.app'] },
+      ],
+    },
+    {
+      version: '1.140.0',
+      date: '2027-01-02',
+      title: 'Aanvragen en websitecijfers in de mobiele app',
+      items: [
+        { text: 'In de mobiele app staat nu Aanvragen: de aanvragen van beide sites in één lijst, met het hele gesprek, foto\'s en bestanden. Je antwoordt de klant direct vanaf je telefoon en zet de aanvraag op afgehandeld.', for: ['mobiel.klanten'] },
+        { text: 'Bij een nieuwe aanvraag krijg je een melding op je telefoon als meldingen aanstaan. Uitzetten kan in de app onder Meldingen.', for: ['klanten.bewerken'] },
+        { text: 'De cijfers van de website (bezoek en Google) staan nu ook in de mobiele app, onder Cijfers website.', for: ['mobiel.rapportages'] },
+      ],
+    },
+    {
       version: '1.139.1',
       date: '2027-01-01',
       title: 'Oude webshop gebruikt het geheugen van de grotere server',
