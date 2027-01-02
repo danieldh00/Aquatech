@@ -5,7 +5,8 @@ namespace App\Domains\Articles\PumpCurves;
 /**
  * Finds the curve of one sub-article in the tables that the reading of a whole series gave (Melding: TAK-0668). Only a row that
  * is surely its own counts: by the name it has in the PDF, and otherwise when the row name stands at the sub-article as one
- * piece, in the same order. The points go through the same checks as those of "Uit PDF lezen".
+ * piece, in the same order. The units, the order and the slope of the points are checked as with "Uit PDF lezen";
+ * there is no quoted row to compare the numbers with, because the whole answer is that row.
  *
  * @phpstan-import-type CurveProposal from PumpCurveProposals
  */

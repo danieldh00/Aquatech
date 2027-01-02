@@ -70,6 +70,14 @@ describe('ArticlePumpCurve', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('keeps an empty point that was just added', async () => {
+    const { wrapper } = await open({ [SHOW]: [200, block()] })
+    await press(wrapper, '+ Punt toevoegen')
+    await wrapper.setProps({ variants: 4 })
+    await flushPromises()
+    expect(values(wrapper, 0)).toEqual(['', ''])
+  })
+
   it('looks again when a sub-article was added (TAK-0668)', async () => {
     const { wrapper } = await open({ [SHOW]: [200, block()] })
     stubFetch({ [SHOW]: [200, block([{ flow: 0, head: 62 }, { flow: 1.8, head: 56 }])] })

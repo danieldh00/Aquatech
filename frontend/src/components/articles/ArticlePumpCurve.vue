@@ -93,7 +93,8 @@ async function refresh(looks: number): Promise<void> {
 }
 
 function merge(next: PumpCurves): void {
-  const typed = new Set(changedIds.value)
+  // An empty point that was just added counts too.
+  const typed = new Set([...changedIds.value, ...Object.keys(texts.value).filter((id) => (texts.value[id]?.length ?? 0) > filled(id).length)])
   data.value = next
   for (const row of next.rows) {
     if (typed.has(row.id)) continue

@@ -31,6 +31,7 @@ use App\Domains\Settings\AiUsageRecorder;
 use App\Domains\Settings\Settings;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Finds values for the fields of the block "Specificaties" with the organisation's own AI, in the PDFs and photos of the
@@ -163,7 +164,18 @@ final class ArticleSpecReading
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
         $started = now();
         $files = $this->files($article, [], withPictures: false);
-        $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets, $this->curves->isOn($article)));
+        // The curves make the answer longer. When that was too much for the service, the next reading goes without them, so the
+        // missing variants of a large series can always be read.
+        $tooLong = 'articles:series-without-curves:'.$article->id;
+        $withCurves = $this->curves->isOn($article) && ! Cache::has($tooLong);
+        try {
+            $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets, $withCurves));
+        } catch (OrderDocumentFailed $error) {
+            if ($withCurves && in_array($error->errorCode, ['unreachable', 'invalid_output'], true)) {
+                Cache::put($tooLong, true, now()->addHour());
+            }
+            throw $error;
+        }
         $this->usage->record('varianten_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
         $reading = SeriesReading::query()->updateOrCreate(['group_id' => $article->id], ['answer' => $read['answer'], 'files' => array_column($files, 'name', 'key'), 'documents' => array_column($files, 'document', 'key'), 'articles' => $articles, 'read_at' => $started]);
 
@@ -189,12 +201,13 @@ final class ArticleSpecReading
     }
 
     /**
-     * The pump curve of a new sub-article in the last reading of the PDFs of its main product, without a request (Melding: TAK-0668).
+     * The pump curves of new sub-articles in the last reading of the PDFs of their main product, without a request (Melding: TAK-0668).
      *
+     * @param  Collection<int, Article>  $subs
      * @param  bool  $mustBeComplete  false right after a reading: a PDF that was added during it does not count
-     * @return array{any: bool, curve: CurveProposal|null}|null null when the PDFs have not been read with their curves, or not all of them; `any` tells whether the PDFs have curves, and without `curve` the right row is not sure
+     * @return array{any: bool, curves: array<string, CurveProposal|null>}|null null when the PDFs have not been read with their curves, or not all of them; `any` tells whether the PDFs have curves, and a null curve that the right row is not sure
      */
-    public function curveOf(Article $group, Article $sub, bool $mustBeComplete = true): ?array
+    public function curvesOf(Article $group, Collection $subs, bool $mustBeComplete = true): ?array
     {
         $reading = SeriesReading::query()->where('group_id', $group->id)->first();
         $tables = $reading->answer['tables'] ?? null;
@@ -203,17 +216,24 @@ final class ArticleSpecReading
             return null;
         }
         $files = array_intersect_key($reading->files, array_filter($reading->documents, static fn (string $id): bool => $documents->contains('id', $id)));
-        $names = array_values(SeriesVariant::query()->where('article_id', $sub->id)->get(['name'])->map(static fn (SeriesVariant $variant): string => $variant->name)->all());
-        $number = ManufacturerNumber::key($sub->manufacturer_code);
-        foreach ($number === '' ? [] : PdfNumbers::from($reading->answer, $files, $reading->articles) as $row) {
-            if (ManufacturerNumber::key($row['number']) === $number) {
-                $names[] = $row['name'];
-            }
+        $named = [];
+        foreach (SeriesVariant::query()->select(['article_id', 'name'])->where('group_id', $group->id)->whereNotNull('article_id')->get() as $variant) {
+            $named[(string) $variant->article_id][] = $variant->name;
         }
+        $numbered = [];
+        foreach (PdfNumbers::from($reading->answer, $files, $reading->articles) as $row) {
+            $numbered[ManufacturerNumber::key($row['number'])][] = $row['name'];
+        }
+        // A number of only zeros is no number, and neither is an empty field.
+        unset($numbered['']);
         $brand = $group->main_group_id === null ? null : Brand::query()->whereKey($group->main_group_id)->value('name');
-        $texts = [$sub->name, ...array_map('strval', array_values($sub->sub_values))];
+        $curves = [];
+        foreach ($subs as $sub) {
+            $names = [...$named[$sub->id] ?? [], ...$numbered[ManufacturerNumber::key($sub->manufacturer_code)] ?? []];
+            $curves[$sub->id] = SeriesCurves::of($tables, $files, $names, [$sub->name, ...array_map('strval', array_values($sub->sub_values))], $group->name.' '.(is_string($brand) ? $brand : ''));
+        }
 
-        return ['any' => SeriesCurves::any($tables), 'curve' => SeriesCurves::of($tables, $files, $names, $texts, $group->name.' '.(is_string($brand) ? $brand : ''))];
+        return ['any' => SeriesCurves::any($tables), 'curves' => $curves];
     }
 
     /**

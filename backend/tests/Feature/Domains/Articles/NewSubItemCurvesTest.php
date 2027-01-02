@@ -15,9 +15,11 @@ use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\AiModels;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -66,7 +68,9 @@ final class NewSubItemCurvesTest extends TestCase
                     throw $this->test->error;
                 }
 
-                return ['answer' => ['variants' => [], 'numbers' => [['number' => '60141234', 'name' => 'S4 4/14', 'article' => '', 'source' => 'b1', 'quote' => 'S4 4/14 60141234']], 'tables' => $this->test->tables], 'model' => $model];
+                $tables = $withCurves ? ['tables' => $this->test->tables] : [];
+
+                return ['answer' => ['variants' => [], 'numbers' => [['number' => '60141234', 'name' => 'S4 4/14', 'article' => '', 'source' => 'b1', 'quote' => 'S4 4/14 60141234']], ...$tables], 'model' => $model];
             }
         });
     }
@@ -182,6 +186,35 @@ final class NewSubItemCurvesTest extends TestCase
         $sub = $this->newSub('S4-9', '4/9');
         $this->getJson("/api/articles/{$sub->id}/pump-curves")->assertOk()->assertJsonPath('rows.0.pending', false)->assertJsonPath('rows.0.note', '');
         $this->assertSame([1, 0], [$this->readings, PumpCurve::query()->count()]);
+    }
+
+    public function test_a_reading_that_was_too_long_goes_without_the_curves_next_time(): void
+    {
+        $this->addPdf();
+        $this->error = new OrderDocumentFailed('unreachable', 'De AI-dienst is niet bereikbaar. Probeer het later opnieuw.');
+        $this->postJson("/api/articles/{$this->group->id}/documents/variants")->assertStatus(502);
+        $this->assertTrue($this->asked);
+        $this->error = null;
+        $this->postJson("/api/articles/{$this->group->id}/documents/variants")->assertOk();
+        $this->assertFalse($this->asked);
+        $this->travel(61)->minutes();
+        $this->postJson("/api/articles/{$this->group->id}/documents/variants")->assertOk();
+        $this->assertTrue($this->asked);
+    }
+
+    /** A list of new rows is handled once, not once per row. */
+    public function test_many_new_rows_read_the_reading_once(): void
+    {
+        $this->addPdf();
+        $this->newSub('S4-9', '4/9');
+        $read = 0;
+        DB::listen(static function (QueryExecuted $query) use (&$read): void {
+            $read += str_starts_with($query->sql, 'select') && str_contains($query->sql, 'series_readings') ? 1 : 0;
+        });
+        $rows = array_map(static fn (int $index): array => ['number' => (string) (7000 + $index), 'code' => "S4-N{$index}", 'value' => "4/14 T {$index}00V"], range(1, 8));
+        $this->putJson("/api/articles/{$this->group->id}/sub-items", ['rows' => $rows])->assertOk();
+        $this->assertSame(9, PumpCurve::query()->where('note', '')->where('pending', false)->count());
+        $this->assertSame(1, $read);
     }
 
     public function test_a_failed_reading_never_stops_the_new_sub_article(): void
