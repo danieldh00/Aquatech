@@ -492,7 +492,7 @@ describe('InkooporderView', () => {
     const { wrapper } = await readLine({ packs: [pack] }, { direct: '1' })
     expect(value(wrapper, 'Aantal UD.KBI.20.12')).toBe('20')
     expect(value(wrapper, 'Prijs per eenheid UD.KBI.20.12')).toBe('1,10')
-    expect(value(wrapper, 'Artikelnummer leverancier UD.KBI.20.12')).toBe('K-1')
+    expect(value(wrapper, 'Leverancierscode UD.KBI.20.12')).toBe('K-1')
     expect(wrapper.text()).toContain('Document: 2 zak. Omgerekend naar st.')
 
     await wrapper.get('select[aria-label="Verpakking UD.KBI.20.12"]').setValue('')

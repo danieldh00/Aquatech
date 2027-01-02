@@ -31,8 +31,8 @@ final class PriceListImport
 
     /** The fields of a price list, with the headers that are recognised automatically. */
     public const array FIELDS = [
-        'supplier_sku' => ['label' => 'Artikelnummer leverancier', 'aliases' => ['artikelnummer', 'leveranciersnummer', 'bestelnummer', 'sku', 'artikelnr', 'fabrikantcode', 'typenummer']],
-        'ean' => ['label' => 'EAN', 'aliases' => ['barcode', 'eancode']],
+        'supplier_sku' => ['label' => 'Leverancierscode', 'aliases' => ['artikelnummerleverancier', 'artikelcodeleverancier', 'artnrleverancier', 'artikelnummer', 'bestelnummer', 'sku', 'artikelnr', 'typenummer']],
+        'ean' => ['label' => 'EAN-code', 'aliases' => ['ean', 'barcode']],
         'code' => ['label' => 'Artikelcode', 'aliases' => ['eigenartikelcode', 'eigencode']],
         'gross_price' => ['label' => 'Brutoprijs', 'aliases' => ['bruto', 'brutoinkoopprijs', 'adviesprijs', 'catalogusprijs', 'lijstprijs', 'listprijs']],
         'cost_price' => ['label' => 'Inkoopprijs', 'aliases' => ['prijs', 'netto', 'nettoprijs', 'nettoinkoopprijs', 'prijsexclbtw']],
@@ -55,7 +55,7 @@ final class PriceListImport
      * @param  list<string>  $headers
      * @param  list<array{line: int, cells: list<string|int|float|null>, numbers: list<int>}>  $rows  `line` = row number in the file
      * @param  array<string, string>|null  $mapping  field to header; null = remembered or recognised
-     * @return array{mapping: array<string, string>, discount_pct: string, effective_on: string, deferred: bool, results: list<array<string, mixed>>, counts: array<string, int>, vanished: list<array<string, mixed>>}
+     * @return array{mapping: array<string, string>, ignores_manufacturer_code: bool, discount_pct: string, effective_on: string, deferred: bool, results: list<array<string, mixed>>, counts: array<string, int>, vanished: list<array<string, mixed>>}
      */
     public function preview(string $supplierId, ?string $defaultDiscountPct, array $headers, array $rows, ?array $mapping, ?string $discountPct, ?string $effectiveOn = null): array
     {
@@ -63,7 +63,8 @@ final class PriceListImport
         $results = array_map(fn (array $result): array => array_diff_key($result, ['plan' => true, 'remembered' => true]), $plan['results']);
 
         return [
-            'mapping' => $plan['mapping'], 'discount_pct' => $plan['discount_pct'], 'effective_on' => $plan['effective_on'], 'deferred' => $plan['deferred'],
+            'mapping' => $plan['mapping'], 'ignores_manufacturer_code' => PriceListColumns::hasManufacturerCode($headers) && ! isset($plan['mapping']['supplier_sku']),
+            'discount_pct' => $plan['discount_pct'], 'effective_on' => $plan['effective_on'], 'deferred' => $plan['deferred'],
             'results' => $results, 'counts' => $plan['counts'], 'vanished' => $plan['vanished'],
         ];
     }
@@ -344,7 +345,7 @@ final class PriceListImport
         }
         $columns = PriceListColumns::find($supplierId, $headers, $mapping);
         if (! isset($columns['supplier_sku']) && ! isset($columns['ean']) && ! isset($columns['code'])) {
-            throw ValidationException::withMessages(['mapping' => [PurchasingText::get('price_list.no_key_column')]]);
+            throw ValidationException::withMessages(['mapping' => [PurchasingText::get(PriceListColumns::hasManufacturerCode($headers) ? 'price_list.manufacturer_column' : 'price_list.no_key_column')]]);
         }
         if (! isset($columns['gross_price']) && ! isset($columns['cost_price'])) {
             throw ValidationException::withMessages(['mapping' => [PurchasingText::get('price_list.no_price_column')]]);
@@ -472,7 +473,7 @@ final class PriceListImport
                 $changes[] = ['label' => 'Inkoopprijs leverancier', 'from' => $this->euro($link['cost_price_cents']), 'to' => $this->euro($price)];
             }
             if ($sku !== '' && $link !== null && $link['supplier_sku'] !== $sku) {
-                $changes[] = ['label' => 'Artikelnummer leverancier', 'from' => $link['supplier_sku'], 'to' => $sku];
+                $changes[] = ['label' => 'Leverancierscode', 'from' => $link['supplier_sku'], 'to' => $sku];
             }
             if ($numbers['order_qty'] !== null && ($link === null || $link['order_qty'] !== $numbers['order_qty'])) {
                 $changes[] = ['label' => 'Bestelhoeveelheid', 'from' => $link === null ? '' : (string) $link['order_qty'], 'to' => (string) $numbers['order_qty']];

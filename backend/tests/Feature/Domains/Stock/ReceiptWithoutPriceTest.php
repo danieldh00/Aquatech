@@ -114,7 +114,7 @@ final class ReceiptWithoutPriceTest extends TestCase
         $supplier->forceFill(['name' => 'Bosta'])->save();
         $link = new ArticleSupplier;
         $link->forceFill(['article_id' => $article->id, 'supplier_id' => $supplier->id, 'supplier_sku' => 'OUD', 'order_qty' => 5, 'preferred' => true])->save();
-        $file = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Artikelcode', 'Aantal', 'Fabrikantcode', 'Bestellen per', 'Leverancier'], 'rows' => [['A.1', '2', 'NIEUW', '99', 'Bosta']]]]);
+        $file = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Artikelcode', 'Aantal', 'Leverancierscode', 'Bestellen per', 'Leverancier'], 'rows' => [['A.1', '2', 'NIEUW', '99', 'Bosta']]]]);
         $book = fn () => $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'apply' => '1', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $file)], self::JSON)->assertOk()->assertJsonPath('updated', 1);
 
         $this->receiver();

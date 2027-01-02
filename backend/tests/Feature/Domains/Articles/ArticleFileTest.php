@@ -267,6 +267,10 @@ final class ArticleFileTest extends TestCase
         $this->assertSame(['G.1', 'G.1.1'], $codes('?search=knie'));
         $this->assertSame(['LINK.1'], $codes('?search=x-55'));
         $this->assertSame(['CAT.1'], $codes('?category_id='.$category->parent_id));
+        // A sub-article without a category of its own has the one of its group, in the export and in the list.
+        $group->forceFill(['category_id' => $category->id])->save();
+        $this->assertSame(['CAT.1', 'G.1', 'G.1.1', 'G.1.2'], $codes('?category_id='.$category->parent_id));
+        $this->assertSame(['G.1.1'], array_column((array) $this->getJson('/api/articles?q=knie&category='.$category->parent_id)->assertOk()->json('data'), 'code'));
         $this->assertSame([], $codes('?search=100%25'));
         $this->assertCount(7, $codes(''));
         $this->getJson('/api/articles/export?category_id=01a2d5d1-7f35-7d43-8a5c-f2f874ae764d')->assertUnprocessable();

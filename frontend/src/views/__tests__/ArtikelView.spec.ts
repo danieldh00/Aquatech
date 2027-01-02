@@ -367,7 +367,7 @@ describe('ArtikelView', () => {
     expect(text).toContain('Artikelgroep')
     expect(text).toContain('Subartikelen')
     expect(text).toContain('20')
-    expect(text).not.toContain('Leveranciers')
+    expect(wrapper.findAll('h2').map((heading) => heading.text())).not.toContain('Leveranciers')
     expect(text).not.toContain('Verpakkingen')
   })
 

@@ -86,7 +86,7 @@ describe('purchasing client', () => {
     [`POST ${base}/proposals/approve`]: [200, { placed: [{ id: orderId, number: 'IO2026-0001' }], failed: [] }],
     [`POST ${base}/proposals/${orderId}/dismiss`]: [200, { order: null, removed: true }],
     [`POST ${base}/proposals/restore`]: [200, { restored: 1 }],
-    [`GET ${base}/price-lists/fields`]: [200, { fields: [{ key: 'sku', label: 'Artikelnummer leverancier' }], max_rows: 5000 }],
+    [`GET ${base}/price-lists/fields`]: [200, { fields: [{ key: 'sku', label: 'Leverancierscode' }], max_rows: 5000 }],
     [`POST ${base}/price-lists/${supplierId}/preview`]: [200, preview],
     [`POST ${base}/price-lists/${supplierId}/apply`]: [200, { changed: 1, added: 0, unchanged: 0, skipped: 1, failed: [{ line: 3, message: 'Fout' }] }],
   })

@@ -22,7 +22,7 @@ use Throwable;
 /**
  * Books stock for many articles at once (Melding: TAK-0322): a receipt, a write-off or a count per article, one
  * movement each, exactly as the block "Mutatie boeken" of an article does (same ledger, same FIFO layers). The rows
- * come from the page or from the filled-in Excel file; the Excel file may also change the manufacturer code, the
+ * come from the page or from the filled-in Excel file; the Excel file may also change the code of the supplier, the
  * minimum and maximum stock and the order unit. An empty cell never clears anything. First a check per article
  * (nothing written), then booking; an error in one line only stops that article.
  *
@@ -32,8 +32,8 @@ use Throwable;
  *
  * @phpstan-import-type BookLine from BookArticles
  *
- * @phpstan-type BookRow array{code: string, quantity: string, cost_price: string, transport: string, manufacturer_code: string, min_qty: string, max_qty: string, order_qty: string, supplier: string}
- * @phpstan-type Fields array{manufacturer_code?: string, min_qty?: int, max_qty?: int, order_qty?: int}
+ * @phpstan-type BookRow array{code: string, quantity: string, cost_price: string, transport: string, supplier_code: string, manufacturer_code: string, min_qty: string, max_qty: string, order_qty: string, supplier: string}
+ * @phpstan-type Fields array{supplier_code?: string, min_qty?: int, max_qty?: int, order_qty?: int}
  * @phpstan-type Plan array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: BookLine|null, delta: int|null, unit_cost_cents: int|null, fields: Fields, link_id: string|null, target: int|null, off_shelf: array{quantity: int, text: string}|null, layer_id: string|null, freight_cents: int|null}
  */
 final class BulkBooking
@@ -289,8 +289,8 @@ final class BulkBooking
             StockLevel::query()->whereKey($level->id)->update($update);
         }
         $link = [];
-        if (isset($fields['manufacturer_code'])) {
-            $link['supplier_sku'] = $fields['manufacturer_code'];
+        if (isset($fields['supplier_code'])) {
+            $link['supplier_sku'] = $fields['supplier_code'];
         }
         if (isset($fields['order_qty'])) {
             $link['order_qty'] = $fields['order_qty'];
@@ -339,7 +339,7 @@ final class BulkBooking
         $changes = [];
         $delta = null;
         $valueCents = null;
-        $warnings = [];
+        $warnings = $this->ignoredCode($row, $suppliers, $links, $line);
         if ($quantity !== null) {
             $delta = match ($kind) {
                 self::RECEIPT => $quantity,
@@ -380,7 +380,7 @@ final class BulkBooking
         }
         $changed = $changes !== [] && ($delta !== 0 || $fields !== [] || ($cost !== null && $cost !== $line['cost_price_cents']));
         if ($quantity === null && $fields === []) {
-            return [...$plan, 'status' => CountImport::SKIPPED, 'warnings' => [StockText::get('book_no_quantity')]];
+            return [...$plan, 'status' => CountImport::SKIPPED, 'warnings' => [StockText::get('book_no_quantity'), ...$warnings]];
         }
 
         return [...$plan, 'status' => $changed ? CountImport::CHANGES : CountImport::UNCHANGED, 'warnings' => $warnings, 'changes' => $changed ? $changes : [], 'value_difference_cents' => $changed ? $valueCents : null, 'delta' => $delta, 'unit_cost_cents' => $cost, 'fields' => $fields, 'link_id' => $linkId, 'target' => $kind === self::COUNT ? $quantity : null, 'freight_cents' => $freight];
@@ -521,14 +521,14 @@ final class BulkBooking
                 $order = intdiv($order, Quantity::SCALE);
             }
         }
-        $manufacturer = trim($row['manufacturer_code']);
-        if (mb_strlen($manufacturer) > 60) {
-            $problems[] = StockText::get('book_manufacturer_long');
-            $manufacturer = '';
+        $supplierCode = trim($row['supplier_code']);
+        if (mb_strlen($supplierCode) > 60) {
+            $problems[] = StockText::get('book_supplier_code_long');
+            $supplierCode = '';
         }
 
         $link = $this->targetLink($row['supplier'], $suppliers, $links, $line);
-        $wantsLink = ($manufacturer !== '' && $manufacturer !== $line['manufacturer_code']) || ($order !== null && $order !== $line['order_qty']);
+        $wantsLink = ($supplierCode !== '' && $supplierCode !== $line['supplier_code']) || ($order !== null && $order !== $line['order_qty']);
         if ($wantsLink && $link === null) {
             // The exported file names the supplier of the line; one that is no longer linked only matters when a field of it changes.
             $supplier = trim($row['supplier']);
@@ -536,10 +536,10 @@ final class BulkBooking
         }
         if ($link !== null) {
             $current = $link->id === $line['supplier_link_id'] ? $line : null;
-            $currentSku = $current['manufacturer_code'] ?? $link->supplier_sku;
+            $currentSku = $current['supplier_code'] ?? $link->supplier_sku;
             $currentOrder = $current['order_qty'] ?? $link->order_qty;
-            if ($manufacturer !== '' && $manufacturer !== $currentSku) {
-                $fields['manufacturer_code'] = $manufacturer;
+            if ($supplierCode !== '' && $supplierCode !== $currentSku) {
+                $fields['supplier_code'] = $supplierCode;
             }
             if ($order !== null && $order !== $currentOrder) {
                 $fields['order_qty'] = $order;
@@ -550,7 +550,27 @@ final class BulkBooking
     }
 
     /**
-     * The supplier line a row's manufacturer code and order unit belong to: the one named in the Leverancier column,
+     * A column "Fabrikantcode" is not read here. An older file has the code of the supplier in it, as it was downloaded;
+     * anything else in it would be lost without a word.
+     *
+     * @param  BookRow  $row
+     * @param  array<string, string>  $suppliers
+     * @param  list<ArticleSupplier>  $links
+     * @param  BookLine  $line
+     * @return list<string>
+     */
+    private function ignoredCode(array $row, array $suppliers, array $links, array $line): array
+    {
+        $code = trim($row['manufacturer_code']);
+        if ($code === '' || $code === $line['supplier_code'] || $code === $this->targetLink($row['supplier'], $suppliers, $links, $line)?->supplier_sku) {
+            return [];
+        }
+
+        return [StockText::get('book_manufacturer_ignored', ['code' => mb_substr($code, 0, 60)])];
+    }
+
+    /**
+     * The supplier line a row's supplier code and order unit belong to: the one named in the Leverancier column,
      * else the one the page shows (preferred, else first).
      *
      * @param  array<string, string>  $suppliers
@@ -642,7 +662,7 @@ final class BulkBooking
             'min_qty' => ['label' => 'Minimum voorraad', 'from' => Quantity::format($line['min_qty']), 'to' => Quantity::format((int) $value)],
             'max_qty' => ['label' => 'Maximum voorraad', 'from' => $line['max_qty'] === null ? '' : Quantity::format($line['max_qty']), 'to' => Quantity::format((int) $value)],
             'order_qty' => ['label' => 'Bestellen per', 'from' => (string) ($line['order_qty'] ?? ''), 'to' => (string) $value],
-            default => ['label' => 'Fabrikantcode', 'from' => $line['manufacturer_code'], 'to' => (string) $value],
+            default => ['label' => 'Leverancierscode', 'from' => $line['supplier_code'], 'to' => (string) $value],
         };
     }
 

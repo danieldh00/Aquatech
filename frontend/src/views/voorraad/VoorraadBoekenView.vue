@@ -419,7 +419,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
           Downloaden kan zodra je een categorie of leverancier kiest. Een ingevuld bestand inlezen kan meteen.
         </template>
         <template v-else>
-          Vul het gedownloade bestand in en lees het weer in. Daarin kun je ook {{ seesCost ? 'Transportkosten per eenheid, Fabrikantcode, Minimum, Maximum voorraad en Bestellen per' : 'Minimum en Maximum voorraad' }} aanpassen; een lege cel verandert niets.
+          Vul het gedownloade bestand in en lees het weer in. Daarin kun je ook {{ seesCost ? 'Transportkosten per eenheid, Leverancierscode, Minimum, Maximum voorraad en Bestellen per' : 'Minimum en Maximum voorraad' }} aanpassen; een lege cel verandert niets.
         </template>
       </p>
     </div>

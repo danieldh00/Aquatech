@@ -483,6 +483,11 @@ watch(previewOptions, (options) => {
             {{ OPTION_VALUE_LABEL }}
           </UiHelp>
         </template>
+        <template #head-number>
+          <UiHelp text="De code van de fabrikant, één per artikel. Niet de EAN-code en niet de Leverancierscode.">
+            Fabrikantcode
+          </UiHelp>
+        </template>
         <template #head-select>
           <input
             v-if="rows.length > 0"

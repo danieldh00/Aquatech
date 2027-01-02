@@ -127,7 +127,7 @@ final class SpecificationsTest extends TestCase
         $this->getJson("/api/articles/specs/export?category_id={$own->id}&supplier_id={$supplier->id}")->assertUnprocessable()->assertJsonValidationErrors('supplier_id');
 
         // Import by code never finds the other organisation's article.
-        $file = UploadedFile::fake()->createWithContent('specificaties.xlsx', (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Naam', 'Fabrikantcode', 'Spanning'], 'rows' => [['VREEMD-1', 'Vreemd', '', '230 V']]]]));
+        $file = UploadedFile::fake()->createWithContent('specificaties.xlsx', (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Naam', 'Leverancierscode', 'Spanning'], 'rows' => [['VREEMD-1', 'Vreemd', '', '230 V']]]]));
         $this->postJson('/api/articles/specs/import', ['file' => $file])->assertOk()->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 1);
         $this->assertSame(0, ArticleSpecValue::query()->withoutGlobalScopes()->count());
     }
@@ -296,7 +296,7 @@ final class SpecificationsTest extends TestCase
         $this->getJson('/api/articles/specs/export')->assertUnprocessable()->assertJsonValidationErrors('category_id');
         $download = $this->get("/api/articles/specs/export?category_id={$category->id}")->assertOk();
         $table = (new XlsxReader)->read((string) $download->getContent());
-        $this->assertSame(['Artikelcode', 'Naam', 'Fabrikantcode', 'Spanning', 'Vermogen (kW)'], $table['headers']);
+        $this->assertSame(['Artikelcode', 'Naam', 'Leverancierscode', 'Spanning', 'Vermogen (kW)'], $table['headers']);
         $this->assertSame(['WC-5808', 'WC-5809'], array_map(static fn (array $row): string => $row['cells'][0], $table['rows']));
         $this->assertSame('230 V', $table['rows'][0]['cells'][3]);
         $this->assertStringContainsString('dataValidation', (string) (new ZipReader((string) $download->getContent()))->read('xl/worksheets/sheet1.xml'));

@@ -95,6 +95,7 @@ final class BulkBookRequest extends FormRequest
                 'quantity' => self::text($cells['quantity'] ?? null),
                 'cost_price' => self::text($cells['cost_price'] ?? null),
                 'transport' => '',
+                'supplier_code' => '',
                 'manufacturer_code' => '',
                 'min_qty' => '',
                 'max_qty' => '',

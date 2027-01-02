@@ -26,7 +26,7 @@ final class SpecTransfer
 
     public const string NAME = 'Naam';
 
-    public const string SUPPLIER_CODE = 'Fabrikantcode';
+    public const string SUPPLIER_CODE = 'Leverancierscode';
 
     /** Rows of the group that hold "Gelijk voor alle varianten". */
     public const string GROUP_SUFFIX = ' (gelijk voor alle varianten)';

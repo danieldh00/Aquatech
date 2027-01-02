@@ -234,7 +234,8 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
         </UiField>
         <UiField
           v-slot="{ id, describedBy, invalid }"
-          label="EAN"
+          label="EAN-code"
+          hint="De streepjescode op het product, één per artikel. Niet de Fabrikantcode en niet de Leverancierscode."
           :error="fieldError('ean')"
         >
           <UiInput

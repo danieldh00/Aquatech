@@ -16,7 +16,7 @@ use Illuminate\Http\Response;
 final class ExportProposalController
 {
     /** @var list<string> */
-    public const array HEADER = ['Code', 'Naam', 'Eenheid', 'Locatie', 'Beschikbaar', 'Gereserveerd', 'Minimum', 'Bestellen tot', 'Onderweg', 'Backorder', 'Backorder bij bestelling', 'Bestellen', 'Leverancier', 'Art.nr. leverancier', 'Prijs (EUR)', 'Bedrag (EUR)'];
+    public const array HEADER = ['Code', 'Naam', 'Eenheid', 'Locatie', 'Beschikbaar', 'Gereserveerd', 'Minimum', 'Bestellen tot', 'Onderweg', 'Backorder', 'Backorder bij bestelling', 'Bestellen', 'Leverancier', 'Leverancierscode', 'Prijs (EUR)', 'Bedrag (EUR)'];
 
     /** @var list<string> */
     public const array SUPPLIER_HEADER = ['Leverancier', 'Regels', 'Bedrag (EUR)', 'Opmerking'];
