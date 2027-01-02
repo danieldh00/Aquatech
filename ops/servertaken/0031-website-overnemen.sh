@@ -60,7 +60,9 @@ fi
 if [ "$MODE" = --overnemen ]; then
   # The Hub counts the visits itself from the switch on; the old figures would replace them.
   for name in $(site_names); do
-    ! leads_to_hub "$name" || die "$name komt al uit bij deze Hub; overnemen zou nieuwere cijfers overschrijven. Alleen --aanvragen en --vergelijken kunnen nog"
+    to_hub=0; leads_to_hub "$name" || to_hub=$?
+    [ "$to_hub" != 0 ] || die "$name komt al uit bij deze Hub; overnemen zou nieuwere cijfers overschrijven. Alleen --aanvragen en --vergelijken kunnen nog"
+    [ "$to_hub" = 1 ] || die "$name geeft geen bruikbaar antwoord, dus niet te zien of bezoekers al bij deze Hub komen; er is niets overgenomen"
   done
   require_command website:exporteren website:inlezen
   docker exec "$(site_container app)" php artisan website:exporteren </dev/null | artisan website:inlezen \
@@ -75,5 +77,10 @@ if [ "$MODE" = --overnemen ]; then
   fi
 fi
 
+if [ "$MODE" = --vergelijken ]; then
+  compare_pages "$HOST" || die "de website in de Hub is niet gelijk aan die in de oude containers"
+  log "klaar: de pagina's van $HOST zijn in de Hub gelijk"
+  exit 0
+fi
 compare_pages "$HOST" || die "de website in de Hub is niet gelijk aan de huidige; schakel nog niet om"
 log "klaar: alles van $HOST staat in de Hub en is gelijk. Bezoekers zien nog de oude containers, tot het adres in Cloudflare is omgezet"
