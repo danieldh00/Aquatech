@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -11,6 +11,8 @@ import { keepPushInStep } from '../push'
 import { pwaRoutes } from '../router'
 
 vi.mock('../push', async (original) => ({ ...await original<typeof import('../push')>(), keepPushInStep: vi.fn(() => Promise.resolve()), pausePush: vi.fn(() => Promise.resolve()) }))
+
+enableAutoUnmount(afterEach)
 
 /** Mounts the mobile app at its start screen with the given API answers. */
 async function mountApp(routes: Routes) {
@@ -64,6 +66,34 @@ describe('PwaApp', () => {
     })
   })
 
+  it.each([
+    ['the session has ended', [401, { message: 'Unauthenticated.' }], '/app/inloggen?terug=%2Fpwa%2F'],
+    ['2FA has to be set up first', [200, { ...owner, two_factor_missing: true }], '/app/beveiliging'],
+  ] as const)('leaves when the app comes back and %s', async (_, answer, address) => {
+    await mountApp({ 'GET /api/me': [200, { ...owner, modules: {} }] })
+    const replace = vi.fn()
+    vi.stubGlobal('location', { pathname: '/pwa/', search: '', replace })
+    stubFetch({ 'GET /api/me': [...answer] })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => { expect(replace).toHaveBeenCalledWith(address) })
+  })
+
+  it('updates the number at Aanvragen on every screen when the app comes back, but not over unsaved text (Melding: TAK-0691)', async () => {
+    const { wrapper } = await openNotes()
+    expect(wrapper.find('.pwa-tab-count').exists()).toBe(false)
+    // Without planning and work orders Aanvragen is in the bar.
+    const me = (count: number) => stubFetch({ 'GET /api/me': [200, { ...owner, modules: { planning: false, werkorders: false }, inquiries_shop: count }], 'GET /api/pwa/notes': [200, { open: [], done: [] }] })
+    me(2)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => { expect(wrapper.get('.pwa-tab-count').text()).toBe('2 te beantwoorden') })
+
+    await wrapper.get('textarea').setValue('Bel de leverancier')
+    const calls = me(5)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(calls).not.toContain('GET /api/me')
+  })
+
   it('says so when the role has no right Mobiele app', async () => {
     const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, rights: ['artikelen.inzien'] }] })
     await vi.waitFor(() => {
@@ -96,7 +126,7 @@ describe('PwaApp', () => {
     const menu = wrapper.get('.pwa-tabs')
     expect(menu.findAll('a.pwa-tab').map((link) => link.text())).toEqual(['Start', 'Voorraad', 'Inkoop', 'Picken'])
     expect(menu.findAll('a').every((link) => !(link.attributes('href') ?? '').startsWith('/app'))).toBe(true)
-    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Voorraad', 'Gesprek vastleggen', 'Inkooporders', 'Picken', 'Ontvangen', 'Tellen', 'Notities'])
+    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Gesprek vastleggen', 'Ontvangen', 'Tellen', 'Notities'])
     expect(wrapper.get('a.brand').attributes('href')).toBe('/')
 
     await wrapper.get('.pwa-search-input').setValue('dru')

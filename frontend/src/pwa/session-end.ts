@@ -21,7 +21,7 @@ export function leaveWhenSessionEnds(client: Pick<ApiClient, 'setAuthFailureHand
 }
 
 /**
- * Reloads the user while the app is open, for the numbers on the start screen. For /api/me "not signed in" is a normal
+ * Reloads the user while the app is open, for the number of aanvragen to answer. For /api/me "not signed in" is a normal
  * answer, so the handler above does not hear of it; without this the app would stay open without menu or sign-in
  * (Melding: TAK-0665). Without a connection nothing changes.
  */

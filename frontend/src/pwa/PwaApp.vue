@@ -8,14 +8,16 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 import PendingWork from '@/offline/PendingWork.vue'
-import { moduleOn, refreshSession, session, signOut } from '@/session'
+import { can, moduleOn, refreshSession, session, signOut } from '@/session'
 
 import { loginAddress, pwaAccess } from './access'
+import { useAppReturn } from './in-pwa'
 import PwaActionBar from './PwaActionBar.vue'
 import PwaInstallTip from './PwaInstallTip.vue'
 import PwaTabBar from './PwaTabBar.vue'
 import PwaUpdateBanner from './PwaUpdateBanner.vue'
 import { keepPushInStep, pausePush } from './push'
+import { updateSession } from './session-end'
 
 /*
  * Shell of the mobile app (Melding: TAK-0036): the navy top bar (logo = start screen, an avatar with the initials opens
@@ -98,6 +100,14 @@ function watchBar(): void {
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') accountOpen.value = false
 }
+
+/**
+ * The number of aanvragen to answer is on every screen (Melding: TAK-0691), so it follows when the app comes back. Not
+ * while something typed is unsaved: with an ended session this opens the sign-in and the text would be gone.
+ */
+useAppReturn(() => {
+  if (can('mobiel.klanten') && guard.dirtyLabels().length === 0) void updateSession()
+})
 
 /** Loads the session; a missing session or 2FA set-up leaves for the app's own screens. */
 async function load(): Promise<void> {

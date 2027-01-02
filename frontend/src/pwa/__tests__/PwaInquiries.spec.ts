@@ -8,6 +8,7 @@ import { owner, routeFetcher, signIn, type Routes } from '@/__tests__/fake-api'
 
 import { pwaActions } from '../in-pwa'
 import { pwaRoutes } from '../router'
+import PwaTabBar from '../PwaTabBar.vue'
 import PwaInquiriesView from '../views/PwaInquiriesView.vue'
 import PwaInquiryView from '../views/PwaInquiryView.vue'
 import PwaSiteFiguresView from '../views/PwaSiteFiguresView.vue'
@@ -223,16 +224,13 @@ describe('aanvragen in the mobile app', () => {
     expect(wrapper.findAll('a').find((link) => link.attributes('href') === '/aanvragen')?.text()).toContain('3 te beantwoorden')
   })
 
-  it.each([
-    ['the session has ended', [401, { message: 'Unauthenticated.' }], '/app/inloggen?terug=%2Fpwa%2F'],
-    ['2FA has to be set up first', [200, { ...owner, two_factor_missing: true }], '/app/beveiliging'],
-  ] as const)('leaves Start when the app comes back and %s', async (_, answer, address) => {
-    await show(PwaStartView, '/')
-    const replace = vi.fn()
-    vi.stubGlobal('location', { pathname: '/pwa/', search: '', replace })
-    vi.stubGlobal('fetch', routeFetcher({ 'GET /api/me': [...answer] }))
-    document.dispatchEvent(new Event('visibilitychange'))
-    await vi.waitFor(() => { expect(replace).toHaveBeenCalledWith(address) })
+  it('shows that number in the bottom bar when Aanvragen is there, and no tile', async () => {
+    vi.stubGlobal('fetch', routeFetcher({ 'GET /api/me': [200, { ...owner, rights: ['mobiel.app', 'mobiel.klanten'], inquiries_shop: 2, inquiries_service: 1 }] }))
+    const { refreshSession } = await import('@/session')
+    await refreshSession()
+    const bar = (await show(PwaTabBar, '/')).wrapper
+    expect(bar.findAll('a').map((link) => link.text())).toEqual(['Start', 'Klanten', 'Aanvragen3 te beantwoorden', 'Notities'])
+    expect((await show(PwaStartView, '/')).wrapper.find('.pwa-tile').exists()).toBe(false)
   })
 
   it('shows the figures without links to screens the app does not have', async () => {
