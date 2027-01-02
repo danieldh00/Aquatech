@@ -189,7 +189,7 @@ grep -q 'te weinig vrij geheugen' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] &&
 echo 'MemAvailable:    4000000 kB' >"$MEMINFO"
 if run productie; then fail "productie needs a confirmation"; fi
 [ ! -s "$FAKE_STATE/calls" ] && [ ! -e "$PROD" ] || fail "nothing ran without a confirmation"
-rm "$FAKE_STATE/units-active"; echo 0030 >"$FAKE_STATE/fail"
+rm "$FAKE_STATE/units-active"; echo 0030 >"$FAKE_STATE/fail"; echo container >"$FAKE_STATE/old-website"
 if run productie --yes; then fail "a failed fill must fail the run"; fi
 [ "$(calls)" = "0015 0001 0002 0006 0021 0021 0009 0030 " ] || fail "starts once and leaves the shop alone: $(calls)"
 grep -vE '^(0015|0001 hub-prod|0002 hub-prod|0006 hub-prod|0021 hub-prod|0009 hub-prod|0030 hub-prod)' "$FAKE_STATE/calls" | grep -q . && fail "another stack was touched"
@@ -198,6 +198,8 @@ grep -q '^APP_DOMAIN=echt.example.test$' "$PROD/.env" || fail "the address of pr
 rm "$FAKE_STATE/fail"; echo 'MemAvailable:     900000 kB' >"$MEMINFO"
 run productie --yes || fail "the second run finishes it, also with the memory in use"
 [ "$(calls)" = "0001 0030 " ] || fail "only what was left: $(calls)"
+grep -q '"018-' "$PROD_LEDGER" && fail "the requests wait for a normal run: the fill refuses a Hub that has requests"
+rm "$FAKE_STATE/old-website"
 pass "productie makes the second Hub with one start, fills it, and can be run again; the test stand and the shop stay as they are"
 
 # The requests of the old website (Melding: TAK-0685): only on production, and only as long as the old website is on the server.

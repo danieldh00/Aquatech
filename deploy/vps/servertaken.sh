@@ -352,6 +352,8 @@ case "$ACTION" in
     for line in ${OPEN[@]+"${OPEN[@]}"}; do
       id="${line%%|*}"
       is_open "$id" || continue
+      # The fill (0030) refuses a Hub that already has requests, so these come with the next normal run.
+      if [ "$ACTION" = productie ] && [ "$id" = 018-oude-aanvragen-ophalen ]; then continue; fi
       log "== ${line#*|} =="
       # A subshell with its own `set -e` stops at the first error of the task; `if` or `||` would switch that off.
       set +e; ( set -e; "vpstask_${id//-/_}" ); status=$?; set -e
