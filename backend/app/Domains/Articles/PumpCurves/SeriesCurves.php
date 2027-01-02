@@ -73,6 +73,8 @@ final class SeriesCurves
         $words = array_values(array_filter(self::parts($series), self::isWord(...)));
         $left = array_map(static fn (string $name): array => self::without(self::parts($name), $words), $names);
         $shared = count($left) > 1 ? array_filter(array_intersect(...$left), self::isWord(...)) : [];
+        // A name that has nothing else keeps those words: "BEST ONE" next to "BEST ONE VOX".
+        $shared = array_any($left, static fn (array $parts): bool => array_diff($parts, $shared) === []) ? [] : $shared;
         $common = [...$words, ...$shared];
         $own = array_map(static fn (string $text): array => self::without(self::parts($text), $common), $texts);
 
@@ -129,7 +131,7 @@ final class SeriesCurves
     {
         $text = str_replace(',', '.', mb_strtolower($text));
         $text = preg_replace('/\s*\/\s*/', '/', preg_replace('/[\x{2010}-\x{2013}]/u', '-', $text) ?? '') ?? '';
-        $text = preg_replace_callback('/(?<![\pL\d.\/-])\d+(?:[\/-]\d+)+(?![\pL\d])/u', static fn (array $type): string => str_replace('-', '/', $type[0]), $text) ?? '';
+        $text = preg_replace_callback('/(?<![\pL\d.\/-])\d+(?:[\/-]\d+)+(?![\pL\d]|[\/-]\d)/u', static fn (array $type): string => str_replace('-', '/', $type[0]), $text) ?? '';
         $parts = preg_split('/[^\pL\d\/.]+/u', $text) ?: [];
 
         return array_values(array_filter(array_map(static fn (string $part): string => trim($part, './'), $parts), static fn (string $part): bool => $part !== ''));

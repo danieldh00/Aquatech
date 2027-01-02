@@ -270,6 +270,12 @@ final class NewSubItemCurvesTest extends TestCase
         foreach (['Pomp CR 3-5', 'CR3 - 3-5 230V', 'Pomp CR 3/5 2 polig'] as $same) {
             $this->assertSame(50.0, $cr($same)['points'][0]['head'] ?? null, $same);
         }
+        $this->assertNull(SeriesCurves::of([self::table([['CR 1-3', '20;18;14;9']])], ['b1' => 'serie.pdf'], [], ['Pomp CR 1-3-5A'], 'Pomp CR'));
+        // Words that all rows share still count when a row has no other ("BEST ONE").
+        $best = self::table([['BEST ONE', '20;18;14;9'], ['BEST ONE VOX', '50;46;38;24']]);
+        $named = static fn (string $text): mixed => SeriesCurves::of([$best], ['b1' => 'serie.pdf'], [], [$text], 'Pomp Best')['points'][0]['head'] ?? null;
+        $this->assertSame(20.0, $named('Pomp Best One'));
+        $this->assertNull($named('Pomp Best Two Vox'));
         $this->assertNotNull($of([self::table([['S4 - 8 / 9', '54;53;52;50'], ['S4 - 8 / 15', '90;88;86;84']])], 'Bronpomp S4 - 8/9 - 230V'));
         $spaced = [self::table([['CR 3 5', '50;46;38;24'], ['CR 3 7', '70;64;52;33']])];
         $this->assertNull($of($spaced, 'Pomp CR 1 3 5'));
