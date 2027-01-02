@@ -65,6 +65,8 @@ final class ArticleSpecReading
 
     private const int MAX_KNOWN_LENGTH = 60;
 
+    private const string WITHOUT_CURVES = 'articles:series-without-curves:';
+
     public function __construct(
         private readonly Settings $settings,
         private readonly AiDailyQuota $quota,
@@ -164,15 +166,12 @@ final class ArticleSpecReading
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
         $started = now();
         $files = $this->files($article, [], withPictures: false);
-        // The curves make the answer longer. When that was too much for the service, the next reading goes without them, so the
-        // missing variants of a large series can always be read.
-        $tooLong = 'articles:series-without-curves:'.$article->id;
-        $withCurves = $this->curves->isOn($article) && ! Cache::has($tooLong);
+        $withCurves = $this->readsCurves($article);
         try {
             $read = $this->ask(fn (): array => $this->variantReader->readVariants($apiKey, $model, $files, $targets, $withCurves));
         } catch (OrderDocumentFailed $error) {
-            if ($withCurves && in_array($error->errorCode, ['unreachable', 'invalid_output'], true)) {
-                Cache::put($tooLong, true, now()->addHour());
+            if ($withCurves && in_array($error->errorCode, ['unreachable', 'unreadable', 'invalid_output'], true)) {
+                Cache::put(self::WITHOUT_CURVES.$article->id, true, now()->addHour());
             }
             throw $error;
         }
@@ -198,6 +197,15 @@ final class ArticleSpecReading
         $files = array_intersect_key($reading->files, array_filter($reading->documents, static fn (string $id): bool => $documents->contains('id', $id)));
 
         return $files === [] ? null : [...$this->variantsNow($article, $reading, $files), 'all_read' => $documents->every(static fn (ArticleDocument $document): bool => $document->created_at <= $reading->read_at)];
+    }
+
+    /**
+     * Whether the next reading of the PDFs asks for the pump curves too. They make the answer longer; when that was too much for
+     * the service, the readings go without them for an hour, so the missing variants of a large series can always be read.
+     */
+    public function readsCurves(Article $group): bool
+    {
+        return $this->curves->isOn($group) && ! Cache::has(self::WITHOUT_CURVES.$group->id);
     }
 
     /**

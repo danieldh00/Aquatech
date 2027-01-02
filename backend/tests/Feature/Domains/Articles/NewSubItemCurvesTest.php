@@ -22,6 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -38,7 +39,7 @@ final class NewSubItemCurvesTest extends TestCase
     /** How often the PDFs were read, and whether the curves were asked. */
     public int $readings = 0;
 
-    public bool $asked = false;
+    public ?bool $asked = null;
 
     public ?\Throwable $error = null;
 
@@ -188,15 +189,21 @@ final class NewSubItemCurvesTest extends TestCase
         $this->assertSame([1, 0], [$this->readings, PumpCurve::query()->count()]);
     }
 
-    public function test_a_reading_that_was_too_long_goes_without_the_curves_next_time(): void
+    #[TestWith(['unreachable'])]
+    #[TestWith(['unreadable'])]
+    public function test_a_reading_that_was_too_long_goes_without_the_curves_next_time(string $code): void
     {
         $this->addPdf();
-        $this->error = new OrderDocumentFailed('unreachable', 'De AI-dienst is niet bereikbaar. Probeer het later opnieuw.');
+        $this->error = new OrderDocumentFailed($code, 'De AI-dienst is niet bereikbaar. Probeer het later opnieuw.');
         $this->postJson("/api/articles/{$this->group->id}/documents/variants")->assertStatus(502);
         $this->assertTrue($this->asked);
         $this->error = null;
         $this->postJson("/api/articles/{$this->group->id}/documents/variants")->assertOk();
         $this->assertFalse($this->asked);
+        // A new sub-article asks nothing then, because no curve would come.
+        $this->asked = null;
+        $this->assertStringContainsString('Uit PDF lezen', (string) $this->note($this->newSub('S4-9', '4/9')));
+        $this->assertNull($this->asked);
         $this->travel(61)->minutes();
         $this->postJson("/api/articles/{$this->group->id}/documents/variants")->assertOk();
         $this->assertTrue($this->asked);

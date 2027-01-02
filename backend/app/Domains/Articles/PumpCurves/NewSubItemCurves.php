@@ -52,6 +52,12 @@ final class NewSubItemCurves
         if ($this->fill($group)) {
             return;
         }
+        if (! $this->reading->readsCurves($group)) {
+            // A request now would not bring any curve.
+            $this->giveUp($group->id, 'Klik op "Uit PDF lezen".');
+
+            return;
+        }
         try {
             $hasPdf = $this->reading->missingVariants($group)['pdf'];
         } catch (OrderDocumentFailed $error) {
