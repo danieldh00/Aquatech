@@ -11,10 +11,8 @@ import { can, moduleOn, session } from '@/session'
 import { fetchAttention, type AttentionOverview, type RecentItem } from '../api/attention'
 import { fetchPushState } from '../api/push'
 import { TOPIC_LABELS } from '../conversation-text'
-import { useAppReturn } from '../in-pwa'
 import { inquiriesToAnswer, placeScreens, screensFor } from '../pwa-screens'
 import { enablePush, pushCardLater, pushPermission, pushSupport, showPushCard } from '../push'
-import { updateSession } from '../session-end'
 
 /*
  * Start screen of the mobile app (Melding: TAK-0036, screen proposal 1): one search field for articles and purchase
@@ -27,9 +25,6 @@ const PAUSE_MS = 250
 const links = computed(() => placeScreens(screensFor(can, moduleOn)).tiles.map((screen) => (screen.to === '/aanvragen' && toAnswer.value > 0 ? { ...screen, hint: `${String(toAnswer.value)} te beantwoorden` } : screen)))
 /** Aanvragen that wait for us, on both sites (Melding: TAK-0665). */
 const toAnswer = computed(() => inquiriesToAnswer(session.user))
-useAppReturn(() => {
-  if (can('mobiel.klanten')) void updateSession()
-})
 const text = ref('')
 const groups = ref<SearchGroup[]>([])
 const searched = ref(false)

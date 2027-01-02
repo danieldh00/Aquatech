@@ -127,7 +127,7 @@ const toAnswer = computed(() => inquiriesToAnswer(session.user))
   font-size: 11px;
   font-weight: 700;
   line-height: 18px;
-  color: #fff;
+  color: var(--color-inverse-text);
   text-align: center;
   background: var(--color-danger);
   border-radius: 9px;

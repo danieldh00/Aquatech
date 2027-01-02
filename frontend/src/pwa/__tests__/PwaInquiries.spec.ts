@@ -233,18 +233,6 @@ describe('aanvragen in the mobile app', () => {
     expect((await show(PwaStartView, '/')).wrapper.find('.pwa-tile').exists()).toBe(false)
   })
 
-  it.each([
-    ['the session has ended', [401, { message: 'Unauthenticated.' }], '/app/inloggen?terug=%2Fpwa%2F'],
-    ['2FA has to be set up first', [200, { ...owner, two_factor_missing: true }], '/app/beveiliging'],
-  ] as const)('leaves Start when the app comes back and %s', async (_, answer, address) => {
-    await show(PwaStartView, '/')
-    const replace = vi.fn()
-    vi.stubGlobal('location', { pathname: '/pwa/', search: '', replace })
-    vi.stubGlobal('fetch', routeFetcher({ 'GET /api/me': [...answer] }))
-    document.dispatchEvent(new Event('visibilitychange'))
-    await vi.waitFor(() => { expect(replace).toHaveBeenCalledWith(address) })
-  })
-
   it('shows the figures without links to screens the app does not have', async () => {
     const google = { clicks: 5, impressions: 100, position: 4 }
     stub({
