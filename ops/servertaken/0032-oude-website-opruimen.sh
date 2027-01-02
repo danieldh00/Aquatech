@@ -49,7 +49,9 @@ hub="$(env_get APP_URL "$STACK_DIR/.env")"; hub="${hub%/}"
 shown=" $(env_get WEBSITE_HOSTS "$STACK_DIR/.env") "
 for name in $(site_names); do
   [[ "$shown" == *" $name "* ]] || die "deze Hub laat $name niet zien; draai eerst 0031"
-  [ "$(curl -s -m 20 -o /dev/null -w '%{redirect_url}' "https://$name/login" || true)" = "$hub/app/" ] || die "$name komt nog niet uit bij deze Hub; zet eerst het adres om in Cloudflare"
+  target="$(curl -s -m 20 -o /dev/null -w '%{redirect_url}' "https://$name/login" || true)"
+  # Laravel leaves the slash at the end of a redirect out.
+  [ "${target%/}" = "$hub/app" ] || die "$name komt nog niet uit bij deze Hub; zet eerst het adres om in Cloudflare"
   [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://$name/" || true)" = 200 ] || die "$name geeft geen pagina; er is niets gestopt"
 done
 

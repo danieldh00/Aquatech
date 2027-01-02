@@ -19,7 +19,7 @@ printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_STATE/calls"\n' >"$WOR
 # The public address: who answers is in the file `public`.
 cat >"$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
-case "$*" in *redirect_url*) [ "$(cat "$FAKE_STATE/public")" = hub ] && printf 'https://hub.example.test/app/' || printf 'https://aquatechservice.nl/inloggen' ;; *) printf 200 ;; esac
+case "$*" in *redirect_url*) [ "$(cat "$FAKE_STATE/public")" = hub ] && printf 'https://hub.example.test/app' || printf 'https://aquatechservice.nl/inloggen' ;; *) printf 200 ;; esac
 SH
 # The pages come from the files `old` and `new`; an import writes down how many lines it got.
 cat >"$WORK/bin/docker" <<'SH'
