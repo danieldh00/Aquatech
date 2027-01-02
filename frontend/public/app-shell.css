@@ -34,9 +34,9 @@ button { font-family: inherit; }
 }
 .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* The name of the app beside the shield, which is the left part of the wide logo (Melding: TAK-0621). */
-img.brand-logo { display: block; height: 30px; width: auto; }
-.hub-logo { display: flex; align-items: center; gap: 6px; height: 28px; color: #fff; font: 800 15px/1 var(--font-sans); letter-spacing: -0.2px; white-space: nowrap; }
-.hub-logo::before { content: ''; flex: none; width: 24px; height: 28px; background: url('logo-white.png') 0 0 / 136px 28px no-repeat; }
+/* Sizes in em: a larger font-size (the sign-in screen) scales the whole logo. At 15px the shield is 24 x 28. */
+.hub-logo { display: flex; align-items: center; gap: 0.4em; height: 1.8667em; color: #fff; font: 800 15px/1 var(--font-sans); letter-spacing: -0.2px; white-space: nowrap; }
+.hub-logo::before { content: ''; flex: none; width: 1.6em; height: 1.8667em; background: url('logo-white.png') 0 0 / 9.0667em 1.8667em no-repeat; }
 .topbar-right { flex: none; display: flex; align-items: center; gap: 14px; }
 .shell-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: 60px; padding: 10px 16px; background: var(--at-navy); }
 
