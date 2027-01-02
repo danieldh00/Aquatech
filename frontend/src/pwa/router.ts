@@ -14,6 +14,10 @@ export const pwaRoutes = [
   { path: '/klanten', name: 'pwa-customers', component: () => import('./views/PwaCustomersView.vue') },
   { path: '/klanten/:id', name: 'pwa-customer', component: () => import('./views/PwaCustomerView.vue'), props: true },
   { path: '/klanten/:id/notitie', name: 'pwa-customer-note', component: () => import('./views/PwaCustomerNoteView.vue'), props: true },
+  // A push notification about an aanvraag opens it here (InquiryPush.php).
+  { path: '/aanvragen', name: 'pwa-inquiries', component: () => import('./views/PwaInquiriesView.vue') },
+  { path: '/aanvragen/:id', name: 'pwa-inquiry', component: () => import('./views/PwaInquiryView.vue'), props: true },
+  { path: '/websitecijfers', name: 'pwa-site-figures', component: () => import('./views/PwaSiteFiguresView.vue') },
   { path: '/voorraad', name: 'pwa-stock', component: () => import('./views/PwaStockView.vue') },
   { path: '/offerte', name: 'pwa-quote', component: () => import('./views/PwaQuoteView.vue') },
   { path: '/notities', name: 'pwa-notes', component: () => import('./views/PwaNotesView.vue') },

@@ -330,6 +330,7 @@ HOST_TASK_IDS=(
   048-pakketvolging-toestaan
   049-wachtwoordcontrole-toestaan
   050-dhl-volgen-toestaan
+  051-pushmeldingen-toestaan
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -735,6 +736,12 @@ hosttask_049_wachtwoordcontrole_toestaan() {
 # Task 050 (Melding: TAK-0649): parcels are followed at DHL itself. api-gw.dhlparcel.nl and api-eu.dhl.com are new allowed
 # hosts, the service of task 048 is gone; the aliases are in compose.yaml: the same steps as task 036.
 hosttask_050_dhl_volgen_toestaan() {
+  hosttask_036_queue_meer_geheugen
+}
+
+# Task 051 (Melding: TAK-0666): the push services of Apple, Google and Mozilla are new allowed hosts; the aliases are in
+# compose.yaml: the same steps as task 036. Without them no push notification reaches a phone.
+hosttask_051_pushmeldingen_toestaan() {
   hosttask_036_queue_meer_geheugen
 }
 

@@ -4,12 +4,14 @@ namespace Tests\Feature\Domains\Website;
 
 use App\Domains\Inquiries\Inquiry;
 use App\Domains\Inquiries\InquiryPhoto;
+use App\Domains\Push\Jobs\SendWebPush;
 use App\Domains\Settings\Settings;
 use App\Domains\Website\Forms\ConfirmationMail;
 use App\Domains\Website\Forms\ContactMail;
 use App\Domains\Website\Forms\Turnstile;
 use App\Domains\Website\Pages\DatabasePages;
 use App\Domains\Website\Settings\WebsiteSettings;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
@@ -17,17 +19,19 @@ use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
+use Tests\Concerns\WithPushPhone;
 use Tests\Concerns\WithWebsite;
 use Tests\TestCase;
 
 /** The contact form of the website: what it keeps in Aanvragen, what it mails and what it refuses. */
 final class WebsiteContactTest extends TestCase
 {
-    use RefreshDatabase, WithWebsite;
+    use RefreshDatabase, WithPushPhone, WithWebsite;
 
     private const string ADDRESS = '/contact/vraag/indienen';
 
@@ -59,6 +63,16 @@ final class WebsiteContactTest extends TestCase
         $this->postJson(self::ADDRESS, self::FORM)->assertOk();
         Mail::assertNothingQueued();
         $this->assertSame(1, Inquiry::query()->count());
+    }
+
+    /** Melding: TAK-0665. */
+    public function test_a_form_notifies_the_office_on_the_phone(): void
+    {
+        Mail::fake();
+        $this->giveAPhone(User::factory()->admin()->create());
+        Queue::fake([SendWebPush::class]);
+        $this->postJson(self::ADDRESS, self::FORM)->assertOk();
+        $this->assertSame(['Nieuwe aanvraag AS-1001'], array_column($this->notifications(), 1));
     }
 
     public function test_a_form_becomes_an_aanvraag_and_is_mailed_to_the_company_and_the_visitor(): void

@@ -7,7 +7,8 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiTable from '@/components/ui/UiTable.vue'
-import { can } from '@/session'
+
+import { opensWebsite } from './figures'
 
 /**
  * Which pages are in Google. The Hub keeps this up to date by itself; the button does it now. Google answers for a few pages at a time,
@@ -80,7 +81,7 @@ async function check(): Promise<void> {
       >
         <template #cell-label="{ row }">
           <RouterLink
-            v-if="row.kind && row.id && can('website.inzien')"
+            v-if="row.kind && row.id && opensWebsite()"
             class="index-page"
             :to="`/website/${row.kind}/${row.id}`"
           >

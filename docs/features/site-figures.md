@@ -3,7 +3,7 @@ Visits, aanvragen and Google results of aquatechservice.nl, counted by the Hub w
 Where: backend/app/Domains/SiteFigures/, backend/app/Domains/Website/{Statistics,SearchConsole,Clarity}/, frontend/src/views/websitecijfers/, frontend/src/api/site-figures.ts
 ADR: 0195, replaced by 0196 on a Hub that shows the website
 
-- Menu: Aquatechservice > Websitecijfers, right `rapportages.inzien`. The period is in the address (`?periode=`): 7, 28, 91 or 364 days.
+- Menu: Aquatechservice > Websitecijfers, right `rapportages.inzien`. The period is in the address (`?periode=`): 7, 28, 91 or 364 days. The same screen is in the mobile app under `/pwa/websitecijfers`, right `mobiel.rapportages` (Melding: TAK-0665).
 - `PUT /api/site-figures/aquatechservice` with the token of the website (Beheer > Koppelingen > Websites): `visits` (all four periods) and `search` (Google, or null: then the last ones stay). 401, 422 or 429. The fields: `Http/ReceiveFiguresRequest.php`.
 - `GET /api/site-figures`: the last report per kind with `sent_at`. The screen warns after six hours without news.
 - Null means "not counted".

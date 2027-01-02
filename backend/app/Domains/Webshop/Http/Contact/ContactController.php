@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Http\Contact;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Inquiries\Inquiries;
 use App\Domains\Inquiries\Inquiry;
+use App\Domains\Inquiries\InquiryPush;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\Settings\Spam\SpamGuard;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Mail;
  */
 final class ContactController
 {
-    public function __invoke(ContactRequest $request, SpamGuard $spam, CompanyProfile $company, MailAccount $mail, AuditLog $audit, Inquiries $inquiries): JsonResponse
+    public function __invoke(ContactRequest $request, SpamGuard $spam, CompanyProfile $company, MailAccount $mail, AuditLog $audit, Inquiries $inquiries, InquiryPush $push): JsonResponse
     {
         $contact = $request->contact();
         $refusal = $spam->check($request, 'contact', ThrottleShopVisitors::visitorOf($request), $contact['email'], false);
@@ -30,10 +31,11 @@ final class ContactController
             return $refusal['silent'] ? self::sent() : SpamGuard::response($refusal);
         }
 
-        $inquiries->receive(Inquiry::SHOP, [
+        $inquiry = $inquiries->receive(Inquiry::SHOP, [
             'kind' => $contact['subject'], 'name' => $contact['name'], 'email' => $contact['email'],
             'phone' => $contact['phone'], 'reference' => $contact['order_number'], 'message' => $contact['message'],
         ]);
+        $push->arrived($inquiry);
 
         $to = $company->get()['email'];
         if ($mail->source() !== 'none' && filter_var($to, FILTER_VALIDATE_EMAIL) !== false) {

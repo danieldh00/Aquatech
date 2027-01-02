@@ -14,3 +14,4 @@
 014-pakketvolging-toestaan|Dienst voor track & trace toestaan en stack herstarten
 015-wachtwoordcontrole-toestaan|Controle op gelekte wachtwoorden toestaan en stack herstarten
 016-dhl-volgen-toestaan|Volgen van DHL-pakketten toestaan en stack herstarten
+017-pushmeldingen-toestaan|Meldingen op de telefoon toestaan en stack herstarten

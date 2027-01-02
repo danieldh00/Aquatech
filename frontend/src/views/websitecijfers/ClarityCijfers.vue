@@ -7,9 +7,9 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
-import { can } from '@/session'
+import { inPwa } from '@/pwa/in-pwa'
 
-import { minutes, number, pageName, percent } from './figures'
+import { minutes, number, opensWebsite, pageName, percent } from './figures'
 
 /** Where visitors get stuck, from the figures of Microsoft Clarity that the Hub keeps every night. */
 const props = defineProps<{ days: string }>()
@@ -72,7 +72,7 @@ watch(() => props.days, async (days) => {
     <UiAlert v-if="!data.connected">
       Clarity is nog niet gekoppeld.
       <RouterLink
-        v-if="can('website.inzien')"
+        v-if="opensWebsite()"
         to="/website/instellingen"
       >
         Koppelen bij Website &gt; Instellingen
@@ -114,7 +114,7 @@ watch(() => props.days, async (days) => {
           </template>
         </UiTable>
         <p class="clarity-note">
-          De laatste vier kolommen zijn het aantal bezoeken waarin dat gebeurde. Een bezoek aan meerdere pagina's staat bij elke pagina.
+          De laatste vier {{ inPwa() ? 'cijfers' : 'kolommen' }} zijn het aantal bezoeken waarin dat gebeurde. Een bezoek aan meerdere pagina's staat bij elke pagina.
         </p>
       </UiCard>
     </template>

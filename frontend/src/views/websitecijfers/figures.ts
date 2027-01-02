@@ -1,4 +1,9 @@
 import type { QueryRow } from '@/api/website-figures'
+import { inPwa } from '@/pwa/in-pwa'
+import { can } from '@/session'
+
+/** Whether the figures may link to the screens of Website; the mobile app does not have those (Melding: TAK-0665). */
+export const opensWebsite = (): boolean => !inPwa() && can('website.inzien')
 
 /** How the figures of the website are written. Null is "not counted". */
 export const number = (value: number | null | undefined): string => (value === null || value === undefined ? '–' : value.toLocaleString('nl-NL'))

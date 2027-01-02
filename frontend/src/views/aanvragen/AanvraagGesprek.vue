@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
 import { fetchInquiry, inquiryFileUrl, inquiryPhotoUrl, replyInquiry, retryReply, type Inquiry, type InquiryMessage } from '@/api/inquiries'
 import { momentLabel } from '@/api/klanten'
@@ -11,6 +11,10 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { useSubmit } from '@/composables/useSubmit'
+import DraftNotice from '@/offline/DraftNotice.vue'
+import { useDraft } from '@/offline/useDraft'
+import { attemptKeys } from '@/pwa/attempt-keys'
+import { inPwa } from '@/pwa/in-pwa'
 import { can, session } from '@/session'
 
 /**
@@ -28,6 +32,14 @@ const sending = useSubmit()
 const retrying = useSubmit()
 const reply = ref('')
 const replyBlock = useDirtyBlock('Antwoord', () => reply.value)
+/** A phone closes an app in the background, so in the mobile app a half-written reply is kept (Melding: TAK-0665). */
+const inApp = inPwa()
+const kept = useDraft<string>({
+  read: () => (replyBlock.dirty.value ? reply.value : null),
+  restore: (text) => { reply.value = text },
+})
+const attempts = attemptKeys()
+const form = useTemplateRef<HTMLFormElement>('form')
 /** An aanvraag that came in by mail is the first mail itself. */
 const showsForm = computed(() => props.inquiry.kind !== 'mail' || props.inquiry.messages.length === 0)
 const waiting = computed(() => props.inquiry.messages.some((message) => message.status === 'wacht' && !message.can_retry))
@@ -70,11 +82,22 @@ function insert(text: string): void {
   reply.value = `${before}\n\n${text}${end === -1 ? '' : reply.value.slice(end)}`
 }
 
-defineExpose({ insert })
+/** Brings the field for the reply into view, ready to type. */
+function startReply(): void {
+  const field = form.value?.querySelector('textarea')
+  field?.focus({ preventScroll: true })
+  // Below "Beste …,": the place for the text.
+  field?.setSelectionRange(reply.value.indexOf('\n\n') + 2, reply.value.indexOf('\n\n') + 2)
+  form.value?.scrollIntoView({ block: 'start' })
+}
+
+defineExpose({ insert, startReply })
 
 async function send(status: 'wacht_op_klant' | 'afgehandeld'): Promise<void> {
+  const content = { message: reply.value, status }
   const done = await sending.run(async () => {
-    emit('changed', await replyInquiry(props.inquiry.id, reply.value, status))
+    emit('changed', await replyInquiry(props.inquiry.id, content.message, status, attempts.of(content)))
+    attempts.done(content)
   })
   if (!done) return
   prefill()
@@ -94,6 +117,7 @@ function sizeLabel(bytes: number): string {
 
 onMounted(() => {
   prefill()
+  if (inApp) kept.open(`aanvraag:${props.inquiry.id}`)
   follow()
 })
 onBeforeUnmount(() => {
@@ -139,12 +163,13 @@ onBeforeUnmount(() => {
         v-else-if="inquiry.photo"
         class="photo"
         :href="inquiryPhotoUrl(inquiry.id)"
-        target="_blank"
+        :download="inApp ? '' : undefined"
+        :target="inApp ? undefined : '_blank'"
         rel="noopener"
       >
         <img
           :src="inquiryPhotoUrl(inquiry.id)"
-          :alt="`Foto bij ${inquiry.number}, openen in een nieuw tabblad`"
+          :alt="`Foto bij ${inquiry.number}, ${inApp ? 'downloaden' : 'openen in een nieuw tabblad'}`"
         >
       </a>
       <div
@@ -219,6 +244,7 @@ onBeforeUnmount(() => {
       </p>
       <form
         v-else-if="can('klanten.bewerken')"
+        ref="form"
         class="thread"
         @submit.prevent="send('wacht_op_klant')"
       >
@@ -228,6 +254,10 @@ onBeforeUnmount(() => {
         >
           {{ sending.error.value }}
         </UiAlert>
+        <DraftNotice
+          :at="kept.restoredAt.value"
+          @clear="prefill"
+        />
         <UiField
           v-slot="{ id: fieldId, describedBy, invalid }"
           label="Antwoord aan de klant"

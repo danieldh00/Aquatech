@@ -9,6 +9,7 @@ use App\Domains\Inquiries\Sites\RequireShopToken;
 use App\Domains\Inquiries\Sites\ServiceToken;
 use App\Domains\Inquiries\Sites\ShopToken;
 use App\Domains\Klanten\Customer;
+use App\Domains\Push\Jobs\SendWebPush;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -17,12 +18,14 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\WithPushPhone;
 use Tests\TestCase;
 
 /** Aanvragen that a site passes on with its own token (Melding: TAK-0622, ADR 0191). */
 final class SiteInquiriesTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPushPhone;
 
     private const string SERVICE = '/api/site-inquiries/aquatechservice';
 
@@ -96,6 +99,26 @@ final class SiteInquiriesTest extends TestCase
         $this->assertSame(['aquatechservice', 'nieuw', 'els@example.nl', 'Dorpsstraat 1, Nunspeet', "Graag een offerte.\nVoor de voortuin.", $customer->id, 120],
             [$inquiry->site, $inquiry->status, $inquiry->email, $inquiry->address, $inquiry->message, $inquiry->customer_id, strlen($inquiry->name)]);
         $this->assertSame('2026-12-30T09:00:00+00:00', $inquiry->created_at?->utc()->toIso8601String());
+    }
+
+    /** Melding: TAK-0665. */
+    public function test_a_new_aanvraag_notifies_once_and_only_who_may_answer_it_in_the_mobile_app(): void
+    {
+        $this->travelTo('2026-12-30 12:00:00');
+        $may = User::factory()->withRights('klanten.inzien', 'klanten.bewerken', 'mobiel.klanten')->create();
+        foreach ([$may, User::factory()->withRights('klanten.inzien', 'mobiel.klanten')->create(), User::factory()->withRights('klanten.inzien', 'klanten.bewerken', 'mobiel.planning')->create()] as $user) {
+            $this->giveAPhone($user);
+        }
+        Queue::fake([SendWebPush::class]);
+        $token = $this->serviceToken();
+        // The site tries again when it did not hear back.
+        $this->withToken($token)->postJson(self::SERVICE, $this->input())->assertCreated();
+        $this->withToken($token)->postJson(self::SERVICE, $this->input())->assertSuccessful();
+        // One the site could not pass on for days is no news any more.
+        $this->withToken($token)->postJson(self::SERVICE, $this->input(['key' => 'request-8', 'sent_at' => '2026-12-28T10:00:00Z']))->assertCreated();
+
+        $inquiry = Inquiry::query()->latest()->firstOrFail();
+        $this->assertSame([[$may->id, 'Nieuwe aanvraag '.$inquiry->number(), 'Aquatechservice · '.Inquiry::KINDS['aanvraag'], '/aanvragen/'.$inquiry->id]], $this->notifications());
     }
 
     public function test_a_moment_that_cannot_be_right_counts_as_now(): void

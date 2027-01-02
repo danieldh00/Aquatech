@@ -2,10 +2,13 @@
 
 namespace App\Domains\Push\Http;
 
+use App\Domains\Push\Jobs\SendWebPush;
 use App\Domains\Push\Push;
 use App\Domains\Push\PushDevices;
 use App\Domains\Push\PushMessage;
+use App\Domains\Push\PushOutcome;
 use App\Domains\Push\PushPreferences;
+use App\Domains\Push\PushSubscription;
 use App\Domains\Push\PushTopic;
 use App\Domains\Push\VapidKeys;
 use App\Domains\Settings\Modules;
@@ -66,13 +69,27 @@ final class PushController
         return new JsonResponse($this->state($user));
     }
 
-    /** POST /api/push/test: a notification to the user's own phones (in quiet hours it waits until 07:00 like any other). */
+    /**
+     * POST /api/push/test: a notification to the user's own phones, sent right away (also in quiet hours, because the user
+     * asks for it now), so the screen can say what went wrong. After one phone whose push service cannot be reached the
+     * rest is left alone: each of those would wait seconds for the same answer.
+     */
     public function test(Request $request): JsonResponse
     {
         $user = $this->actor($request);
-        $phones = $this->push->notify([$user->id], new PushMessage(PushTopic::Test, 'Proefmelding', 'Pushmeldingen werken op deze telefoon.', '/', 'proef'));
+        $message = new PushMessage(PushTopic::Test, 'Proefmelding', 'Pushmeldingen werken op deze telefoon.', '/', 'proef');
+        $sent = 0;
+        $problems = [];
+        foreach (PushSubscription::query()->where('user_id', $user->id)->latest('updated_at')->limit(PushDevices::MAX_PER_USER)->pluck('id') as $id) {
+            $outcome = (new SendWebPush(is_string($id) ? $id : '', $user->id, $message))->deliver($this->push, $this->devices, $this->vapid);
+            $problem = $outcome->problem();
+            $problem === null ? $sent++ : $problems[] = $problem;
+            if ($outcome === PushOutcome::Unreachable) {
+                break;
+            }
+        }
 
-        return new JsonResponse(['phones' => $phones], 202);
+        return new JsonResponse(['phones' => $sent, 'problems' => array_values(array_unique($problems))]);
     }
 
     /**

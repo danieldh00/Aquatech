@@ -20,6 +20,7 @@ const failure = ref('')
 const notice = ref('')
 const subscribed = ref(false)
 const busy = ref(false)
+const testing = ref(false)
 const support = pushSupport()
 const denied = ref(pushPermission() === 'denied')
 
@@ -71,13 +72,20 @@ async function choose(changes: { topics?: Record<string, boolean>; quiet?: boole
 }
 
 async function test(): Promise<void> {
+  if (testing.value) return
+  testing.value = true
+  notice.value = ''
+  failure.value = ''
   try {
-    const { phones } = await sendTestPush()
-    notice.value = phones === 0 ? 'Er is geen telefoon met meldingen aan.' : 'Proefmelding verstuurd. Hij komt binnen een minuut binnen.'
-    failure.value = ''
+    const { phones, problems } = await sendTestPush()
+    if (phones > 0) notice.value = 'Proefmelding verstuurd. Hij komt binnen een minuut binnen.'
+    failure.value = phones === 0 && problems.length === 0 ? 'Er is geen telefoon met meldingen aan.' : problems.join(' ')
+    // A phone that is gone no longer counts.
+    if (problems.length > 0) state.value = await fetchPushState()
   } catch (error) {
     failure.value = messageOf(error, 'De proefmelding kon niet worden verstuurd.')
   }
+  testing.value = false
 }
 
 usePwaActions(() => (state.value?.on === true && support === 'ok' && !denied.value
@@ -140,6 +148,7 @@ onMounted(load)
         </p>
         <UiButton
           v-if="state.devices > 0"
+          :busy="testing"
           @click="test"
         >
           Proefmelding sturen

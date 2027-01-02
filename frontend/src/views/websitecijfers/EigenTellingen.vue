@@ -5,9 +5,8 @@ import type { VisitFigures } from '@/api/site-figures'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
-import { can } from '@/session'
 
-import { barName, compared, cookieShares, number } from './figures'
+import { barName, compared, cookieShares, number, opensWebsite } from './figures'
 
 /** What the Hub counts on the website next to the visits: clicks to call or to send a message, and the answers to the cookie notice. */
 const props = defineProps<{ clicks: NonNullable<VisitFigures['clicks']>, cookies: NonNullable<VisitFigures['cookies']> }>()
@@ -94,7 +93,7 @@ const cookieColumns = [
           De website telt zelf, zonder cookies, en bewaart alleen aantallen per dag. Van een bezoeker wordt bij de telling niets bewaard, ook geen IP-adres. Daarom telt ook mee wie cookies weigert, en wijken de aantallen af van Google Analytics.
         </p>
         <p>
-          Bekende zoekrobots tellen niet mee, net als bezoek vanaf jullie eigen internetadressen<template v-if="can('website.inzien')">
+          Bekende zoekrobots tellen niet mee, net als bezoek vanaf jullie eigen internetadressen<template v-if="opensWebsite()">
             (<RouterLink to="/website/instellingen">
               Website &gt; Instellingen
             </RouterLink>)
