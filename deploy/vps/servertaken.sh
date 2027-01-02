@@ -37,7 +37,7 @@ LEDGER="host-tasks.json"
 # A second Hub needs about 700 MB when it is quiet; the rest is for its first start and for the updates of both.
 PRODUCTION_MIN_MB="${PRODUCTION_MIN_MB:-1500}"
 # Server tasks `taak` may start: those that make sense on a stand-alone server.
-TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 0027 0030 0031 0032 "
+TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 0027 0030 0031 0032 0033 "
 TAAK_WITHOUT_STACK=" 0011 0015 0024 0028 "
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
@@ -280,6 +280,13 @@ vpstask_018_oude_aanvragen_ophalen() {
   task 0031-website-overnemen.sh "$STACK" --aanvragen
 }
 
+# Melding: TAK-0687, ADR 0200: what would go from the test stand to production when the articles, prices and stock
+# are moved. A trial: it changes nothing. The move itself is `taak 0033 --overnemen`, on purpose not in this list: it waits for the owner.
+vpstask_019_artikelen_proefronde() {
+  if [ "$STACK" != hub-prod ]; then log "de artikelen gaan alleen naar hub-prod; hier niets te doen"; return 0; fi
+  task 0033-artikelen-overnemen.sh "$STACK" --proef
+}
+
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
 mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")
@@ -352,8 +359,8 @@ case "$ACTION" in
     for line in ${OPEN[@]+"${OPEN[@]}"}; do
       id="${line%%|*}"
       is_open "$id" || continue
-      # The fill (0030) refuses a Hub that already has requests, so these come with the next normal run.
-      if [ "$ACTION" = productie ] && [ "$id" = 018-oude-aanvragen-ophalen ]; then continue; fi
+      # The fill (0030) refuses a Hub that already has requests, and right after it there is no difference to try; both come with a normal run.
+      if [ "$ACTION" = productie ] && [[ "$id" = 018-* || "$id" = 019-* ]]; then continue; fi
       log "== ${line#*|} =="
       # A subshell with its own `set -e` stops at the first error of the task; `if` or `||` would switch that off.
       set +e; ( set -e; "vpstask_${id//-/_}" ); status=$?; set -e
