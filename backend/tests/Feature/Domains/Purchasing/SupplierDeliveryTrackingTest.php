@@ -496,7 +496,9 @@ final class SupplierDeliveryTrackingTest extends TestCase
         app(ParcelTracking::class)->round();
         $this->assertNotSame('', $byHand->refresh()->number);
         $this->travel(2)->days();
+        $later = $this->parcel($received, ['number' => 'JD014600006281230706', 'carrier' => 'dhl']);
         app(ParcelTracking::class)->round();
+        $this->assertSame('JD014600006281230706', $later->refresh()->number);
         $this->assertSame(['', '', 'JVGL0612345600000001'], [$byHand->refresh()->number, $closed->refresh()->number, $netherlands->refresh()->number]);
     }
 

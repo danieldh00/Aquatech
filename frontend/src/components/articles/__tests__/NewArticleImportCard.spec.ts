@@ -15,10 +15,11 @@ function button(wrapper: VueWrapper, label: string) {
 const preview = {
   unknown: [],
   counts: { nieuw: 1, wijzigt: 1, ongewijzigd: 0, fout: 1 },
+  hidden: 0,
   rows: [
-    { line: 2, status: 'nieuw', code: 'NIEUW.1', name: 'Nieuw', problems: [], changes: [] },
-    { line: 3, status: 'wijzigt', code: 'BEST.1', name: 'Bestaand', problems: [], changes: [{ field: 'cost_price_cents', label: 'Inkoopprijs', from: '10,00', to: '12,00' }] },
-    { line: 4, status: 'fout', code: 'FOUT.1', name: 'Fout', problems: ['Onbekende waarde "x" in de kolom Eenheid.'], changes: [] },
+    { line: 2, sheet: '', status: 'nieuw', code: 'NIEUW.1', name: 'Nieuw', problems: [], changes: [] },
+    { line: 3, sheet: '', status: 'wijzigt', code: 'BEST.1', name: 'Bestaand', problems: [], changes: [{ field: 'cost_price_cents', label: 'Inkoopprijs', from: '10,00', to: '12,00' }] },
+    { line: 4, sheet: '', status: 'fout', code: 'FOUT.1', name: 'Fout', problems: ['Onbekende waarde "x" in de kolom Eenheid.'], changes: [] },
   ],
 }
 

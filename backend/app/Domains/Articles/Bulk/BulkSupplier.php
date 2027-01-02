@@ -5,6 +5,7 @@ namespace App\Domains\Articles\Bulk;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\PriceFactors;
+use App\Domains\Articles\PriceProposals;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Support\Facades\DB;
 
@@ -56,8 +57,8 @@ final class BulkSupplier
                 'id' => $article->id, 'code' => $article->code, 'name' => $article->name,
                 'before' => array_map(static fn (ArticleSupplier $link): array => ['name' => $names[$link->supplier_id] ?? '', 'preferred' => $link->preferred], $plan['before']),
                 'after' => array_map(static fn (array $link): array => ['name' => $names[$link['supplier_id']] ?? '', 'preferred' => $link['preferred']], $plan['after']),
-                'sale' => $article->price_mode === Article::PRICE_FACTOR && $price !== null && $price !== ($now[$article->id]['price_cents'] ?? null)
-                    ? ['before' => $article->sale_price_cents, 'after' => $price] : null,
+                'sale' => $article->archived_at === null && $price !== ($now[$article->id]['price_cents'] ?? null) && ($proposal = PriceProposals::of($article, $price)) !== null
+                    ? ['before' => $proposal['current_cents'], 'after' => $proposal['proposed_cents']] : null,
             ];
         }
 
@@ -110,7 +111,7 @@ final class BulkSupplier
             $links[$link->article_id][] = $link;
         }
         $plans = [];
-        foreach (Article::query()->select(['id', 'code', 'name', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_mode', 'price_factor'])->whereIn('id', $targets)->orderBy('code')->orderBy('id')->get() as $article) {
+        foreach (Article::query()->select(['id', 'code', 'name', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_mode', 'price_factor', 'price_proposal_dismissed_cents', 'is_group', 'archived_at'])->whereIn('id', $targets)->orderBy('code')->orderBy('id')->get() as $article) {
             $before = $links[$article->id] ?? [];
             $now = array_map(static fn (ArticleSupplier $link): array => ['supplier_id' => $link->supplier_id, 'preferred' => $link->preferred], $before);
             $linked = in_array($supplierId, array_column($now, 'supplier_id'), true);

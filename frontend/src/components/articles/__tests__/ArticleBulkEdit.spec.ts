@@ -117,6 +117,19 @@ describe('ArticleBulkEdit', () => {
     expect(wrapper.emitted('done')?.[0]?.[0]).toContain('leverancier: 1 artikel')
   })
 
+  it('leaves the new sale price out when the category changes in the same go', async () => {
+    vi.stubGlobal('fetch', (url: string) => Promise.resolve(new Response(JSON.stringify(url.includes('supplier')
+      ? { changing: 1, unchanged: 0, rows: [{ id: ids[0], code: 'A-1', name: 'Artikel', before: [], after: [{ name: 'Unidelta', preferred: true }], sale: { before: 2000, after: 3000 } }] }
+      : setPreview), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    const wrapper = mountDialog()
+    await selectOf(wrapper, 'Leverancier').setValue(supplierId)
+    await selectOf(wrapper, 'Categorie').setValue(categoryId)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Unidelta (voorkeur)')
+    expect(wrapper.text()).not.toContain('Verkoop volgens factor')
+  })
+
   it('applies a relative price change once when a later part fails and the button is pressed again (TAK-0391)', async () => {
     const bodies: { url: string; body: Record<string, unknown> }[] = []
     let failFields = true

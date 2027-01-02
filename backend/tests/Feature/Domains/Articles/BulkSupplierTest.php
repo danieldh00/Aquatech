@@ -155,10 +155,18 @@ final class BulkSupplierTest extends TestCase
         $fixed = $this->article('A-2', ['cost_price_cents' => 1000, 'sale_price_cents' => 2000]);
         $this->link($article, $old, true);
         $this->link($fixed, $old, true);
-        $body = ['ids' => [$article->id, $fixed->id], 'supplier_id' => $chosen->id, 'preview' => true];
+        // No proposal follows for a price that is right already, was ignored before, or belongs to an archived article.
+        $ids = [$article->id, $fixed->id];
+        foreach ([['sale_price_cents' => 3000], ['price_proposal_dismissed_cents' => 3000], ['archived_at' => now()]] as $index => $values) {
+            $quiet = $this->article('B-'.$index, ['price_mode' => Article::PRICE_FACTOR, 'cost_price_cents' => 1000, 'sale_price_cents' => 2000, ...$values]);
+            $this->link($quiet, $old, true);
+            $ids[] = $quiet->id;
+        }
+        $body = ['ids' => $ids, 'supplier_id' => $chosen->id, 'preview' => true];
 
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson(self::ROUTE, [...$body, 'mode' => 'replace'])->assertOk()->assertJsonPath('rows.0.sale', ['before' => 2000, 'after' => 3000])->assertJsonPath('rows.1.sale', null);
+        $this->postJson(self::ROUTE, [...$body, 'mode' => 'replace'])->assertOk()->assertJsonPath('rows.0.sale', ['before' => 2000, 'after' => 3000])->assertJsonPath('rows.1.sale', null)
+            ->assertJsonPath('rows.2.sale', null)->assertJsonPath('rows.3.sale', null)->assertJsonPath('rows.4.sale', null);
         $this->postJson(self::ROUTE, [...$body, 'mode' => 'add'])->assertOk()->assertJsonPath('rows.0.sale', null);
 
         $this->postJson(self::ROUTE, [...$body, 'mode' => 'replace', 'preview' => false])->assertOk();
