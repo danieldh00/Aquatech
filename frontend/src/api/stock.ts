@@ -99,6 +99,8 @@ export const movementSchema = z.object({
   note: z.nullable(z.string()),
   user_name: z.nullable(z.string()),
   created_at: z.string(),
+  /** Number of files of a receipt, only for whoever sees purchase prices (Melding: TAK-0677). */
+  files: z.optional(z.int()),
 })
 export type Movement = z.infer<typeof movementSchema>
 

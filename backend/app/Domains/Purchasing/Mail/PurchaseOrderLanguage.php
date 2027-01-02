@@ -19,7 +19,7 @@ final class PurchaseOrderLanguage
         'nl' => [
             'purchase_order' => 'Inkooporder', 'to' => 'Aan', 'attn' => 't.a.v.', 'order_number' => 'Ordernummer', 'date' => 'Datum',
             'requested_delivery' => 'Gewenste levering', 'your_reference' => 'Uw referentie', 'our_customer_no' => 'Ons klantnummer',
-            'delivery_address' => 'Afleveradres', 'your_item_no' => 'Uw art.nr.', 'description' => 'Omschrijving', 'qty' => 'Aantal', 'product_name' => 'Productnaam', 'note' => 'Opmerking',
+            'delivery_address' => 'Afleveradres', 'your_item_no' => 'Leverancierscode', 'description' => 'Omschrijving', 'qty' => 'Aantal', 'product_name' => 'Productnaam', 'note' => 'Opmerking',
             'price' => 'Prijs', 'amount' => 'Bedrag', 'total' => 'Totaal excl. btw',
             'unpriced' => 'Regels zonder prijs: graag uw actuele prijs vermelden op de orderbevestiging.',
             'page' => 'Pagina :page van :pages',

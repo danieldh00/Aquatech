@@ -50,7 +50,7 @@ final class ArticleListFilter
         }
         if ($request->category() !== '') {
             // The chosen category and every level below it (five levels at most, TAK-0140).
-            $query->whereIn('category_id', self::withDescendants($request->category()));
+            $query->ownOrOfGroup('category_id', self::withDescendants($request->category()));
         }
         if ($request->boolean('without_category')) {
             $query->whereNull('category_id')->whereNull('group_id');

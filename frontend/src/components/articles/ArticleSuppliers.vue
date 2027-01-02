@@ -6,6 +6,7 @@ import { updateArticleSuppliers, type Article, type Catalogue, type SupplierLink
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
@@ -56,7 +57,7 @@ let savedHere = false
 
 const columns = [
   { key: 'name', label: 'Leverancier' },
-  { key: 'sku', label: 'Artikelnummer leverancier' },
+  { key: 'sku', label: 'Leverancierscode' },
   { key: 'cost', label: 'Inkoopprijs', right: 'gegevens.inkoopprijzen' },
   { key: 'order_qty', label: 'Bestellen per' },
   { key: 'lead_days', label: 'Levertijd (dagen)' },
@@ -232,11 +233,16 @@ async function save(): Promise<void> {
         caption="Leveranciers van dit artikel"
         empty="Nog geen leveranciers gekoppeld."
       >
+        <template #head-sku>
+          <UiHelp text="De code die deze leverancier voor het artikel gebruikt, één per leverancier. Niet de EAN-code en niet de Fabrikantcode.">
+            Leverancierscode
+          </UiHelp>
+        </template>
         <template #cell-sku="{ row }">
           <div class="suppliers__cell">
             <UiInput
               v-model="row.sku"
-              :aria-label="`Artikelnummer leverancier ${row.name}`"
+              :aria-label="`Leverancierscode ${row.name}`"
             />
           </div>
         </template>

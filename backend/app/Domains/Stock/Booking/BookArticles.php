@@ -18,7 +18,7 @@ use App\Domains\Suppliers\Supplier;
  * receipt with freight, which a new receipt takes its estimate from; `freight_unit` is the same per unit in ten-thousandths of a
  * euro, null when the transport cost of the article was changed by hand since then (Melding: TAK-0679).
  *
- * @phpstan-type BookLine array{id: string, code: string, name: string, unit: string, group_code: string, group_name: string, on_hand: int, cost_price_cents: int|null, transport_cost_cents: int|null, freight_unit: int|null, freight_last: array{cents: int, quantity: int}|null, landed_cents: int|null, min_qty: int, max_qty: int|null, supplier_link_id: string|null, supplier: string, manufacturer_code: string, order_qty: int|null}
+ * @phpstan-type BookLine array{id: string, code: string, name: string, unit: string, group_code: string, group_name: string, on_hand: int, cost_price_cents: int|null, transport_cost_cents: int|null, freight_unit: int|null, freight_last: array{cents: int, quantity: int}|null, landed_cents: int|null, min_qty: int, max_qty: int|null, supplier_link_id: string|null, supplier: string, supplier_code: string, order_qty: int|null}
  */
 final class BookArticles
 {
@@ -137,7 +137,7 @@ final class BookArticles
                 'max_qty' => $level?->reorder_qty === null ? null : Quantity::parse($level->reorder_qty),
                 'supplier_link_id' => $link?->id,
                 'supplier' => $link === null ? '' : ($suppliers[$link->supplier_id]->name ?? ''),
-                'manufacturer_code' => $link === null ? '' : $link->supplier_sku,
+                'supplier_code' => $link === null ? '' : $link->supplier_sku,
                 'order_qty' => $link?->order_qty,
             ];
         }

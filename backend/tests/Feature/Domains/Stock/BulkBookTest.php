@@ -229,7 +229,7 @@ final class BulkBookTest extends TestCase
 
         $response = $this->get('/api/stock/book-sheet?categories[]='.$child->id)->assertOk();
         $table = (new XlsxReader)->read((string) $response->getContent());
-        $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad (alleen info)', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs (alleen info)', 'Waarde (alleen info)', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'], $table['headers']);
+        $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad (alleen info)', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs (alleen info)', 'Waarde (alleen info)', 'Leverancierscode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'], $table['headers']);
         $this->assertCount(1, $table['rows']);
         $cells = $table['rows'][0]['cells'];
         $this->assertSame('A.1', $cells[0]);
@@ -326,6 +326,26 @@ final class BulkBookTest extends TestCase
         $this->assertSame(100, $second->order_qty);
     }
 
+    public function test_an_old_column_fabrikantcode_never_changes_the_code_of_the_supplier_and_says_so(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('A.1');
+        $link = $this->link($article, 'Bosta', 'B-1', 1);
+        $this->link($this->article('A.2'), 'Bosta', 'B-2', 1);
+        $post = fn (UploadedFile $file, string $apply = '0') => $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $file, 'apply' => $apply], ['Accept' => 'application/json'])->assertOk();
+
+        // As it was downloaded before the name changed: the same code is no news.
+        $old = $this->sheet([['A.1', '3', '', 'FAB-9', '', '', '', 'Bosta'], ['A.2', '3', '', 'B-2', '', '', '', 'Bosta']], 'Fabrikantcode');
+        $post($old)->assertJsonPath('rows.0.warnings', ['Fabrikantcode "FAB-9" is niet gelezen. Is dit de code van de leverancier? Noem de kolom dan Leverancierscode. De Fabrikantcode zelf vul je in bij het artikel.'])
+            ->assertJsonPath('rows.1.warnings', []);
+        $post($old, '1')->assertJsonPath('updated', 2);
+        $this->assertSame('B-1', $link->refresh()->supplier_sku);
+        $this->assertSame('', $article->refresh()->manufacturer_code);
+
+        $post($this->sheet([['A.1', '', '', 'B-3', '', '', '', '']], 'Artikelnummer leverancier'), '1')->assertJsonPath('updated', 1);
+        $this->assertSame('B-3', $link->refresh()->supplier_sku);
+    }
+
     public function test_a_file_without_the_code_column_is_422(): void
     {
         $this->actingAs(User::factory()->staff()->create());
@@ -336,11 +356,11 @@ final class BulkBookTest extends TestCase
     }
 
     /**
-     * @param  list<list<string>>  $rows  Artikelcode, Aantal, Inkoopprijs, Fabrikantcode, Minimum voorraad, Maximum voorraad, Bestellen per, Leverancier
+     * @param  list<list<string>>  $rows  Artikelcode, Aantal, Inkoopprijs, Leverancierscode, Minimum voorraad, Maximum voorraad, Bestellen per, Leverancier
      */
-    private function sheet(array $rows): UploadedFile
+    private function sheet(array $rows, string $codeHeading = 'Leverancierscode'): UploadedFile
     {
-        $bytes = (new XlsxWriter)->build([['name' => 'Voorraad boeken', 'header' => ['Artikelcode', 'Aantal', 'Inkoopprijs', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier'], 'rows' => $rows]]);
+        $bytes = (new XlsxWriter)->build([['name' => 'Voorraad boeken', 'header' => ['Artikelcode', 'Aantal', 'Inkoopprijs', $codeHeading, 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier'], 'rows' => $rows]]);
 
         return UploadedFile::fake()->createWithContent('boeken.xlsx', $bytes);
     }

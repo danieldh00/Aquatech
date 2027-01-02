@@ -37,8 +37,8 @@ final class NewArticleImport
     private const array COLUMNS = [
         'code' => 'Artikelcode intern',
         'name' => 'Omschrijving',
-        'supplier_code' => 'Leveranciersnummer',
-        'supplier_sku' => 'Artikelcode leverancier',
+        'supplier_code' => 'Leverancier (nummer)',
+        'supplier_sku' => 'Leverancierscode',
         'cost' => 'Inkoopprijs excl. btw',
         'unit' => 'Eenheid',
         'main' => 'Hoofdcategorie',
@@ -48,6 +48,9 @@ final class NewArticleImport
         'mode' => 'Prijsbepaling',
         'value' => 'Waarde',
     ];
+
+    /** Headings of files from before the codes had one name everywhere (Melding: TAK-0676). */
+    private const array OLDER = ['supplier_code' => ['leveranciersnummer'], 'supplier_sku' => ['artikelcodeleverancier', 'artikelnummerleverancier', 'artikelnrleverancier']];
 
     private const array REQUIRED = ['code', 'name', 'cost', 'unit', 'main', 'category', 'mode', 'value'];
 
@@ -67,8 +70,8 @@ final class NewArticleImport
         $explain = [
             ['Artikelcode intern', 'ja', 'Eigen code; letters, cijfers en . - _ /. Een bestaande code wijzigt alleen de inkoopprijs.'],
             ['Omschrijving', 'ja', 'Naam van het artikel, hoogstens 200 tekens.'],
-            ['Leveranciersnummer', 'nee', 'Nummer van de leverancier (Beheer > Leveranciers). Verplicht als een artikelcode leverancier is ingevuld.'],
-            ['Artikelcode leverancier', 'nee', 'Fabrikantcode of artikelnummer bij de leverancier.'],
+            ['Leverancier (nummer)', 'nee', 'Nummer van de leverancier zelf (Beheer > Leveranciers). Verplicht als een Leverancierscode is ingevuld.'],
+            ['Leverancierscode', 'nee', 'De code die deze leverancier voor het artikel gebruikt. Niet de EAN-code en niet de Fabrikantcode.'],
             ['Inkoopprijs excl. btw', 'ja', 'Met komma of punt, hoogstens twee decimalen.'],
             ['Eenheid', 'ja', 'Moet bestaan; zie de lijst hieronder.'],
             ['Hoofdcategorie', 'ja', 'Eerste niveau; moet bestaan.'],
@@ -236,6 +239,7 @@ final class NewArticleImport
         $byKey = [];
         foreach (self::COLUMNS as $key => $label) {
             $byKey[TransferField::headerKey($label)] = $key;
+            $byKey += array_fill_keys(self::OLDER[$key] ?? [], $key);
         }
         $columns = [];
         foreach ($headers as $index => $heading) {

@@ -93,7 +93,7 @@ describe('ArticlePackagings', () => {
     await names[0]?.setValue('Doos 12')
     await quantities[0]?.setValue('12')
     await wrapper.findAll('input[aria-label="Verkoopprijs van de verpakking"]')[0]?.setValue('25,50')
-    await wrapper.findAll('input[aria-label="EAN van de verpakking"]')[0]?.setValue(' 8712345678906 ')
+    await wrapper.findAll('input[aria-label="EAN-code van de verpakking"]')[0]?.setValue(' 8712345678906 ')
     await wrapper.findAll('select[aria-label="Voor wie"]')[0]?.setValue('zakelijk')
     await codes[1]?.setValue('PALLET')
     await names[1]?.setValue('Pallet')

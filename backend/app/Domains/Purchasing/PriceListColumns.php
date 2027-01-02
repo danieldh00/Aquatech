@@ -10,6 +10,18 @@ use Illuminate\Support\Str;
  */
 final class PriceListColumns
 {
+    private const string MANUFACTURER_CODE = 'fabrikantcode';
+
+    /**
+     * Whether the list has a column with the code of the manufacturer (Melding: TAK-0676).
+     *
+     * @param  list<string>  $headers
+     */
+    public static function hasManufacturerCode(array $headers): bool
+    {
+        return in_array(self::MANUFACTURER_CODE, array_map(self::normalize(...), $headers), true);
+    }
+
     /**
      * Field to column number: the given choice, else the remembered choice of this supplier (when it still fits), else
      * recognition on the headers.
@@ -27,6 +39,10 @@ final class PriceListColumns
                 if (! is_string($field) || ! isset(PriceListImport::FIELDS[$field]) || ! is_string($header) || $header === '') {
                     continue;
                 }
+                // Also not when it was recognised as such before: the code of the manufacturer is never the one of the supplier.
+                if ($field === 'supplier_sku' && self::normalize($header) === self::MANUFACTURER_CODE) {
+                    continue;
+                }
                 $index = array_search(self::normalize($header), $normalized, true);
                 if (is_int($index)) {
                     $columns[$field] = $index;
@@ -42,9 +58,24 @@ final class PriceListColumns
         if ($remembered !== null) {
             $known = $lookup($remembered->mapping);
             if ((isset($known['supplier_sku']) || isset($known['ean']) || isset($known['code'])) && (isset($known['gross_price']) || isset($known['cost_price']))) {
-                return $known;
+                // A choice without the code of the supplier does not hide a column that carries its name now.
+                $code = self::recognise($normalized)['supplier_sku'] ?? null;
+
+                return isset($known['supplier_sku']) || $code === null || in_array($code, $known, true) ? $known : [...$known, 'supplier_sku' => $code];
             }
         }
+
+        return self::recognise($normalized);
+    }
+
+    /**
+     * The fields found by the names of their columns.
+     *
+     * @param  list<string>  $normalized
+     * @return array<string, int>
+     */
+    private static function recognise(array $normalized): array
+    {
         $columns = [];
         foreach (PriceListImport::FIELDS as $field => $definition) {
             $names = [self::normalize($definition['label']), ...$definition['aliases']];

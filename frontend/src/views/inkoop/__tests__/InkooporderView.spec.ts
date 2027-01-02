@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
-import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
+import { ALL_RIGHTS } from '@/__tests__/all-rights'
+import { fakeApi, owner, routeFetcher, signIn, type Routes } from '@/__tests__/fake-api'
 import { handDocumentToNewOrder } from '@/api/purchasing'
 import { articleId, lineId, orderDetail, orderId, supplierId } from '@/__tests__/purchasing-fixtures'
 import { askConfirm as askConfirmDialog } from '@/components/ui/ask-confirm'
@@ -15,6 +16,10 @@ vi.mock('@/components/ui/ask-confirm', () => ({ askConfirm: vi.fn(() => Promise.
 const askConfirm = vi.mocked(askConfirmDialog)
 
 const show = `GET /api/purchasing/orders/${orderId}`
+const files = `/api/stock/files/orders/${orderId}`
+const orderFile = {
+  id: '0193a1c2-7d4e-7f00-8a00-000000130001', block: 'inkoop', kind: 'orderbevestiging', name: 'bevestiging.pdf', size: 8, created_at: '2027-01-02T10:00:00+01:00', by: 'Eigenaar', freight_invoice: null,
+}
 const receive = `POST /api/purchasing/orders/${orderId}/receive`
 const suppliers = { data: [{ id: supplierId, name: 'Groothandel Noord', code: null, contact_name: null, email: null, phone: null, city: null, archived: false }], total: 1, page: 1, per_page: 200 }
 
@@ -308,7 +313,8 @@ describe('InkooporderView', () => {
     const { wrapper, bodies, calls } = await mountAt('nieuw', {
       'POST /api/purchasing/documents/read': [200, { proposal }],
       'POST /api/purchasing/orders/received': [201, orderDetail()],
-      [`POST /api/purchasing/orders/${orderId}/document`]: [201, { document: { name: 'Document IO2026-0001.pdf', size: 8, created_at: null } }],
+      [`GET ${files}`]: [200, { data: [] }],
+      [`POST ${files}`]: [201, { data: [orderFile] }],
       [show]: [200, orderDetail()],
     }, { direct: '1' })
     const input = wrapper.get('input[type="file"]')
@@ -321,23 +327,20 @@ describe('InkooporderView', () => {
     await button(wrapper, 'Ontvangst boeken').trigger('click')
     await flushPromises()
     expect(bodies[bodies.length - 1]).toMatchObject({ freight_cents: 8500, supplier_reference: '2026-4411', lines: [{ quantity: '4', unit_cost_cents: 11990, supplier_sku: 'K-1' }] })
-    expect(calls).toContain(`POST /api/purchasing/orders/${orderId}/document`)
+    // The document that was read stays with the receipt (Melding: TAK-0677).
+    expect(calls).toContain(`POST ${files}`)
+    expect(wrapper.get('[data-test="order-files"]').text()).toContain('bevestiging.pdf')
   })
 
-  it('shows the kept document of an order and keeps a new one', async () => {
-    const { wrapper, calls } = await mountAt(orderId, {
-      [show]: [200, orderDetail({ status: 'besteld', document: { name: 'Document IO2026-0001.pdf', size: 8, created_at: null } })],
-      [`POST /api/purchasing/orders/${orderId}/document`]: [201, { document: { name: 'Nieuw.pdf', size: 9, created_at: null } }],
-    })
-    expect(wrapper.get('.doc-link a').text()).toBe('Document IO2026-0001.pdf')
-    expect(wrapper.get('.doc-link a').attributes('href')).toBe(`/api/purchasing/orders/${orderId}/document`)
-    const input = wrapper.findAll('input[type="file"]')[0]
-    if (input === undefined) throw new Error('no file input')
-    Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-1.4'], 'nieuw.pdf', { type: 'application/pdf' })] })
-    await input.trigger('change')
-    await flushPromises()
-    expect(calls).toContain(`POST /api/purchasing/orders/${orderId}/document`)
-    expect(wrapper.get('.doc-link a').text()).toBe('Nieuw.pdf')
+  it('shows the files of an order only with the right for purchase prices', async () => {
+    const routes: Routes = { [show]: [200, orderDetail({ status: 'besteld' })], [`GET ${files}`]: [200, { data: [orderFile] }] }
+    const { wrapper } = await mountAt(orderId, routes)
+    expect(wrapper.get('[data-test="order-files"] a').attributes('href')).toBe(`/api/stock/files/${orderFile.id}`)
+    wrapper.unmount()
+    await signIn(ALL_RIGHTS.filter((right) => right !== 'gegevens.inkoopprijzen'))
+    const without = await mountAt(orderId, routes)
+    expect(without.wrapper.find('[data-test="order-files"]').exists()).toBe(false)
+    expect(without.calls).not.toContain(`GET ${files}`)
   })
 
   it('shows the error when the document cannot be read', async () => {
@@ -489,7 +492,7 @@ describe('InkooporderView', () => {
     const { wrapper } = await readLine({ packs: [pack] }, { direct: '1' })
     expect(value(wrapper, 'Aantal UD.KBI.20.12')).toBe('20')
     expect(value(wrapper, 'Prijs per eenheid UD.KBI.20.12')).toBe('1,10')
-    expect(value(wrapper, 'Artikelnummer leverancier UD.KBI.20.12')).toBe('K-1')
+    expect(value(wrapper, 'Leverancierscode UD.KBI.20.12')).toBe('K-1')
     expect(wrapper.text()).toContain('Document: 2 zak. Omgerekend naar st.')
 
     await wrapper.get('select[aria-label="Verpakking UD.KBI.20.12"]').setValue('')

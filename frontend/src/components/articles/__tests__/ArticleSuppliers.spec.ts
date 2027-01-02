@@ -84,7 +84,7 @@ describe('ArticleSuppliers', () => {
     const requests = recordFetch(200, article())
     const wrapper = mountIt()
     await wrapper.get('select').setValue(ids.supplierA)
-    await wrapper.get('input[aria-label="Artikelnummer leverancier Hunter"]').setValue(' H-9 ')
+    await wrapper.get('input[aria-label="Leverancierscode Hunter"]').setValue(' H-9 ')
     await wrapper.get('input[aria-label="Inkoopprijs Hunter"]').setValue('12,34')
     await wrapper.get('input[aria-label="Bestellen per Hunter"]').setValue('6')
     await wrapper.get('input[aria-label="Levertijd Hunter"]').setValue('')
@@ -242,7 +242,7 @@ describe('ArticleSuppliers', () => {
   it('takes a new price over from another card while something else is typed (Melding: TAK-0525)', async () => {
     const pack = (cost: number) => ({ name: 'Doos', qty: 10, supplier_sku: '', cost_price_cents: cost })
     const wrapper = mountIt([link(ids.supplierA, 'Hunter', { packs: [pack(10000)] })])
-    await wrapper.get('input[aria-label="Artikelnummer leverancier Hunter"]').setValue('H-9')
+    await wrapper.get('input[aria-label="Leverancierscode Hunter"]').setValue('H-9')
     await wrapper.setProps({ article: article({ suppliers: [link(ids.supplierA, 'Hunter', { cost_price_cents: 1500, packs: [pack(12000)] })] }) as unknown as Article })
     const requests = recordFetch(200, article())
     await wrapper.get('form').trigger('submit')

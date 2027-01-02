@@ -23,6 +23,8 @@ final class BookSheet
         'aantal' => 'quantity', 'aantaltebocken' => 'quantity',
         'inkoopprijs' => 'cost_price', 'inkoopprijspereenheid' => 'cost_price', 'inkoopprijspereenheidexclbtw' => 'cost_price',
         'transportkostenpereenheid' => 'transport', 'transportkosten' => 'transport',
+        'leverancierscode' => 'supplier_code', 'artikelnummerleverancier' => 'supplier_code', 'artikelnrleverancier' => 'supplier_code', 'artikelcodeleverancier' => 'supplier_code',
+        // Older files have the code of the supplier under this heading; it is never stored, only mentioned (Melding: TAK-0676).
         'fabrikantcode' => 'manufacturer_code',
         'minimumvoorraad' => 'min_qty', 'minimum' => 'min_qty',
         'maximumvoorraad' => 'max_qty', 'maximum' => 'max_qty', 'bestellentot' => 'max_qty',
@@ -56,17 +58,19 @@ final class BookSheet
         }
         $rows = [];
         foreach ($table['rows'] as $row) {
-            $cell = static fn (string $field): string => isset($columns[$field]) ? CountSheet::plain(trim($row['cells'][$columns[$field]] ?? '')) : '';
+            $text = static fn (string $field): string => isset($columns[$field]) ? trim($row['cells'][$columns[$field]] ?? '') : '';
+            $cell = static fn (string $field): string => CountSheet::plain($text($field));
             $rows[] = [
                 'code' => $cell('code'),
                 'quantity' => $cell('quantity'),
                 'cost_price' => $cell('cost_price'),
                 'transport' => $cell('transport'),
-                'manufacturer_code' => isset($columns['manufacturer_code']) ? trim($row['cells'][$columns['manufacturer_code']] ?? '') : '',
+                'supplier_code' => $text('supplier_code'),
+                'manufacturer_code' => $text('manufacturer_code'),
                 'min_qty' => $cell('min_qty'),
                 'max_qty' => $cell('max_qty'),
                 'order_qty' => $cell('order_qty'),
-                'supplier' => isset($columns['supplier']) ? trim($row['cells'][$columns['supplier']] ?? '') : '',
+                'supplier' => $text('supplier'),
             ];
         }
 

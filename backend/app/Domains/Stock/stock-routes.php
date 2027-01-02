@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Stock\Files\Http\StockFilesController;
+use App\Domains\Stock\Files\StockFiles;
 use App\Domains\Stock\Freight\Http\ListFreightInvoicesController;
 use App\Domains\Stock\Freight\Http\ListFreightLayersController;
 use App\Domains\Stock\Freight\Http\PreviewFreightInvoiceController;
@@ -78,6 +80,18 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
 Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:voorraad'])->prefix('stock')->group(function (): void {
     Route::post('/freight/preview', PreviewFreightInvoiceController::class)->middleware('right:gegevens.inkoopprijzen')->name('stock.freight.preview');
     Route::post('/freight/invoices', StoreFreightInvoiceController::class)->middleware('right:gegevens.inkoopprijzen')->name('stock.freight.invoices.store');
+});
+
+/*
+ * Files with a receipt, purchase order or freight invoice (Melding: TAK-0677): only for whoever sees purchase prices. Adding
+ * one has its own limit, because every file is up to 10 MB.
+ */
+Route::middleware(['auth:sanctum', 'right:voorraad', 'right:gegevens.inkoopprijzen'])->prefix('stock/files')->group(function (): void {
+    Route::get('/{file}', [StockFilesController::class, 'show'])->whereUuid('file')->middleware('throttle:120,1,stock')->name('stock.files.show');
+    Route::delete('/{file}', [StockFilesController::class, 'destroy'])->whereUuid('file')->middleware(['throttle:120,1,stock', 'right:voorraad.volledig'])->name('stock.files.destroy');
+    // The id of a booking is its batch key, which need not be a uuid.
+    Route::get('/{owner}/{id}', [StockFilesController::class, 'index'])->whereIn('owner', StockFiles::OWNERS)->where('id', '[A-Za-z0-9-]{8,64}')->middleware('throttle:120,1,stock')->name('stock.files.index');
+    Route::post('/{owner}/{id}', [StockFilesController::class, 'store'])->whereIn('owner', StockFiles::OWNERS)->where('id', '[A-Za-z0-9-]{8,64}')->middleware('throttle:60,10,stock-files')->name('stock.files.store');
 });
 
 /*

@@ -17,6 +17,9 @@ import {
   type FreightSettings,
 } from '@/api/freight'
 import { formatDate } from '@/api/purchasing'
+import { uploadStockFiles, type PendingFile } from '@/api/stockFiles'
+import StockFilePick from '@/components/stock/StockFilePick.vue'
+import StockFilesDialog from '@/components/stock/StockFilesDialog.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -35,7 +38,7 @@ import { quantityToInput } from '@/utils/quantity'
 
 /**
  * Inkoop > Vracht (ADR 0120): the default percentage and the freight units, booking a freight invoice on receipts with a
- * preview of the split, and the booked invoices. Viewing and booking need `voorraad`, saving the setting needs `beheer`.
+ * preview of the split, and the booked invoices. The files of an invoice are kept with it (Melding: TAK-0677). Viewing and booking need `voorraad`, saving the setting needs `beheer`.
  */
 
 const settings = ref<FreightSettings | null>(null)
@@ -59,6 +62,10 @@ const search = ref('')
 const showAll = ref(false)
 const chosen = ref<string[]>([])
 const plan = ref<FreightPlan | null>(null)
+/** Chosen before the invoice is booked; uploaded right after. */
+const files = ref<PendingFile[]>([])
+/** The booked invoice whose files are open, with files that could not be kept yet. */
+const filesOf = ref<{ id: string; number: string; start: PendingFile[] } | null>(null)
 
 /** Fills the settings form from what the server sent. */
 function fill(loaded: FreightSettings): void {
@@ -157,6 +164,7 @@ const invoiceColumns = [
   { key: 'amount', label: 'Bedrag', sortKey: 'amount_cents', align: 'right' as const },
   { key: 'layers', label: 'Ontvangsten', align: 'right' as const },
   { key: 'created_by', label: 'Geboekt door' },
+  { key: 'files', label: 'Bestanden' },
 ]
 
 /** The general error of the invoice form, when it is not about a field shown here. */
@@ -185,8 +193,9 @@ async function book(): Promise<void> {
     booking.error.value = 'Vul een bedrag in en kies minstens één ontvangst.'
     return
   }
+  const number = invoiceNumber.value.trim()
   const ok = await booking.run(async () => {
-    await bookFreightInvoice({
+    const booked = await bookFreightInvoice({
       amount_cents: cents,
       carrier: carrier.value.trim(),
       invoice_number: invoiceNumber.value.trim(),
@@ -194,9 +203,13 @@ async function book(): Promise<void> {
       note: note.value.trim(),
       layer_ids: chosen.value,
     })
+    const failed = await uploadStockFiles({ type: 'freight-invoices', id: booked.id }, files.value)
+    files.value = []
+    // The invoice is booked; what could not be kept stays in sight with the reason.
+    if (failed.length > 0) filesOf.value = { id: booked.id, number, start: failed }
   })
   if (!ok) return
-  notice.value = `Vrachtfactuur ${invoiceNumber.value.trim()} geboekt. De kostprijs van de resterende voorraad is bijgewerkt.`
+  notice.value = `Vrachtfactuur ${number} geboekt. De kostprijs van de resterende voorraad is bijgewerkt.`
   amount.value = ''
   carrier.value = ''
   invoiceNumber.value = ''
@@ -206,6 +219,15 @@ async function book(): Promise<void> {
   const [loadedInvoices, loadedLayers] = await Promise.all([fetchFreightInvoices(), fetchFreightLayers(search.value, showAll.value)])
   invoices.value = loadedInvoices
   layers.value = loadedLayers
+}
+
+async function closeFiles(changed: boolean): Promise<void> {
+  filesOf.value = null
+  if (changed) invoices.value = await fetchFreightInvoices().catch(() => invoices.value)
+}
+
+function filesLabel(count: number): string {
+  return count === 0 ? 'Toevoegen' : `${String(count)} ${count === 1 ? 'bestand' : 'bestanden'}`
 }
 </script>
 
@@ -412,6 +434,16 @@ async function book(): Promise<void> {
             />
           </UiField>
 
+          <div class="files">
+            <h3>Bestanden</h3>
+            <StockFilePick
+              v-model="files"
+              block="vracht"
+              label="Vracht"
+              :disabled="booking.busy.value"
+            />
+          </div>
+
           <div class="filters">
             <UiInput
               v-model="search"
@@ -541,9 +573,28 @@ async function book(): Promise<void> {
         <template #cell-layers="{ row }">
           {{ String(row.layers) }}
         </template>
+        <template #cell-files="{ row }">
+          <UiButton
+            variant="ghost"
+            :aria-label="`Bestanden van vrachtfactuur ${row.invoice_number}: ${filesLabel(row.files)}`"
+            data-test="invoice-files"
+            @click="filesOf = { id: row.id, number: row.invoice_number, start: [] }"
+          >
+            {{ filesLabel(row.files) }}
+          </UiButton>
+        </template>
       </UiTable>
     </UiCard>
   </div>
+  <StockFilesDialog
+    v-if="filesOf"
+    :key="filesOf.id"
+    :title="`Bestanden bij vrachtfactuur ${filesOf.number}`"
+    :owner="{ type: 'freight-invoices', id: filesOf.id }"
+    :blocks="['vracht']"
+    :start="filesOf.start"
+    @close="closeFiles"
+  />
 </template>
 
 <style scoped>
@@ -572,6 +623,10 @@ h3 {
   gap: 8px 16px;
   align-items: end;
   margin-bottom: 8px;
+}
+
+.files {
+  margin-top: 16px;
 }
 
 .filters {

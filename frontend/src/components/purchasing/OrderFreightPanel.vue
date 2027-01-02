@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import { bookOrderFreightInvoice, FREIGHT_SOURCES, readOrderFreightInvoice } from '@/api/freight'
 import type { Order } from '@/api/purchasing'
+import { pendingFile, uploadStockFiles } from '@/api/stockFiles'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -10,11 +11,13 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 /**
  * Freight in the cost price of a (partly) received order (ADR 0120): what it carries now and a form to book the freight
  * invoice of the carrier. The invoice replaces the amount of the slip or the estimate; several invoices add up.
+ * The PDF that was read is kept with the booked invoice (Melding: TAK-0677).
  */
 
 const props = defineProps<{ order: Order }>()
@@ -23,6 +26,9 @@ const emit = defineEmits<{ changed: [order: Order] }>()
 const booking = useSubmit()
 const reading = useSubmit()
 const notice = ref<string | null>(null)
+const fileProblem = ref<string | null>(null)
+/** The PDF the fields were filled from. */
+let readFile: File | null = null
 const form = ref({ amount: '', carrier: '', number: '', date: '' })
 const amountProblem = ref<string | null>(null)
 const numberProblem = ref<string | null>(null)
@@ -30,6 +36,7 @@ const numberProblem = ref<string | null>(null)
 /** Reads a carrier's PDF into the fields; the user checks them and books the invoice. */
 async function onRead(event: Event): Promise<void> {
   notice.value = null
+  fileProblem.value = null
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
@@ -39,6 +46,7 @@ async function onRead(event: Event): Promise<void> {
     result.read = await readOrderFreightInvoice(props.order.id, file)
   })
   if (!ok || result.read === null) return
+  readFile = file
   form.value = {
     amount: centsToInput(result.read.amount_cents),
     carrier: result.read.carrier,
@@ -64,23 +72,29 @@ const summary = computed(() => {
 /** Books the invoice on everything the order received. */
 async function book(): Promise<void> {
   notice.value = null
+  fileProblem.value = null
   const cents = inputToCents(form.value.amount)
   amountProblem.value = cents === null || cents === undefined || cents < 1 ? 'Vul het bedrag van de vrachtfactuur in, bijvoorbeeld 45,50.' : null
   numberProblem.value = form.value.number.trim() === '' ? 'Vul het factuurnummer van de vervoerder in.' : null
   if (cents === null || cents === undefined || amountProblem.value !== null || numberProblem.value !== null) return
   const result: { order: Order | null } = { order: null }
   const ok = await booking.run(async () => {
-    result.order = await bookOrderFreightInvoice(props.order.id, {
+    const booked = await bookOrderFreightInvoice(props.order.id, {
       amount_cents: cents,
       carrier: form.value.carrier.trim(),
       invoice_number: form.value.number.trim(),
       invoice_date: form.value.date,
       note: '',
     })
+    result.order = booked.order
+    if (readFile === null || !can('voorraad.bewerken')) return
+    const [failed] = await uploadStockFiles({ type: 'freight-invoices', id: booked.invoiceId }, [pendingFile(readFile, 'vracht', 'vrachtfactuur')])
+    if (failed) fileProblem.value = `De vrachtfactuur is geboekt, maar het bestand is niet bewaard: ${failed.error ?? ''} Voeg het toe bij Inkoop > Vracht.`
   })
   if (ok && result.order) {
     notice.value = 'De vrachtfactuur is geboekt; de kostprijs is bijgewerkt.'
     form.value = { amount: '', carrier: '', number: '', date: '' }
+    readFile = null
     emit('changed', result.order)
   }
 }
@@ -97,6 +111,12 @@ async function book(): Promise<void> {
         tone="success"
       >
         {{ notice }}
+      </UiAlert>
+      <UiAlert
+        v-if="fileProblem"
+        tone="warning"
+      >
+        {{ fileProblem }}
       </UiAlert>
       <UiAlert
         v-if="reading.error.value"
@@ -170,7 +190,7 @@ async function book(): Promise<void> {
       <UiField
         v-slot="{ id, describedBy }"
         label="Vrachtfactuur inlezen (PDF)"
-        hint="De AI van de organisatie leest bedrag, vervoerder, nummer en datum; er wordt niets geboekt."
+        hint="De AI van de organisatie leest bedrag, vervoerder, nummer en datum; er wordt niets geboekt. Na het boeken blijft de PDF bij de vrachtfactuur bewaard."
       >
         <input
           :id="id"

@@ -51,7 +51,7 @@ const busy = ref(false)
 
 const lineColumns = [
   { key: 'article', label: 'Artikel' },
-  { key: 'sku', label: 'Art.nr. leverancier' },
+  { key: 'sku', label: 'Leverancierscode' },
   { key: 'quantity', label: 'Aantal', align: 'right' as const },
   { key: 'price', label: 'Prijs', right: 'gegevens.inkoopprijzen', align: 'right' as const },
   { key: 'amount', label: 'Bedrag', right: 'gegevens.inkoopprijzen', sortKey: 'amount_cents', align: 'right' as const },

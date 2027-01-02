@@ -86,9 +86,6 @@ export const orderLineSchema = z.object({
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
-export const orderDocumentSchema = z.object({ name: z.string(), size: z.int(), created_at: z.nullable(z.string()) })
-export type OrderDocument = z.infer<typeof orderDocumentSchema>
-
 export const DELIVERY_KINDS = ['klant', 'magazijn', 'anders'] as const
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number]
 export const DELIVERY_LABELS: Record<DeliveryKind, string> = { klant: 'Klant', magazijn: 'Eigen locatie', anders: 'Ander adres' }
@@ -125,7 +122,6 @@ export type Parcel = z.infer<typeof parcelSchema>
 
 export const orderSchema = z.extend(orderSummarySchema, {
   notes: z.nullable(z.string()),
-  document: z.nullable(orderDocumentSchema),
   lines: z.array(orderLineSchema),
   /** The customer order this order was prepared for (Melding: TAK-0022), with where the supplier delivers. */
   web_order_id: z.optional(z.nullable(z.guid())),
@@ -222,6 +218,8 @@ const PRICE_LIST_STATUSES = ['nieuw', 'wijzigt', 'ongewijzigd', 'onbekend', 'fou
 
 export const priceListPreviewSchema = z.object({
   mapping: record(z.nullable(z.string())),
+  /** The list has a column "Fabrikantcode" and no code of the supplier. */
+  ignores_manufacturer_code: z.optional(z.boolean()),
   discount_pct: sensitiveText(),
   results: z.array(
     z.object({
@@ -585,19 +583,6 @@ export async function readOrderDocument(file: File, supplierId: string, client: 
   if (supplierId !== '') form.set('supplier_id', supplierId)
   const answer = await client.request('/api/purchasing/documents/read', { method: 'POST', body: form, schema: documentProposalSchema })
   return answer.proposal
-}
-
-/** The address of the supplier PDF kept with an order (opens in the browser). */
-export function orderDocumentPath(orderId: string): string {
-  return `/api/purchasing/orders/${orderId}/document`
-}
-
-/** Keeps a supplier PDF with the order; a new one replaces the old. */
-export async function uploadOrderDocument(orderId: string, file: File, client: ApiClient = api): Promise<OrderDocument> {
-  const form = new FormData()
-  form.set('file', file)
-  const answer = await client.request(orderDocumentPath(orderId), { method: 'POST', body: form, schema: z.object({ document: orderDocumentSchema }) })
-  return answer.document
 }
 
 /** A supplier document picked on the order list ("Inlezen uit document"): the new order opens with it and reads it. */

@@ -267,7 +267,7 @@ final class FreightInvoices
     /**
      * The booked freight invoices, newest first (at most 500).
      *
-     * @return list<array<string, mixed>>
+     * @return list<array{id: string, invoice_number: string, carrier: string, invoice_date: string, amount_cents: int, note: string, created_by: string, created_at: string, layers: int}>
      */
     public function list(): array
     {

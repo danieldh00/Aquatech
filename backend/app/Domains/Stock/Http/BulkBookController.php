@@ -32,7 +32,7 @@ final class BulkBookController
         if (SensitiveData::hides(SensitiveData::PURCHASE, $actor)) {
             // Without the right for cost prices the booking uses the known price; a price sent along is ignored. The same goes
             // for the supplier line of the article, which that person cannot change on the article either.
-            $rows = array_map(static fn (array $row): array => [...$row, 'cost_price' => '', 'transport' => '', 'manufacturer_code' => '', 'order_qty' => ''], $rows);
+            $rows = array_map(static fn (array $row): array => [...$row, 'cost_price' => '', 'transport' => '', 'supplier_code' => '', 'manufacturer_code' => '', 'order_qty' => ''], $rows);
         }
         $plans = $booking->plan($request->kind(), $rows);
 

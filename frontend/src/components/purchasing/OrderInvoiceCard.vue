@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import { applyOrderInvoice, readOrderInvoice, type ComparisonRow, type InvoiceComparison } from '@/api/orderInvoices'
 import { formatDate, type Order } from '@/api/purchasing'
+import { pendingFile, uploadStockFiles } from '@/api/stockFiles'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -12,16 +13,18 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 /**
  * A later invoice on a received purchase order (Melding: TAK-0021). The PDF is read and compared per line with what was
  * booked; the user ticks the prices to put through (only differences in price are ticked beforehand) and may correct
  * them. Quantities never change here: a difference in quantity is corrected with a count or a movement.
+ * An invoice with lines of this order is kept with it (Melding: TAK-0677).
  */
 
 const props = defineProps<{ order: Order }>()
-const emit = defineEmits<{ changed: [order: Order] }>()
+const emit = defineEmits<{ changed: [order: Order]; kept: [] }>()
 
 const reading = useSubmit()
 const applying = useSubmit()
@@ -29,6 +32,7 @@ const comparison = ref<InvoiceComparison | null>(null)
 const chosen = ref<Record<string, boolean>>({})
 const prices = ref<Record<string, string>>({})
 const notice = ref<string | null>(null)
+const fileProblem = ref<string | null>(null)
 const priceError = ref<string | null>(null)
 
 const columns = [
@@ -53,6 +57,7 @@ async function onFile(event: Event): Promise<void> {
   input.value = ''
   if (file === undefined) return
   notice.value = null
+  fileProblem.value = null
   const result: { read: InvoiceComparison | null } = { read: null }
   const ok = await reading.run(async () => {
     result.read = await readOrderInvoice(props.order.id, file)
@@ -61,6 +66,15 @@ async function onFile(event: Event): Promise<void> {
   comparison.value = result.read
   chosen.value = Object.fromEntries(result.read.rows.map((row) => [row.line_id, row.match === 'sure' && row.cost_diff_cents !== null && row.cost_diff_cents !== 0]))
   prices.value = Object.fromEntries(result.read.rows.map((row) => [row.line_id, centsToInput(row.document_cost_cents ?? row.booked_cost_cents)]))
+  if (result.read.rows.some((row) => row.match !== 'none')) await keep(file)
+}
+
+/** Keeps the invoice with the order; a file that belongs to another order has no line here and is left out. */
+async function keep(file: File): Promise<void> {
+  if (!can('voorraad.bewerken')) return
+  const [failed] = await uploadStockFiles({ type: 'orders', id: props.order.id }, [pendingFile(file, 'inkoop', 'factuur')])
+  if (failed) fileProblem.value = `De factuur is gelezen, maar niet bij de order bewaard: ${failed.error ?? ''}`
+  else emit('kept')
 }
 
 /** Puts the ticked prices through and shows the order again. */
@@ -115,7 +129,7 @@ function packText(row: ComparisonRow): string {
       <UiField
         v-slot="{ id, describedBy }"
         label="Factuur (PDF)"
-        hint="Alleen lezen en vergelijken: er verandert niets tot je op Prijzen bijwerken klikt."
+        hint="Prijzen veranderen pas als je op Prijzen bijwerken klikt. Past de factuur bij deze order, dan blijft hij erbij bewaard."
       >
         <input
           :id="id"
@@ -136,6 +150,12 @@ function packText(row: ComparisonRow): string {
       tone="error"
     >
       {{ reading.error.value }}
+    </UiAlert>
+    <UiAlert
+      v-if="fileProblem"
+      tone="warning"
+    >
+      {{ fileProblem }}
     </UiAlert>
     <UiAlert
       v-if="notice"

@@ -7,7 +7,6 @@ use App\Domains\Purchasing\Ids;
 use App\Domains\Purchasing\Parcels\ParcelSummary;
 use App\Domains\Purchasing\Parcels\SupplierLinks;
 use App\Domains\Purchasing\PurchaseOrder;
-use App\Domains\Purchasing\PurchaseOrderDocument;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Purchasing\Quantity;
@@ -57,16 +56,6 @@ final class OrderData
             'total_cents' => $total,
             'open_quantity' => Quantity::format($open),
         ];
-    }
-
-    /**
-     * The supplier PDF kept with an order, without the PDF itself.
-     *
-     * @return array{name: string, size: int, created_at: string|null}
-     */
-    public static function documentView(PurchaseOrderDocument $document): array
-    {
-        return ['name' => $document->name, 'size' => $document->size, 'created_at' => $document->created_at?->toIso8601String()];
     }
 
     /**
@@ -140,11 +129,6 @@ final class OrderData
         }
         $names = $this->suppliers->names(Ids::list($supplierIds));
 
-        $documents = [];
-        foreach (PurchaseOrderDocument::query()->select(PurchaseOrderDocument::COLUMNS)->whereIn('order_id', $orderIds)->get() as $document) {
-            $documents[$document->order_id] = self::documentView($document);
-        }
-
         $details = [];
         foreach ($orders as $order) {
             $lines = new Collection($linesByOrder[$order->id] ?? []);
@@ -179,7 +163,8 @@ final class OrderData
                     ],
                 ];
             }
-            $details[] = [...$this->summary($order, $lines, $names), ...CustomerOrderData::of($order, $this->links), 'notes' => $order->notes, 'document' => $documents[$order->id] ?? null, 'lines' => $rows];
+            // `document`: moved to the files of the order (Melding: TAK-0677); a page opened before that update still asks for it.
+            $details[] = [...$this->summary($order, $lines, $names), ...CustomerOrderData::of($order, $this->links), 'notes' => $order->notes, 'document' => null, 'lines' => $rows];
         }
 
         return $details;

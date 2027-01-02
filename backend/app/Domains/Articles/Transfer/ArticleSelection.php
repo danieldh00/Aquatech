@@ -35,7 +35,7 @@ final readonly class ArticleSelection
         }
         $query->whereNull('archived_at');
         if ($this->categoryId !== '') {
-            $query->whereIn('category_id', ArticleListFilter::withDescendants($this->categoryId));
+            $query->ownOrOfGroup('category_id', ArticleListFilter::withDescendants($this->categoryId));
         }
         if ($this->brand !== '') {
             $this->family($query, $this->ofBrand(Str::lower($this->brand), false));
