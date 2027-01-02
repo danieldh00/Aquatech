@@ -8,6 +8,7 @@ import { owner, routeFetcher, signIn, type Routes } from '@/__tests__/fake-api'
 
 import { pwaActions } from '../in-pwa'
 import { pwaRoutes } from '../router'
+import PwaTabBar from '../PwaTabBar.vue'
 import PwaInquiriesView from '../views/PwaInquiriesView.vue'
 import PwaInquiryView from '../views/PwaInquiryView.vue'
 import PwaSiteFiguresView from '../views/PwaSiteFiguresView.vue'
@@ -221,6 +222,15 @@ describe('aanvragen in the mobile app', () => {
     await refreshSession()
     const { wrapper } = await show(PwaStartView, '/')
     expect(wrapper.findAll('a').find((link) => link.attributes('href') === '/aanvragen')?.text()).toContain('3 te beantwoorden')
+  })
+
+  it('shows that number in the bottom bar when Aanvragen is there, and no tile', async () => {
+    vi.stubGlobal('fetch', routeFetcher({ 'GET /api/me': [200, { ...owner, rights: ['mobiel.app', 'mobiel.klanten'], inquiries_shop: 2, inquiries_service: 1 }] }))
+    const { refreshSession } = await import('@/session')
+    await refreshSession()
+    const bar = (await show(PwaTabBar, '/')).wrapper
+    expect(bar.findAll('a').map((link) => link.text())).toEqual(['Start', 'Klanten', 'Aanvragen3 te beantwoorden', 'Notities'])
+    expect((await show(PwaStartView, '/')).wrapper.find('.pwa-tile').exists()).toBe(false)
   })
 
   it.each([

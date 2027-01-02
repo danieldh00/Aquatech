@@ -5,7 +5,7 @@ import { owner } from '@/__tests__/fake-api'
 
 import { loginAddress, pwaAccess } from '../access'
 import { platformOf, showInstallTip } from '../install-tip'
-import { PWA_SCREENS, screenAllowed, screensFor } from '../pwa-screens'
+import { PWA_SCREENS, placeScreens, screenAllowed, screensFor } from '../pwa-screens'
 import { pwaRoutes } from '../router'
 
 const withPwa = { ...owner, modules: {} }
@@ -105,6 +105,35 @@ describe('screensFor', () => {
       expect(router.resolve(screen.to).name).not.toBe(undefined)
       expect(router.resolve(screen.to).matched[0]?.path).not.toBe('/:rest(.*)*')
     }
+  })
+})
+
+describe('placeScreens (Melding: TAK-0691)', () => {
+  const labels = (screens: { label: string }[]) => screens.map((screen) => screen.label)
+
+  it('puts the first screens in the bar and the rest on Start', () => {
+    const noPlanning = placeScreens(screensFor(() => true, (module) => !['planning', 'werkorders'].includes(module)))
+    expect(labels(noPlanning.bar)).toEqual(['Start', 'Klanten', 'Aanvragen', 'Voorraad'])
+    expect(labels(noPlanning.tiles)).toEqual(['Offerte', 'Facturen', 'Cijfers website', 'Gesprek vastleggen', 'Inkooporders', 'Picken', 'Ontvangen', 'Tellen', 'Notities'])
+  })
+
+  it('keeps every screen reachable exactly once, for every set of rights', () => {
+    const rights = [...new Set(PWA_SCREENS.flatMap((screen) => (screen.right === null ? [] : [screen.right])))]
+    for (let mask = 0; mask < 2 ** rights.length; mask += 1) {
+      const screens = screensFor((right) => (mask & (1 << rights.indexOf(right))) !== 0, () => true)
+      const { bar, tiles } = placeScreens(screens)
+      expect(bar[0]?.to).toBe('/')
+      expect([...bar, ...tiles].map((screen) => screen.to).sort()).toEqual(screens.map((screen) => screen.to).sort())
+    }
+  })
+
+  it('has no tiles when everything fits in the bar', () => {
+    expect(placeScreens(screensFor((right) => ['mobiel.app', 'mobiel.klanten'].includes(right), () => true)).tiles).toEqual([])
+  })
+
+  it('keeps Gesprek vastleggen on Start, also with few rights', () => {
+    const few = placeScreens(screensFor((right) => right === 'mobiel.inkoop+inkoop.bewerken', () => true))
+    expect([labels(few.bar), labels(few.tiles)]).toEqual([['Start'], ['Gesprek vastleggen']])
   })
 })
 

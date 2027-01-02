@@ -96,7 +96,7 @@ describe('PwaApp', () => {
     const menu = wrapper.get('.pwa-tabs')
     expect(menu.findAll('a.pwa-tab').map((link) => link.text())).toEqual(['Start', 'Voorraad', 'Inkoop', 'Picken'])
     expect(menu.findAll('a').every((link) => !(link.attributes('href') ?? '').startsWith('/app'))).toBe(true)
-    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Voorraad', 'Gesprek vastleggen', 'Inkooporders', 'Picken', 'Ontvangen', 'Tellen', 'Notities'])
+    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Gesprek vastleggen', 'Ontvangen', 'Tellen', 'Notities'])
     expect(wrapper.get('a.brand').attributes('href')).toBe('/')
 
     await wrapper.get('.pwa-search-input').setValue('dru')
