@@ -12,7 +12,7 @@ export default defineConfigWithVueTs(
   },
 
   // The planner core is the unchanged JavaScript of the old planner (ADR 0075); its typed front is plan-builder.d.ts.
-  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/dist-shop-ssr/**', '**/coverage/**', 'src/planner/kern/*.js', 'src/planner/ui/*.js', 'public/vendor/**', 'public/beregening/**', 'shop-assets/**']),
+  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/dist-shop-ssr/**', '**/dist-website/**', '**/dist-website-ssr/**', 'website-assets/**', '**/coverage/**', 'src/planner/kern/*.js', 'src/planner/ui/*.js', 'public/vendor/**', 'public/beregening/**', 'shop-assets/**']),
 
   ...pluginVue.configs['flat/recommended'],
   vueTsConfigs.strictTypeChecked,
@@ -62,6 +62,20 @@ export default defineConfigWithVueTs(
       'vuejs-accessibility/form-control-has-label': 'off',
       'vuejs-accessibility/label-has-for': 'off',
       'vuejs-accessibility/no-autofocus': 'off',
+      'vuejs-accessibility/no-static-element-interactions': 'off',
+    },
+  },
+
+  {
+    // The website aquatechservice.nl keeps the markup of the old site, so its pages and CSS stay the same (ADR 0196). The server cleans
+    // every html text (RichHtml); a comment in these templates would end up in the page.
+    name: 'app/website-markup',
+    files: ['src/website/**/*.vue'],
+    rules: {
+      'vue/no-v-html': 'off',
+      'vue/attributes-order': 'off',
+      'vuejs-accessibility/click-events-have-key-events': 'off',
+      'vuejs-accessibility/form-control-has-label': 'off',
       'vuejs-accessibility/no-static-element-interactions': 'off',
     },
   },

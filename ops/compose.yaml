@@ -64,6 +64,8 @@ x-laravel-env: &laravel-env
   # Webshop pages in Vue (ADR 0154): the SSR renderer. The SSR bundle lives in the `ssr` service, not next to Laravel.
   INERTIA_SSR_URL: http://hub-ssr-${HUB_SLOT:-a}:13714
   INERTIA_SSR_ENSURE_BUNDLE_EXISTS: 'false'
+  # Names on which this stack shows the website aquatechservice.nl, with a space in between (ADR 0196). Empty: it does not.
+  WEBSITE_HOSTS: ${WEBSITE_HOSTS:-}
   # Not on the storage volume: during an update two versions use that at the same time (ADR 0190).
   VIEW_COMPILED_PATH: /tmp/views
 
@@ -116,7 +118,8 @@ services:
       # Laravel -> SSR renderer only (ADR 0154); SSR never reaches PHP-FPM or anything else.
       ssr:
       uitgang:
-    mem_limit: 512m
+    # 512 MB for the workers of the Hub, and 256 MB for those of the website (docker/app/fpm.conf).
+    mem_limit: 768m
     healthcheck:
       test: ['CMD', 'php', '-r', 'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);']
       interval: 15s
@@ -142,7 +145,8 @@ services:
     networks:
       ssr:
         aliases: ['hub-ssr-${HUB_SLOT:-a}']
-    mem_limit: 128m
+    # Measured with the shop and the website loaded: 96 MB.
+    mem_limit: 192m
     healthcheck:
       test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:13714/health").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))']
       interval: 30s
@@ -230,6 +234,8 @@ services:
           - stream.aisstream.io
           - ws.api.general-overnight.com
           - ws-tst.api.general-overnight.com
+          - searchconsole.googleapis.com
+          - www.clarity.ms
           - www.google.com
           - challenges.cloudflare.com
           - web.push.apple.com
@@ -258,6 +264,12 @@ services:
     stop_grace_period: 250s
     environment:
       APP_UPSTREAM: hub-php-${HUB_SLOT:-a}:9000
+      WEBSITE_UPSTREAM: hub-php-${HUB_SLOT:-a}:9001
+      # nginx needs a name; this one never exists.
+      WEBSITE_HOSTS: ${WEBSITE_HOSTS:-website.invalid}
+    volumes:
+      # Big answers and the built files of earlier versions of the website (docker/web/website-files.sh).
+      - website_kept:/srv/kept
     networks:
       web: {}
       oud:
@@ -311,6 +323,7 @@ services:
 
 volumes:
   storage:
+  website_kept:
 
 configs:
   edge_nginx: { file: ./docker/edge/switch.conf }

@@ -10,7 +10,6 @@ import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 
 import './inhoud/content.css'
-import './inhoud/live/editor.css'
 import { TEMPLATE_SLUG } from './inhoud/content-model'
 import LiveEditor from './inhoud/live/LiveEditor.vue'
 

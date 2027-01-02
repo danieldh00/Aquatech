@@ -1,6 +1,6 @@
 # ADR 0195: The website sends its figures to the Hub
 
-**Status:** accepted · **Date:** 2026-12-31 · **Extends:** ADR 0191 (aanvragen in the Hub) · Melding: TAK-0628
+**Status:** accepted, replaced by ADR 0196 on a Hub that shows the website itself · **Date:** 2026-12-31 · **Extends:** ADR 0191 (aanvragen in the Hub) · Melding: TAK-0628
 
 ## Context
 The figures of aquatechservice.nl (visits, aanvragen, Google) are only in the admin of the website itself. With the plan "one Hub" staff

@@ -4,6 +4,7 @@ namespace App\Domains\Inquiries;
 
 use App\Domains\Inquiries\Lessons\InquiryLesson;
 use App\Domains\Klanten\Customer;
+use App\Domains\Website\Statistics\Source;
 use App\Models\User;
 use App\Support\Tenancy\BelongsToTenant;
 use Carbon\CarbonImmutable;
@@ -29,6 +30,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $reference
  * @property string $address
  * @property string|null $site_key the key of the site that passed it on; null for the form of the webshop
+ * @property string|null $source where the visitor of the website came from (App\Domains\Website\Statistics\Source)
+ * @property string|null $campaign of the advertisement, with source `ad`
  * @property string $message
  * @property string $status
  * @property string|null $customer_id
@@ -95,6 +98,14 @@ final class Inquiry extends Model
     public function number(): string
     {
         return (self::SITES[$this->site]['prefix'] ?? '').$this->sequence;
+    }
+
+    /** Where the visitor came from, for staff; '' when that is not known. */
+    public function origin(): string
+    {
+        $source = Source::tryFrom($this->source ?? '')?->label() ?? '';
+
+        return $this->campaign === null ? $source : "{$source}, campagne {$this->campaign}";
     }
 
     /**

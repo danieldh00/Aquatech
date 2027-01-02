@@ -32,7 +32,7 @@ final class InquiryPersonData implements PersonDataSource
             $rows[] = [
                 $inquiry->created_at?->setTimezone('Europe/Amsterdam')->toDateTimeString(), $inquiry->number(), Inquiry::SITES[$inquiry->site]['label'] ?? $inquiry->site,
                 Inquiry::KINDS[$inquiry->kind] ?? $inquiry->kind, Inquiry::STATUSES[$inquiry->status] ?? $inquiry->status, $inquiry->name, $inquiry->email, $inquiry->phone,
-                $inquiry->address, $inquiry->reference, $inquiry->message, $inquiry->photo_exists ? 'Ja' : 'Nee', $inquiry->note,
+                $inquiry->address, $inquiry->reference, $inquiry->message, $inquiry->photo_exists ? 'Ja' : 'Nee', $inquiry->note, $inquiry->origin(),
             ];
             foreach ($inquiry->messages as $message) {
                 $mails[] = self::mailRow($message, $inquiry);
@@ -42,7 +42,7 @@ final class InquiryPersonData implements PersonDataSource
             $mails[] = self::mailRow($message, $message->inquiry);
         }
 
-        return [new PersonSheet('Aanvragen', ['Datum', 'Nummer', 'Site', 'Soort', 'Status', 'Naam', 'E-mailadres', 'Telefoon', 'Adres', 'Bestelnummer', 'Bericht', 'Foto', 'Interne notitie'], $rows),
+        return [new PersonSheet('Aanvragen', ['Datum', 'Nummer', 'Site', 'Soort', 'Status', 'Naam', 'E-mailadres', 'Telefoon', 'Adres', 'Bestelnummer', 'Bericht', 'Foto', 'Interne notitie', 'Gekomen via'], $rows),
             new PersonSheet('Mail bij aanvragen', ['Datum', 'Nummer', 'Richting', 'Naam', 'E-mailadres', 'Onderwerp', 'Bericht', 'Bijlagen'], $mails)];
     }
 

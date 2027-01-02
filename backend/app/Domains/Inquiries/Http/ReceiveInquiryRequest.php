@@ -3,6 +3,7 @@
 namespace App\Domains\Inquiries\Http;
 
 use App\Domains\Inquiries\Inquiry;
+use App\Domains\Inquiries\VisitorText;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
@@ -54,7 +55,7 @@ final class ReceiveInquiryRequest extends FormRequest
             'phone' => $this->line('phone', 40),
             'address' => $this->line('address', 255),
             'reference' => $this->line('reference', 40),
-            'message' => $this->text('message'),
+            'message' => VisitorText::text($this->string('message')->toString()),
         ];
     }
 
@@ -77,14 +78,6 @@ final class ReceiveInquiryRequest extends FormRequest
 
     private function line(string $field, int $max): string
     {
-        return mb_substr(trim((string) preg_replace('/\s+/u', ' ', $this->text($field))), 0, $max);
-    }
-
-    /** Without broken characters, which would empty the whole field, and without control characters, which PostgreSQL or a screen cannot hold; line breaks stay. */
-    private function text(string $field): string
-    {
-        $text = (string) preg_replace('/\r\n?/', "\n", mb_scrub($this->string($field)->toString(), 'UTF-8'));
-
-        return trim((string) preg_replace('/[\x{0000}-\x{0008}\x{000B}\x{000C}\x{000E}-\x{001F}\x{007F}]/u', ' ', $text));
+        return VisitorText::line($this->string($field)->toString(), $max);
     }
 }

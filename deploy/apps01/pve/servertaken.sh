@@ -326,6 +326,7 @@ HOST_TASK_IDS=(
   044-updates-zonder-wachttijd
   045-servertaken-livegang
   046-updates-zonder-onderbreking
+  047-website-overnemen
   051-pushmeldingen-toestaan
 )
 HOST_TASKS_LEDGER="host-tasks.json"
@@ -713,6 +714,14 @@ hosttask_046_updates_zonder_onderbreking() {
 # compose.yaml: the same steps as task 036. Without them no push notification reaches a phone.
 hosttask_051_pushmeldingen_toestaan() {
   hosttask_036_queue_meer_geheugen
+}
+
+# Task 047 (Melding: TAK-0635, ADR 0196): takes over the website from its own containers on apps01 (the test site) and shows it from the Hub too.
+# Puts hub-prod on the fixed commit first. Visitors stay at the old containers until the address is switched in Cloudflare.
+hosttask_047_website_overnemen() {
+  if [[ ! -d "${SITE_DIR:-/opt/aquatechservice-site}" ]]; then echo "De website staat niet op deze server; niets te doen."; return 0; fi
+  hosttask_039_servertaken_audit_herstel || return 1
+  bash "${HUB_ROOT:-/opt/aquatech-hub}/hub-prod/repo/ops/servertaken/0031-website-overnemen.sh" hub-prod --overnemen
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is

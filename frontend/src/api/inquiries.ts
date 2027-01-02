@@ -69,6 +69,8 @@ const inquirySchema = z.object({
   phone: sensitiveText(),
   address: z.string(),
   reference: z.string(),
+  /** Where the visitor of the website came from; empty when that is not known. */
+  origin: z.string(),
   /** The type of the photo that came along; null without one. */
   photo: z.nullable(z.string()),
   message: z.string(),

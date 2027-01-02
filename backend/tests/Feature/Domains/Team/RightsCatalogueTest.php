@@ -46,7 +46,7 @@ final class RightsCatalogueTest extends TestCase
             ->assertJsonPath('kinds', ['medewerker' => 'Medewerker', 'klant' => 'Klant'])
             ->assertJsonPath('levels', ['inzien' => 'Inzien', 'bewerken' => 'Bewerken', 'volledig' => 'Volledig'])
             ->assertJsonCount(5, 'templates')
-            ->assertJsonCount(16, 'domains')
+            ->assertJsonCount(17, 'domains')
             ->assertJsonPath('data.0', [
                 'key' => 'plannen.inzien',
                 'label' => 'Beregeningsplanner: inzien',

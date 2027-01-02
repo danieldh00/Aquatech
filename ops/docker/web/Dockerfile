@@ -1,5 +1,5 @@
 # syntax=mirror.gcr.io/docker/dockerfile:1
-# Web image: nginx serves the built Vue SPA and the webshop's files and forwards /api, /sanctum/csrf-cookie, /up
+# Web image: nginx serves the built Vue SPA and the webshop's files the website's files, and forwards /api, /sanctum/csrf-cookie, /up
 # and the shop pages to PHP-FPM (`app`), see nginx.conf.
 # Build from the repo root: docker build -f ops/docker/web/Dockerfile .
 # Base images pinned by digest (refresh by hand in a PR).
@@ -9,7 +9,7 @@ WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npm run build-only
+RUN npm run build-only && npm run build-website
 # nginx only works with a build for base /app/ and assets in spa-assets/ (frontend/vite.config.ts).
 RUN test -f dist/index.html && test -d dist/spa-assets \
     && grep -q '/app/spa-assets/' dist/index.html \
@@ -21,19 +21,27 @@ RUN apk upgrade --no-cache \
     && rm -f /etc/nginx/conf.d/default.conf \
     && chown nginx:nginx /etc/nginx/conf.d
 COPY ops/docker/web/nginx.conf /etc/nginx/nginx.conf
-COPY ops/docker/web/spa-headers.conf ops/docker/web/planner-headers.conf ops/docker/web/laravel.conf ops/docker/web/laravel-fastcgi.conf ops/docker/web/shop-headers.conf /etc/nginx/
+COPY ops/docker/web/spa-headers.conf ops/docker/web/planner-headers.conf ops/docker/web/laravel.conf ops/docker/web/laravel-fastcgi.conf ops/docker/web/shop-headers.conf ops/docker/web/website-laravel.conf /etc/nginx/
 COPY ops/docker/web/templates/ /etc/nginx/templates/
 # Config of the service `uitgang` (same image, own config, ADR 0059): the allowlisted way out of the stack.
 COPY ops/docker/web/egress.conf /etc/nginx/egress.conf
 COPY --from=build /build/dist /srv/app
 # The webshop's own files (/assets/ and /assets/fonts/, nginx.conf).
 COPY frontend/shop-assets/ /srv/shop-assets/
+# The website aquatechservice.nl (templates/website.conf.template, ADR 0196): its own files and its build. /srv/kept is a volume; a new
+# one takes over the owner of this folder.
+COPY frontend/website-assets/ /srv/website/
+COPY --from=build /build/dist-website/build /srv/website/build
+COPY --chmod=0755 ops/docker/web/website-files.sh /docker-entrypoint.d/50-website-files.sh
+RUN install -d -o nginx -g nginx /srv/kept
 # The storefront's empty 404 for an unknown file: an empty file nginx serves with status 404 (nginx.conf).
 RUN mkdir -p /srv/shop-empty && : > /srv/shop-empty/leeg
 # The image's entrypoint renders templates/*.template into conf.d with these variables only, so
 # nginx's own $variables are never touched. Default: PHP-FPM by its alias.
-ENV NGINX_ENVSUBST_FILTER="^(APP_UPSTREAM)$" \
-    APP_UPSTREAM=hub-php-a:9000
+ENV NGINX_ENVSUBST_FILTER="^(APP_UPSTREAM|WEBSITE_UPSTREAM|WEBSITE_HOSTS)$" \
+    APP_UPSTREAM=hub-php-a:9000 \
+    WEBSITE_UPSTREAM=hub-php-a:9001 \
+    WEBSITE_HOSTS=website.invalid
 # Unprivileged on a high port (TLS is done by the tunnel); writable paths are /tmp and conf.d only.
 USER nginx
 EXPOSE 8080

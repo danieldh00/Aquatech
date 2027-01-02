@@ -34,7 +34,7 @@ final class Inquiries
     /**
      * Keeps a new aanvraag and links the customer with the same e-mail address, if there is one.
      *
-     * @param  array{kind: string, name: string, email: string, phone: ?string, reference: ?string, message: string, address?: string}  $input
+     * @param  array{kind: string, name: string, email: string, phone: ?string, reference: ?string, message: string, address?: string, source?: ?string, campaign?: ?string}  $input
      */
     public function receive(string $site, array $input, ?string $siteKey = null, ?CarbonImmutable $sentAt = null): Inquiry
     {
@@ -50,6 +50,8 @@ final class Inquiries
                 'reference' => $input['reference'] ?? '',
                 'address' => $input['address'] ?? '',
                 'message' => $input['message'],
+                'source' => $input['source'] ?? null,
+                'campaign' => $input['campaign'] ?? null,
                 'site_key' => $siteKey,
                 'created_at' => $sentAt ?? CarbonImmutable::now(),
                 'status' => Inquiry::NEW,
@@ -64,7 +66,7 @@ final class Inquiries
      * Keeps an aanvraag that a site passed on, once per key (Melding: TAK-0622): the site tries again until it gets an answer,
      * also when that answer was lost on the way. A photo we cannot keep is left out; the message always arrives.
      *
-     * @param  array{kind: string, name: string, email: string, phone: string, address: string, reference: string, message: string}  $input
+     * @param  array{kind: string, name: string, email: string, phone: string, address: string, reference: string, message: string, source?: ?string, campaign?: ?string}  $input
      */
     public function receiveOnce(string $site, string $key, array $input, CarbonImmutable $sentAt, ?string $photo): Inquiry
     {
@@ -267,6 +269,7 @@ final class Inquiries
             'phone' => $inquiry->phone,
             'address' => $inquiry->address,
             'reference' => $inquiry->reference,
+            'origin' => $inquiry->origin(),
             // The type of the photo, null without one: a browser cannot show every type.
             'photo' => $inquiry->photo?->mime,
             'message' => $inquiry->message,
