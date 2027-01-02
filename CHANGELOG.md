@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.151.6
+
+VPS task 018 fetches the requests of the old website into the production Hub (`0031 --aanvragen`), each request once. It does nothing on the test stand or when the old website is no longer on the server. Melding: TAK-0685.
+
+## 1.151.5
+
+De code van de leverancier (`article_suppliers.supplier_sku`) heet overal "Leverancierscode": artikelscherm, inkooporder (scherm, PDF, Excel), besteladvies, prijslijst, "Specificaties in Excel" en het voorbeeld voor nieuwe artikelen. De prijslijst leest "Fabrikantcode" nooit als code van de leverancier, ook niet via de onthouden kolomkeuze (`ignores_manufacturer_code`). "Voorraad boeken" leest een oude kolom "Fabrikantcode" niet meer en meldt dat in de controle. Geen migratie. (Melding: TAK-0676)
+
+## 1.151.4
+
+Bestanden (PDF, JPG, PNG, WebP en Excel) bij ontvangsten, inkooporders en vrachtfacturen, in de blokken Inkoop en Vracht, alleen voor wie inkoopprijzen mag zien. Het ene document per inkooporder is hierin opgegaan. Nieuwe tabel `stock_files` (migratie 0710). Melding: TAK-0677.
+
+## 1.151.3
+
+Server task 0031 refuses to take over the website again once its public address leads to this Hub, because that would replace the visits the Hub counted itself; `--aanvragen` and `--vergelijken` still work. The check is shared with 0032. Melding: TAK-0680.
+
 ## 1.151.2
 
 Het vak voor nieuwe codes staat boven de lijst Subartikelen in plaats van onder de laatste rij. (Melding: TAK-0643)
