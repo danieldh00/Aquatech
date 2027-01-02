@@ -1,5 +1,215 @@
 # Changelog
 
+## 1.151.2
+
+Het vak voor nieuwe codes staat boven de lijst Subartikelen in plaats van onder de laatste rij. (Melding: TAK-0643)
+
+## 1.151.1
+
+Het Excel-bestand van Voorraad boeken toont de transportkosten per eenheid in vier decimalen. Vul je alleen aantallen in, dan blijft de exacte schatting van de vracht staan. Halve centen worden naar boven afgerond. Melding: TAK-0679.
+
+## 1.151.0
+
+De artikelexport en -import hebben de kolommen Merk, Fabrikantcode, Bestellen per webshop, Minimum en Maximum voorraad, het tabblad "Leveranciers" (`SupplierSheet`) en het tabblad "Keuzes" voor de keuzelijsten. De export kent `search`, `brand` en `category_id`. De import gaat tot 5000 artikelen en slaat een groot bestand in delen op (`next`, `from`). Een onbekend merk of een onbekende leverancier is een fout. De kolom "Fabrikantcode" is nu de code van de fabrikant; het nummer van de leverancier heet "Leverancierscode". Geen migratie. (Melding: TAK-0674) Een nummer dat later op een oude inkooporder wordt ingevuld, blijft staan bij het opruimen van vervoerdersgegevens.
+
+## 1.150.7
+
+Voorraad boeken leest "Transportkosten per eenheid" uit het Excel-bestand en zet die op de ontvangst. Nieuwe soort "Transportkosten aanvullen" doet dat voor ontvangsten die al geboekt zijn, zonder mutatie. Een vrachtfactuur gaat voor. Kolommen die niet worden ingelezen heten "(alleen info)". Melding: TAK-0679.
+
+## 1.150.6
+
+Voorraad heeft een categoriefilter, ook bij "Stand op" en in het Excel-bestand. De tegels volgen zoeken, categorie en "Toon" over alle gevonden artikelen. Zonder filter blijft de waarde die van alle voorraad. Melding: TAK-0678.
+
+## 1.150.5
+
+Tellijst, Voorraad boeken (scherm en Excel) en Nieuwe telling: een subartikel zonder eigen categorie telt mee in de categorie van zijn artikelgroep, in de tellijst ook voor het merk (`Article::ownOrOfGroup`). Melding: TAK-0675.
+
+## 1.150.4
+
+Waarschuwing en afrondknop bij conceptregels die geen veelvoud van `order_qty` zijn (`order-quantities.ts`, `GET /api/purchasing/suppliers/{supplier}/order-quantities`). (Melding: TAK-0672)
+
+## 1.150.3
+
+"Bulk bewerken" heeft het veld "Leverancier" met "Toevoegen" of "Vervangen" (`POST /api/articles/bulk-supplier`, met `preview` voor de controle). De verkoopprijs verandert niet; een andere factor geeft een voorstel bij Prijzen na te kijken. Geen migratie. (Melding: TAK-0673)
+
+## 1.150.2
+
+Pompcurve wordt ingevuld bij elk nieuw subartikel (`NewSubItemCurves`, `ReadSeriesCurvesJob`, migratie 0709); `group_documents` in de media van een artikel. (Melding: TAK-0668)
+Bij "Hier plakken" onder Subartikelen vult een PDF die dan pas gelezen wordt niets meer in bij de bestaande rijen, en een klik op "Opslaan" of "Annuleren" gaat niet meer verloren na het typen van een code. (Melding: TAK-0643)
+
+## 1.150.1
+
+Leeg vak onder de lijst Subartikelen dat alleen nieuwe rijen maakt (`useSubItemSheet.ts`, `addNumbers`). (Melding: TAK-0643)
+
+## 1.150.0
+
+Pakketten worden gevolgd bij de vervoerder zelf: `DhlEcommerceClient` (zonder sleutel) en `DhlUnifiedClient` (sleutel bij Beheer, hoogstens 240 vragen per dag, nummers na 30 dagen gewist) vervangen 17TRACK. Migratie 0707 ruimt de oude sleutel op. Nieuwe hosts in het uitgaande filter: `api-gw.dhlparcel.nl` en `api-eu.dhl.com`, servertaak 050 (apps01) en 016 (VPS). (Melding: TAK-0649) Pakketten, leverancierslink en `{invullink}` voor elke inkooporder, veld `tracking` in de lijst. (Melding: TAK-0659) `customer_delivery` op een concept, het concept volgt het adres van de klantorder en bestellen of mailen met een onvolledig adres wordt geweigerd. (Melding: TAK-0661)
+
+## 1.149.0
+
+Elke webshopklant kan vooraf per bank betalen (Melding: TAK-0660, ADR 0173). De bestelling volgt de bestaande vooraf betaalde verkooporder: niet picken voor de betaling, factuur bij "Betaling ontvangen", herinnering na 7 dagen en voorraad vast zolang als bij op rekening. Conceptbestellingen bij de leverancier komen er pas na de betaling. Zulke bestellingen tellen voor de betaling niet mee in de KPI's "Te verzenden bestellingen" en "Webshop-omzet". Het aantal onbetaalde bestellingen per bezoeker en per klant is begrensd. De tekst "Betaling" in de voorwaarden is aangepast.
+
+## 1.148.3
+
+- Servertaak 0021: `--sleutel-overnemen <andere stack>` neemt de hoofdsleutel van een andere stack op dezelfde server over en maakt de
+  back-ups daarna opnieuw, met controle. `--sleutel-zetten` weigert een app-sleutel (Melding: TAK-0663).
+- Servertaak 0025 (`aquatech-servertaken controle`) vindt de containers op dienst in plaats van op naam, dus ook na een update zonder
+  onderbreking (Melding: TAK-0663).
+
+## 1.148.2
+
+`deploy/vps/servertaken.sh`: taak 003 controleert of het token echt de gegevens van een tunnel bevat, haalt het ook uit het hele installatiecommando en vraagt het opnieuw na een verkeerde plak. Zolang de stack nooit gestart is, vraagt een volgende run het token opnieuw. Melding: TAK-0662.
+
+## 1.148.1
+
+Geen webshoppagina is nog breder dan een telefoon (Melding: TAK-0657). Lange woorden breken af, flex- en gridblokken mogen krimpen en de verborgen knop "Wijzig" in de winkelwagen neemt geen plaats meer in. De e2e-test `shop-width.spec.ts` tekent alle soorten webshoppagina's op 360 en 390 px, ook met een woord van 150 tekens in elke tekst.
+
+## 1.148.0
+
+- Tweestapsverificatie is verplicht met elk recht op klanten, offertes, verkooporders of facturen, ook als alleen die persoon het heeft; wie werkorders uitvoert mag klanten bekijken zonder (ADR 0198). Instellen beëindigt de andere aanmeldingen van het account. (Melding: TAK-0653)
+- De controle op gelekte wachtwoorden bereikt haar dienst nu ook op de servers, en de rooktest bewaakt dat. Een e-mailadres van een winkelaccount geldt pas als bevestigd na bewijs. Een test bewaakt de lijst van routes zonder inloggen. (Melding: TAK-0652)
+- De link in de mail van een gastbestelling werkt tot 2 jaar na de bestelling. Overgenomen teksten van de website worden na de controle opgeschoond. De controle op geheimen kijkt ook in de tests. Dependabot houdt Docker-images en GitHub Actions bij. (Melding: TAK-0654)
+
+## 1.147.6
+
+Pump curve on the product page: only the curves with the same highest flow as the shown variant, and a height axis that follows the shown pump (Melding: TAK-0656).
+
+## 1.147.5
+
+Een lezing van de PDF's van een hoofdproduct vult de lege vakken "Fabrikantcode" als voorstel (`useSubItemSheet.ts`, `proposeAll`), met een melding per rij; een PDF zonder codes geeft een korte tekst. (Melding: TAK-0643)
+
+## 1.147.4
+
+"Toevoegen" bij een ontbrekende variant slaat direct op als het voorstel volledig en zeker is; het venster opent alleen bij een markering, een twijfelgeval, een leeg voorstel of een geweigerde naam of waarde (`useSeriesVariants.ts`). (Melding: TAK-0639)
+
+## 1.147.3
+
+Het label "Fabrikantnummer" is overal "Fabrikantcode"; alleen de naam, de Excel-bestanden zijn gelijk gebleven. (Melding: TAK-0643)
+
+## 1.147.2
+
+"Toevoegen" bij een ontbrekende variant toont eerst een voorstel voor naam en optiewaarde naar het voorbeeld van de bestaande subartikelen (`VariantTitle.php`); getallen die de PDF niet noemt worden gemarkeerd en opslaan kan pas zonder markering. (Melding: TAK-0639)
+
+De webserver wacht nu ook bij het lezen van ontbrekende varianten en van pompcurves 130 in plaats van 60 seconden op het AI-antwoord (`ops/docker/web/nginx.conf`), zodat een lange PDF niet halverwege wordt afgebroken. (Melding: TAK-0639, TAK-0637)
+
+## 1.147.1
+
+De regel over leidingverlies en druk onder de pompcurve in de webshop is weg. (Melding: TAK-0637)
+
+## 1.147.0
+
+Track & trace van leveranciers: tabel `purchase_order_parcels` (migratie 0703), nummer en vervoerder uit de geplakte link, elk uur de status via 17TRACK (`FollowParcelsJob`, alleen nummer en vervoerder gaan mee) en het blok "Levering" op de bestelpagina. De mail met de code (`tracking_*`) is vervallen. (Melding: TAK-0649) Openbare pagina `/app/track` voor de leverancier met een geheim in het adresdeel na `#`, 90 dagen geldig en in te trekken. (Melding: TAK-0650) Bezorglocaties (`delivery_locations`, migratie 0702) op inkooporder en leverancier, met extra werkdagen voor de datum van de klant. (Melding: TAK-0651)
+
+## 1.146.4
+
+Het laatste AI-antwoord over de varianten wordt per hoofdproduct bewaard (`series_readings`, migratie 0705) en zonder nieuwe AI-vraag opnieuw getoond. (Melding: TAK-0639)
+
+## 1.146.3
+
+Boven de grafiek staat "Dit is de opgave van de fabrikant."; de regel "Gegevens van de fabrikant (50 Hz)." eronder is weg. (Melding: TAK-0637)
+
+## 1.146.2
+
+Teksten op het scherm naar het Nederlands als voorstel (`SpecDutch`, POST `/api/articles/{article}/specs/dutch`), en een compacte bronregel in het raster. (Melding: TAK-0641)
+Het nog niet uitgebrachte kenmerktype "Bereik" is weer verwijderd; migratie 0704 maakt er een tekst van met behoud van de waarden. (Melding: TAK-0640)
+
+## 1.146.1
+
+Zet iemand een artikel-PDF zelf aan of uit terwijl de eenmalige ronde ermee bezig is, dan staat hij niet meer als "verborgen gebleven" in het auditlog. Twee tests lezen het auditlog nu in vaste volgorde. (Melding: TAK-0644)
+
+## 1.146.0
+
+- Melding: TAK-0647. `POST /api/articles/{id}/link-items` en `POST /api/articles/merge` nemen met `move` ook subartikelen van een ander hoofdproduct aan: allemaal of geen, onder een slot.
+
+## 1.145.0
+
+- Melding: TAK-0643. `POST /api/articles/{id}/documents/variants` geeft ook `numbers` en `pdf`. Het losse blok met ontbrekende varianten is vervallen; de rijen staan in `ArticleSubItems.vue`.
+
+## 1.144.1
+
+Nieuwe artikel-PDF's zijn standaard zichtbaar in de webshop, met de bestaande controle en herbouw; lukt dat niet, dan blijft de PDF verborgen met de reden erbij. Bestaande PDF's worden eenmalig zichtbaar gemaakt (migratie 0701, taak `artikel-pdfs-zichtbaar`), met een regel per PDF in het auditlog. (Melding: TAK-0644)
+
+## 1.144.0
+
+- Melding: TAK-0643. Nieuwe kolom `articles.manufacturer_code` (migratie 0700, uniek per bedrijf zonder spaties en voorloopnullen), los van het artikelnummer van de leverancier. `POST /api/articles/{id}/sub-items/check` beoordeelt de rijen, `PUT /api/articles/{id}/sub-items` bewaart ze allemaal of geen.
+
+## 1.143.2
+
+Veld "Zoektermen en aanwijzingen" per kenmerk (`spec_attributes.search_hints`, migratie 0699), gebruikt bij het uitlezen van PDF's en foto's en bij het opzoeken. (Melding: TAK-0642)
+
+## 1.143.1
+
+Uitlezen van specificaties: ingevulde waarden wijzen de rij aan, een keuze bij meer rijen per variant en een reden bij een leeg veld. (Melding: TAK-0641)
+
+## 1.143.0
+
+Na het uitlezen van de PDF's van een hoofdproduct een lijst met ontbrekende varianten, met Toevoegen, Niet voeren en Toch voeren (migratie 0698). Een variant met een voorlopige code blijft buiten de webshop. (Melding: TAK-0639)
+
+## 1.142.9
+
+Voorstellen voor specificaties: Nederlandse tekst, één schrijfwijze per gegeven (`SpecWording`), gegevens van de hele serie bij elke variant, en hergebruik van een schrijfwijze die al in gebruik is. (Melding: TAK-0641)
+
+## 1.142.8
+
+Pompcurve per artikel: schakelaar per categorie (`item_categories.pump_curve`), punten in `article_pump_curves` (migratie 0696), blok op het artikelscherm met voorstel uit de PDF, en een grafiek met tabel op de productpagina (`shop-assets/pompcurve.js`). (Melding: TAK-0637) Een opengeklapte tabel "Specificaties" blijft open bij wisselen tussen incl. en excl. btw. (Melding: TAK-0638)
+
+## 1.142.7
+
+Productpagina: een tabel "Specificaties" met meer dan 8 rijen begint met de eerste 8 en de knop "Toon alle specificaties" / "Toon minder" (`shop-assets/specificaties.js`, `winkel.css`). Alle rijen staan in de pagina; zonder script en op papier is de tabel volledig. (Melding: TAK-0638)
+
+## 1.142.6
+
+Server task 0031 compares an image on a page by its file name and alt text, whatever the order of its attributes. It stopped on one page whose image was the same but had its attributes in another order after the import cleaned the texts. Melding: TAK-0635.
+
+## 1.142.5
+
+Server task 0032 refused to stop the old containers of the website, because Laravel leaves the slash at the end of the redirect of `/login` out; it now accepts both. The web container stops with a message when the volume `/srv/kept` is there but cannot be written, instead of keeping uploads in memory; a server without that volume still starts. Melding: TAK-0671.
+
+## 1.142.4
+
+The web image starts again on a server whose server files (`ops/compose.yaml`) are older than the image. Since the website in the Hub it needed the volume `/srv/kept`, so an update stopped and the previous version kept running. Without that volume it now uses an empty folder in `/tmp` (`ops/docker/web/website-kept.envsh`); the smoke test starts the image that way too. Melding: TAK-0637.
+
+## 1.142.3
+
+Website in the Hub, part 5: server tasks 0031 and 0032 take over aquatechservice.nl from its own containers (content, keys, figures and, as a step of its own, the requests of visitors), compare every page and later remove the old containers. `/login` is no longer in the sitemap of the website, and a title with special characters is escaped (@inertiajs/vue3 3.12). Melding: TAK-0635.
+
+## 1.142.2
+
+Website in the Hub, part 4: visits, Google Search Console and Clarity with their history, the work area, searches per page and the background work for them. Melding: TAK-0635.
+
+## 1.142.1
+
+Website in the Hub, part 3c: SEO tips with link check, choices for the sitemap, proposals of AI and the settings of the website. Melding: TAK-0635.
+
+## 1.142.0
+
+Website in de Hub: afbeeldingen (waar gebruikt, alt-tekst, lichtere versie), archief met terugzetten en definitief verwijderen, en plaatspagina's in bulk
+als concept, met een voorbeeld op de website dat een uur werkt. Melding: TAK-0635.
+
+## 1.141.0
+
+Beheer van de inhoud van aquatechservice.nl: lijsten, formulieren, afbeeldingen en een paginabouwer, met de rechten `website.inzien`,
+`website.bewerken` en `website.volledig`. De paginabouwer van de webshop staat nu in `frontend/src/page-builder/` en wordt door beide gebruikt.
+`website:inlezen` weigert zodra er in de Hub iets is aangepast. De lettertypen van de website komen van de eigen server. Melding: TAK-0635.
+
+## 1.140.5
+
+De Hub toont aquatechservice.nl op de adressen in `WEBSITE_HOSTS`: eigen routes, pagina's, build, webserverregels, PHP-workers en paginacache, met
+dezelfde opmaak en adressen als de huidige website. Zonder die instelling verandert er niets. Nieuwe pakketten voor dezelfde opmaak: jQuery,
+Slick, Lightbox, Font Awesome en animate.css (alleen in de build van de website). ADR 0196. Melding: TAK-0635.
+
+## 1.140.4
+
+Als de Hub aquatechservice.nl toont, staat een ingevuld contact- of offerteformulier meteen bij Aanvragen > Aquatechservice, met de foto en
+waar de bezoeker vandaan kwam (Google, advertentie met campagne, enzovoort). Daarna gaat er een mail naar de ontvangers uit de instellingen van
+de website en een bevestiging naar de bezoeker. Ook zonder mail blijft de aanvraag bewaard. Melding: TAK-0635.
+
+## 1.140.3
+
+Tabellen voor aquatechservice.nl (`site_*`) en het commando `website:inlezen`, dat inhoud, afbeeldingen, instellingen, sleutels en cijfers
+rechtstreeks uit de container van de website overneemt en daarna alles terugleest en vergelijkt. Nog zonder scherm. ADR 0196.
+Melding: TAK-0635.
+
 ## 1.140.2
 
 `components/SignInFrame.vue` frames the sign-in, first start, choose-a-password and Microsoft return screens; `AppHeader.vue` leaves its bar out there. The code step has a way back to the password (Melding: TAK-0667).
